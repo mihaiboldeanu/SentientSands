@@ -1,0 +1,143 @@
+import logging
+import os
+
+from services.file_service import read_json_file, write_text_file
+from services.profile_regen_service import regenerate_profile
+
+
+def list_characters_payload(server, data):
+    sort_mode = data.get("sort", "alphabetical")
+    settings = server.load_settings()
+    favorites = settings.get("favorites", [])
+
+    if not os.path.exists(server.CHARACTERS_DIR):
+        return {"status": "ok", "characters": ""}, 200
+
+    npc_list = []
+    for filename in os.listdir(server.CHARACTERS_DIR):
+        if not filename.endswith(".json"):
+            continue
+        storage_id = filename.replace(".json", "")
+        try:
+            file_path = os.path.join(server.CHARACTERS_DIR, filename)
+            mtime = os.path.getmtime(file_path)
+            char_data = read_json_file(file_path, default={}, log_label=filename) or {}
+            if not _has_interaction_history(char_data):
+                continue
+            npc_list.append(
+                {
+                    "display": char_data.get("Name", storage_id),
+                    "sid": storage_id,
+                    "mtime": mtime,
+                    "is_fav": storage_id in favorites,
+                }
+            )
+        except Exception:
+            npc_list.append(
+                {
+                    "display": storage_id,
+                    "sid": storage_id,
+                    "mtime": 0,
+                    "is_fav": storage_id in favorites,
+                }
+            )
+
+    unique_npcs = {}
+    for npc in npc_list:
+        if npc["display"] not in unique_npcs or "_" in npc["sid"]:
+            unique_npcs[npc["display"]] = npc
+
+    final_list = list(unique_npcs.values())
+    final_list.sort(
+        key=lambda item: item["mtime"] if sort_mode == "latest" else item["display"].lower(),
+        reverse=(sort_mode == "latest"),
+    )
+
+    visible_ids = {npc["sid"] for npc in final_list}
+    favorites = [sid for sid in favorites if sid in visible_ids]
+    favs = [npc for npc in final_list if npc["is_fav"]]
+    others = [npc for npc in final_list if not npc["is_fav"]]
+    names = [f"{npc['display']}|{npc['sid']}" for npc in favs + others]
+    return {
+        "status": "ok",
+        "characters": ",".join(names),
+        "names": ",".join(names),
+        "favorites": favorites,
+    }, 200
+
+
+def _has_interaction_history(char_data):
+    if not isinstance(char_data, dict):
+        return False
+
+    history = char_data.get("ConversationHistory", [])
+    if isinstance(history, list) and len(history) > 0:
+        return True
+
+    memory_summary = str(char_data.get("MemorySummary", "")).strip()
+    return bool(memory_summary)
+
+
+def toggle_favorite_payload(server, data):
+    sid = data.get("sid")
+    if not sid:
+        return {"status": "error"}, 400
+
+    settings = server.load_settings()
+    favorites = settings.get("favorites", [])
+    if sid in favorites:
+        favorites.remove(sid)
+        state = "removed"
+    else:
+        favorites.append(sid)
+        state = "added"
+    settings["favorites"] = favorites
+    server.save_settings(settings)
+    return {"status": "ok", "state": state}, 200
+
+
+def get_player_profile_payload(server):
+    bio = server.load_prompt_component("character_bio.txt", "A mysterious drifter.")
+    faction = server.load_prompt_component("player_faction_description.txt", "")
+    return {
+        "status": "ok",
+        "character_bio": bio,
+        "bio": bio,
+        "player_faction": faction,
+        "player_faction_description": faction,
+        "faction_description": faction,
+    }, 200
+
+
+def save_player_profile(server, data):
+    bio = data.get("character_bio")
+    if bio is None:
+        bio = data.get("bio")
+
+    faction = data.get("player_faction")
+    if faction is None:
+        faction = data.get("player_faction_description")
+    if faction is None:
+        faction = data.get("faction_description")
+    campaign_dir = server.get_campaign_dir()
+    if bio is not None:
+        write_text_file(
+            os.path.join(campaign_dir, "character_bio.txt"), bio, log_label="character_bio.txt"
+        )
+    if faction is not None:
+        write_text_file(
+            os.path.join(campaign_dir, "player_faction_description.txt"),
+            faction,
+            log_label="player_faction_description.txt",
+        )
+    logging.info("PROMPT: Player profile updated via UI.")
+    return {"status": "ok"}, 200
+
+
+__all__ = [
+    "get_player_profile_payload",
+    "list_characters_payload",
+    "regenerate_profile",
+    "save_player_profile",
+    "toggle_favorite_payload",
+]

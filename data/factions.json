@@ -1,0 +1,74 @@
+{
+    "The Holy Nation": {
+        "Leader": "Holy Lord Phoenix LXII",
+        "Desc": "A xenophobic, religious group worshipping Okran. They value human purity and despise Skeletons and non-humans."
+    },
+    "United Cities": {
+        "Leader": "Emperor Tengu",
+        "Desc": "A vast, corrupt empire where wealth is law. They rely on slavery and the Traders Guild."
+    },
+    "Shek Kingdom": {
+        "Leader": "Esata the Stone Golem",
+        "Desc": "A warrior race obsessed with honor and strength, currently attempting to move away from suicidal traditions."
+    },
+    "Traders Guild": {
+        "Leader": "Longen",
+        "Desc": "A powerful commercial alliance that controls much of the world's economy through slave labor and trade."
+    },
+    "Slave Traders": {
+        "Leader": "Slave Master Ruben",
+        "Desc": "A faction composed of the practitioners of Slavery, they typically engage in trading and capture of slaves as well as in working the slaves on farms and mines."
+    },
+    "Anti-Slavers": {
+        "Leader": "Tinfist",
+        "Desc": "A group of martial-artist Skeletons and humans dedicated to the total abolition of slavery."
+    },
+    "Second Empire": {
+        "Leader": "Mad Cat-Lon",
+        "Desc": "The fallen remains of a once-great robotic empire, now reduced to madness and decay in the Ashlands."
+    },
+    "Western Hive": {
+        "Leader": "The Hive Queen",
+        "Desc": "A reclusive insectoid society focused on industrious trade and pheromone-driven loyalty to their Queen."
+    },
+    "Southern Hive": {
+        "Leader": "The Queen of the South",
+        "Desc": "A territorial and aggressive Hive variant that views all outsiders as food for their King."
+    },
+    "Flotsam Ninjas": {
+        "Leader": "Moll",
+        "Desc": "Fugitive women who escaped the Holy Nation and now wage a guerrilla war against Lord Phoenix."
+    },
+    "Shinobi Thieves": {
+        "Leader": "The Big Boss",
+        "Desc": "A global network of spies, smugglers, and fences with safehouses in most major cities."
+    },
+    "Nameless": {
+        "Leader": "The Player",
+        "Desc": "A rising group of wanderers who are beginning to make their mark on the world."
+    },
+    "Deadcat": {
+        "Leader": "None (Scattered remnant)",
+        "Desc": "Survivors of a once-proud fishing nation, now largely wiped out by Cannibals."
+    },
+    "Mongrel": {
+        "Leader": "None (The High Shack)",
+        "Desc": "A haven for outcasts and 'Fog-free' exiles in the heart of the Fog Islands."
+    },
+    "Red Sabres": {
+        "Leader": "Red Sabre Leader",
+        "Desc": "Desperate bandits and deserters who raid travelers in the Swamp."
+    },
+    "Swamp Ninjas": {
+        "Leader": "Shade",
+        "Desc": "A skilled group of ninja outlaws specializing in swamp combat and drug running."
+    },
+    "Tech Hunters": {
+        "Leader": "None (Machinists)",
+        "Desc": "Tech Hunters are a tiny organization composed of adventurers dedicated to scouring the ancient ruins of the world in search of ancient technologies and artifacts."
+    },
+    "Machinists": {
+        "Leader": "Finch",
+        "Desc": "The University of Machinists is an organization of scholars who have dedicated themselves to researching the history of the world, and recovering lost technologies to share with others in an effort to improve the lives of others."
+    }
+}

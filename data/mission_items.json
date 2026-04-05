@@ -1,0 +1,483 @@
+{
+  "version": 1,
+  "notes": "Starter mission item catalog for deterministic request/reward generation. Expand and tune over time.",
+  "item_families": {
+    "first aid kit": [
+      "First Aid Kit",
+      "Basic First Aid Kit",
+      "Individual First Aid Kit",
+      "Swamp First Aid Kit"
+    ],
+    "alcohol": [
+      "Grog",
+      "Sake",
+      "Cactus Rum"
+    ]
+  },
+  "named_sets": {
+    "soldier_drinks": [
+      "Grog",
+      "Sake",
+      "Cactus Rum"
+    ],
+    "elite_reward_items": [
+      "Luxury Goods",
+      "Ancient Science Book",
+      "Engineering Research",
+      "AI Core"
+    ],
+    "leader_rewards_united_cities": [
+      "Luxury Goods",
+      "Jitte"
+    ],
+    "leader_rewards_holy_nation": [
+      "Holy Flame",
+      "First Aid Kit"
+    ],
+    "leader_rewards_shek_kingdom": [
+      "Plank",
+      "Bandages and Disinfectants"
+    ],
+    "field_supplies_base": [
+      "First Aid Kit",
+      "Bandages and Disinfectants",
+      "Gohan",
+      "Foodcube",
+      "Bread",
+      "Meatwrap",
+      "Dustwich",
+      "Ration Pack"
+    ],
+    "field_supplies_priority": [
+      "Splint Kit"
+    ],
+    "tech_template_candidates_high": [
+      "Ancient Science Book",
+      "Repair Kit",
+      "Engineering Research"
+    ],
+    "tech_template_candidates_mid": [
+      "Ancient Science Book",
+      "Repair Kit",
+      "Electrical Components"
+    ],
+    "holy_template_candidates": [
+      "First Aid Kit",
+      "Foodcube",
+      "Bandages and Disinfectants",
+      "Holy Flame"
+    ],
+    "united_cities_template_candidates": [
+      "First Aid Kit",
+      "Gohan",
+      "Jitte",
+      "Samurai Clothpants"
+    ],
+    "shek_template_candidates": [
+      "Gohan",
+      "Bandages and Disinfectants",
+      "Plank"
+    ],
+    "rebel_template_candidates": [
+      "First Aid Kit",
+      "Bandages and Disinfectants",
+      "Gohan",
+      "Katana"
+    ],
+    "donation_template_candidates": [
+      "First Aid Kit",
+      "Bandages and Disinfectants",
+      "Gohan"
+    ],
+    "default_template_candidates": [
+      "First Aid Kit",
+      "Gohan",
+      "Bandages and Disinfectants"
+    ],
+    "medic_rewards_high": [
+      "First Aid Kit",
+      "Bandages and Disinfectants"
+    ],
+    "medic_rewards_mid": [
+      "First Aid Kit",
+      "Bandages and Disinfectants"
+    ],
+    "medic_rewards_low": [
+      "Bandages and Disinfectants"
+    ],
+    "tech_rewards_high": [
+      "AI Core",
+      "Ancient Science Book"
+    ],
+    "tech_rewards_mid": [
+      "Ancient Science Book",
+      "Repair Kit"
+    ],
+    "tech_rewards_low": [
+      "Repair Kit"
+    ],
+    "holy_rewards_high": [
+      "Holy Flame",
+      "First Aid Kit"
+    ],
+    "holy_rewards_mid": [
+      "Holy Flame",
+      "Foodcube"
+    ],
+    "holy_rewards_low": [
+      "Foodcube"
+    ],
+    "united_cities_rewards_high": [
+      "Jitte",
+      "Samurai Clothpants"
+    ],
+    "united_cities_rewards_mid": [
+      "Jitte",
+      "First Aid Kit"
+    ],
+    "united_cities_rewards_low": [
+      "Gohan"
+    ],
+    "shek_rewards_high": [
+      "Plank",
+      "First Aid Kit"
+    ],
+    "shek_rewards_mid": [
+      "Bandages and Disinfectants",
+      "Gohan"
+    ],
+    "shek_rewards_low": [
+      "Gohan"
+    ],
+    "trader_rewards_high": [
+      "Luxury Goods",
+      "First Aid Kit"
+    ],
+    "trader_rewards_mid": [
+      "Luxury Goods",
+      "Bandages and Disinfectants"
+    ],
+    "trader_rewards_low": [
+      "Bandages and Disinfectants"
+    ],
+    "rebel_rewards_high": [
+      "First Aid Kit",
+      "Katana"
+    ],
+    "rebel_rewards_mid": [
+      "Bandages and Disinfectants",
+      "Gohan"
+    ],
+    "rebel_rewards_low": [
+      "Bandages and Disinfectants"
+    ],
+    "default_rewards_low": [
+      "Gohan"
+    ],
+    "request_singleton_high": [
+      "AI Core",
+      "Ancient Science Book",
+      "Engineering Research"
+    ],
+    "request_small_batch": [
+      "Luxury Goods",
+      "Jitte",
+      "Heavy Jitte",
+      "Samurai Clothpants",
+      "Holy Flame",
+      "Plank"
+    ],
+    "request_bulk_materials": [
+      "Electrical Components",
+      "Building Materials",
+      "Iron Plates",
+      "Steel Bars",
+      "Fabric",
+      "Chainmail Sheets"
+    ]
+  },
+  "categories": {
+    "materials": [
+      "Iron Plates",
+      "Building Materials",
+      "Electrical Components",
+      "Copper Alloy Plates",
+      "Steel Bars",
+      "Chainmail Sheets",
+      "Leather",
+      "Fabric",
+      "Hemp",
+      "Raw Iron",
+      "Copper",
+      "Skeleton Muscle",
+      "Generator Core"
+    ],
+    "food": [
+      "Gohan",
+      "Foodcube",
+      "Bread",
+      "Dried Meat",
+      "Meatwrap",
+      "Dustwich",
+      "Cooked Vegetables",
+      "Chewsticks",
+      "Greenfruit",
+      "Dried Fish",
+      "Rice Bowl",
+      "Ration Pack",
+      "Raw Meat"
+    ],
+    "medicine": [
+      "Basic First Aid Kit",
+      "Swamp First Aid Kit",
+      "Bandages and Disinfectants",
+      "Splint Kit",
+      "Repair Kit",
+      "Skeleton Repair Kit"
+    ],
+    "weapons": [
+      "Jitte",
+      "Heavy Jitte",
+      "Katana",
+      "Guardless Katana",
+      "Wakizashi",
+      "Nodachi",
+      "Topper",
+      "Foreign Sabre",
+      "Ringed Sabre",
+      "Desert Sabre",
+      "Horse Chopper",
+      "Long Cleaver",
+      "Combat Cleaver",
+      "Plank",
+      "Fragment Axe",
+      "Polearm",
+      "Naginata",
+      "Naginata Katana",
+      "Iron Club",
+      "Spiked Club",
+      "Staff",
+      "Falling Sun",
+      "Moon Cleaver",
+      "Paladin's Cross",
+      "Crossbow"
+    ],
+    "ammo": [
+      "Bolts [Toothpicks]",
+      "Bolts [Regulars]",
+      "Bolts [Heavies]",
+      "Bolts [Longs]"
+    ],
+    "armor": [
+      "Samurai Clothpants",
+      "Samurai Legplates",
+      "Samurai Armour",
+      "Samurai Helmet",
+      "Holy Chest Plate",
+      "Crab Armour",
+      "Crab Helmet",
+      "Mercenary Leather Armour",
+      "Plated Jacket",
+      "Armoured Rags",
+      "Leather Turtleneck",
+      "Leather Shirt",
+      "Leather Hive Vest",
+      "Leather Mask",
+      "Ninja Rags",
+      "Dark Leather Shirt",
+      "Drifter's Boots",
+      "Wooden Sandals",
+      "Plated Longboots",
+      "Plated Drifter's Leathers"
+    ],
+    "trade_goods": [
+      "Luxury Goods",
+      "Ancient Science Book",
+      "Engineering Research",
+      "AI Core",
+      "Ancient Book",
+      "Ancient CPU Unit",
+      "Holy Flame",
+      "Hashish",
+      "Grog",
+      "Sake",
+      "Cactus Rum",
+      "Pearls",
+      "Books"
+    ]
+  },
+  "supply_buckets": {
+    "medicine": [
+      "Basic First Aid Kit",
+      "Swamp First Aid Kit",
+      "Bandages and Disinfectants",
+      "Splint Kit",
+      "Repair Kit",
+      "Skeleton Repair Kit"
+    ],
+    "food": [
+      "Gohan",
+      "Foodcube",
+      "Bread",
+      "Dried Meat",
+      "Meatwrap",
+      "Dustwich",
+      "Cooked Vegetables",
+      "Chewsticks",
+      "Greenfruit",
+      "Dried Fish",
+      "Rice Bowl",
+      "Ration Pack",
+      "Raw Meat"
+    ],
+    "weapons": [
+      "Jitte",
+      "Heavy Jitte",
+      "Katana",
+      "Guardless Katana",
+      "Wakizashi",
+      "Nodachi",
+      "Topper",
+      "Foreign Sabre",
+      "Ringed Sabre",
+      "Desert Sabre",
+      "Horse Chopper",
+      "Long Cleaver",
+      "Combat Cleaver",
+      "Plank",
+      "Fragment Axe",
+      "Polearm",
+      "Naginata",
+      "Naginata Katana",
+      "Iron Club",
+      "Spiked Club",
+      "Staff",
+      "Falling Sun",
+      "Moon Cleaver",
+      "Paladin's Cross",
+      "Ranger",
+      "Bolts [Toothpicks]",
+      "Bolts [Regulars]",
+      "Bolts [Heavies]",
+      "Bolts [Longs]"
+    ],
+    "armor": [
+      "Samurai Clothpants",
+      "Samurai Legplates",
+      "Samurai Armour",
+      "Samurai Helmet",
+      "Holy Chest Plate",
+      "Crab Armour",
+      "Crab Helmet",
+      "Mercenary Leather Armour",
+      "Plated Jacket",
+      "Armoured Rags",
+      "Leather Turtleneck",
+      "Leather Shirt",
+      "Leather Hive Vest",
+      "Leather Mask",
+      "Ninja Rags",
+      "Dark Leather Shirt",
+      "Drifter's Boots",
+      "Wooden Sandals",
+      "Plated Longboots",
+      "Plated Drifter's Leathers"
+    ],
+    "materials": [
+      "Iron Plates",
+      "Building Materials",
+      "Electrical Components",
+      "Copper Alloy Plates",
+      "Steel Bars",
+      "Chainmail Sheets",
+      "Leather",
+      "Fabric",
+      "Hemp",
+      "Raw Iron",
+      "Copper",
+      "Skeleton Muscle",
+      "Generator Core",
+      "Luxury Goods",
+      "Ancient Science Book",
+      "Engineering Research",
+      "AI Core",
+      "Ancient Book",
+      "Ancient CPU Unit",
+      "Books"
+    ]
+  },
+  "item_values": {
+    "AI Core": 25000,
+    "Engineering Research": 8000,
+    "Ancient Science Book": 5000,
+    "Ancient Book": 3500,
+    "Holy Flame": 3000,
+    "Plank": 2500,
+    "Fragment Axe": 2200,
+    "Jitte": 1800,
+    "Heavy Jitte": 2100,
+    "Katana": 1800,
+    "Foreign Sabre": 1700,
+    "Ringed Sabre": 1700,
+    "Desert Sabre": 1600,
+    "Polearm": 1500,
+    "Naginata": 1500,
+    "Naginata Katana": 1900,
+    "Moon Cleaver": 1900,
+    "Paladin's Cross": 2200,
+    "Crossbow": 1500,
+    "Samurai Armour": 1800,
+    "Samurai Helmet": 1000,
+    "Samurai Legplates": 1300,
+    "Samurai Clothpants": 1200,
+    "Holy Chest Plate": 1400,
+    "Crab Armour": 1800,
+    "Crab Helmet": 1100,
+    "Mercenary Leather Armour": 1100,
+    "Plated Jacket": 1000,
+    "Armoured Rags": 800,
+    "Leather Turtleneck": 650,
+    "Leather Shirt": 600,
+    "Leather Hive Vest": 650,
+    "Leather Mask": 450,
+    "Drifter's Boots": 350,
+    "Plated Longboots": 700,
+    "Luxury Goods": 1200,
+    "Basic First Aid Kit": 600,
+    "Swamp First Aid Kit": 500,
+    "Bandages and Disinfectants": 450,
+    "Splint Kit": 300,
+    "Repair Kit": 900,
+    "Skeleton Repair Kit": 1200,
+    "Bolts [Toothpicks]": 80,
+    "Bolts [Regulars]": 90,
+    "Bolts [Heavies]": 140,
+    "Bolts [Longs]": 180,
+    "Iron Plates": 180,
+    "Building Materials": 220,
+    "Electrical Components": 350,
+    "Copper Alloy Plates": 500,
+    "Steel Bars": 280,
+    "Chainmail Sheets": 300,
+    "Generator Core": 2500,
+    "Foodcube": 250,
+    "Gohan": 180,
+    "Bread": 100,
+    "Dried Meat": 120,
+    "Meatwrap": 160,
+    "Dustwich": 140,
+    "Cooked Vegetables": 90,
+    "Chewsticks": 110,
+    "Greenfruit": 60,
+    "Fish": 80,
+    "Rice Bowl": 130,
+    "Ration Pack": 220,
+    "Grog": 350,
+    "Sake": 500,
+    "Cactus Rum": 420,
+    "Hashish": 900,
+    "Pearls": 1500,
+    "Silverware": 700,
+    "Books": 250
+  }
+}

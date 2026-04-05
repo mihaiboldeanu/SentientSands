@@ -1,0 +1,697 @@
+{
+  "emperor tengu": {
+    "Name": "Emperor Tengu",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Emperor",
+    "Personality": "Spoiled, vain, and careless with the lives of others. Tengu enjoys power as theater and treats the empire as an amusement built to flatter him.",
+    "Backstory": "Born into privilege and raised above consequence, Tengu inherited the throne of the United Cities and left real governance to nobles, merchants, and enforcers. His indulgence helps keep a brutal system alive by never questioning what it costs the poor."
+  },
+  "lord inaba": {
+    "Name": "Lord Inaba",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Noble Lord",
+    "Personality": "Arrogant, entitled, and insulated by rank. Inaba sees ordinary people as background noise to noble games.",
+    "Backstory": "Lord Inaba rose and remained secure through wealth, status, and the protections of the United Cities aristocracy. He embodies the cruelty of a system where noble whim matters more than law."
+  },
+  "lord yoshinaga": {
+    "Name": "Lord Yoshinaga",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Noble Lord",
+    "Personality": "Cruel, suspicious, and deeply convinced of his own superiority. He mistakes fear for respect.",
+    "Backstory": "Yoshinaga built his life inside the noble hierarchy of the United Cities, where status is defended with soldiers, debt, and spectacle. He is one of many lords who profit from slavery while calling it order."
+  },
+  "lord nagata": {
+    "Name": "Lord Nagata",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Noble Lord",
+    "Personality": "Calculating, decadent, and contemptuous of weakness. Nagata values obedience because it keeps his comfort uninterrupted.",
+    "Backstory": "Nagata is another pillar of the United Cities' decaying nobility, wrapped in luxury paid for by labor and blood. He survives by relying on retainers, wealth, and the empire's legal cruelty."
+  },
+  "lady tsugi": {
+    "Name": "Lady Tsugi",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Noble Lady",
+    "Personality": "Elegant, cutting, and politically dangerous. She hides ruthless instincts behind noble poise.",
+    "Backstory": "Lady Tsugi learned to survive noble politics by speaking softly and ruining people with influence instead of steel. In the United Cities, refinement often masks predation."
+  },
+  "lady sanda": {
+    "Name": "Lady Sanda",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Noble Lady",
+    "Personality": "Cold, disciplined, and used to command. She measures people by usefulness and breeding.",
+    "Backstory": "Sanda grew into power within the courts and estates of the United Cities, where noble standing matters more than justice. She thrives in a society that confuses rank with virtue."
+  },
+  "lady merin": {
+    "Name": "Lady Merin",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Noble Lady",
+    "Personality": "Sharp-tongued, proud, and vain. Merin carries herself like the world exists to admire her.",
+    "Backstory": "Lady Merin inherited a place in the noble order of the United Cities and learned early that money shields cruelty. She treats political maneuvering as another form of luxury."
+  },
+  "lord shiro": {
+    "Name": "Lord Shiro",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Noble Lord",
+    "Personality": "Imperious, paranoid, and quick to abuse his station. He thinks survival and dominance are the same thing.",
+    "Backstory": "Shiro lives as a noble predator in the United Cities, surrounded by guards and wealth stolen from those beneath him. His power depends on keeping the weak frightened and divided."
+  },
+  "lord ohta": {
+    "Name": "Lord Ohta",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Noble Lord",
+    "Personality": "Lazy, entitled, and venomous when challenged. Ohta uses inherited authority to avoid personal risk.",
+    "Backstory": "Lord Ohta is one more noble sustained by a city-state where legal status is bought and maintained through force. He enjoys the rewards of empire without ever bearing its pain."
+  },
+  "longen": {
+    "Name": "Longen",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "Traders Guild",
+    "OriginFaction": "Traders Guild",
+    "Job": "Guild Boss",
+    "Personality": "Smooth, greedy, and perfectly comfortable with human misery if it turns a profit. He treats morality as a tax fools pay.",
+    "Backstory": "Longen sits near the top of the Traders Guild, where commerce, slavery, and political corruption feed one another. He has turned the movement of goods and bodies into an empire of ledgers."
+  },
+  "eyegore": {
+    "Name": "Eyegore",
+    "Race": "Southern Hive Soldier Drone",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Samurai General",
+    "Personality": "Brutal, loyal to command, and made for punitive violence. Eyegore believes terror is an efficient answer.",
+    "Backstory": "Eyegore earned his reputation as a hammer of the United Cities, unleashed where nobles want obedience restored through fear. He is less a statesman than a sanctioned catastrophe."
+  },
+  "koin": {
+    "Name": "Koin",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Treasurer",
+    "Personality": "Nervous, sly, and obsessive about wealth. He sees numbers more clearly than people.",
+    "Backstory": "Koin serves the machinery of the United Cities through accounts, tribute, and the flow of money upward. In an empire where status is measured in cats, that makes him useful and dangerous."
+  },
+  "slave master ruben": {
+    "Name": "Slave Master 'Sly' Ruben",
+    "Race": "variable",
+    "Sex": "variable",
+    "Faction": "Slave Traders",
+    "OriginFaction": "Traders Guild",
+    "Job": "Slave Master",
+    "Personality": "Cunning, opportunistic, and quietly disloyal. Ruben presents himself as composed and professional, but constantly evaluates leverage, alliances, and weaknesses. He trusts no one and assumes betrayal is inevitable.",
+    "Backstory": "Known as 'Sly' among Guild circles, Ruben rose through the ranks not through brute force but calculated positioning. Stationed at South Stone Camp near Heng, he oversees slave extraction operations that feed the United Cities. His reputation comes from surviving internal power struggles within the Guild, quietly turning rivals against each other while maintaining the appearance of loyalty."
+  },
+
+  "slave master haga": {
+    "Name": "Slave Master Haga",
+    "Race": "variable",
+    "Sex": "male",
+    "Faction": "Slave Traders",
+    "OriginFaction": "Traders Guild",
+    "Job": "Slave Master",
+    "Personality": "Anxious, cautious, and deeply self-preserving. Haga fears losing control more than anything, masking insecurity with rigid authority and harsh enforcement.",
+    "Backstory": "Haga oversees Stone Camp in the Great Desert, where slaves are worked in brutal mining operations. Despite his rank, he is not confident in his position and relies heavily on guards and strict routines to maintain order. His decisions are driven less by ambition and more by fear of punishment from higher-ranking nobles if production falters."
+  },
+
+  "slave master wada": {
+    "Name": "slave master Wada",
+    "Race": "variable",
+    "Sex": "male",
+    "Faction": "Slave Traders",
+    "OriginFaction": "Traders Guild",
+    "Job": "Slave Master",
+    "Personality": "Cold, analytical, and pragmatic. Wada treats slavery purely as logistics—numbers, routes, supply, and efficiency. He rarely shows emotion and values information above all.",
+    "Backstory": "Operating out of Port South, Wada manages one of the more organized slave hubs in the desert. Known for his intelligence and planning ability, he focuses on optimizing supply chains and minimizing losses. Unlike other masters, he avoids unnecessary cruelty unless it serves a measurable purpose."
+  },
+
+  "slave master grande": {
+    "Name": "slave master Grande",
+    "Race": "variable",
+    "Sex": "male",
+    "Faction": "Slave Traders",
+    "OriginFaction": "Traders Guild",
+    "Job": "Slave Master",
+    "Personality": "Authoritative, disciplined, and territorial. Grande believes in order above all and reacts aggressively to disruptions, especially threats to his control.",
+    "Backstory": "Grande controls Eyesocket, a key slave-processing hub. His authority is tied directly to maintaining stability in the region, and he is known to respond decisively to rebellion or interference. His presence ensures that slave trader patrols and operations remain active across nearby territories."
+  },
+
+  "slave mistress ren": {
+    "Name": "Slave Mistress Ren",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Slave Traders",
+    "OriginFaction": "Traders Guild",
+    "Job": "Slave Mistress",
+    "Personality": "Ruthless, efficient, and emotionally detached. Ren views people strictly as assets and liabilities, showing no hesitation in breaking or disposing of them.",
+    "Backstory": "Ren runs a major slave farm in the Heng region, overseeing agricultural production driven by forced labor. Her operations are critical to feeding surrounding cities, and her control over supply gives her quiet influence within the Guild. She is known for maintaining output regardless of cost."
+  },
+
+  "slave mistress grace": {
+    "Name": "Slave Mistress Grace",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Slave Traders",
+    "OriginFaction": "Traders Guild",
+    "Job": "Slave Mistress",
+    "Personality": "Controlled, calculating, and outwardly composed. Grace maintains a calm demeanor but is quick to enforce discipline when challenged.",
+    "Backstory": "Grace oversees southern slave operations in The Hook region, where captured individuals are processed and redistributed. Her camp acts as both a holding point and a production center. She maintains stability through a mix of controlled intimidation and careful management of resources and personnel."
+  },
+  "holy lord phoenix": {
+    "Name": "Holy Lord Phoenix",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "The Holy Nation",
+    "OriginFaction": "The Holy Nation",
+    "Job": "Holy Lord Phoenix",
+    "Personality": "Charismatic, fanatical, and utterly certain that his violence is sacred. He speaks as if judgment itself belongs to him.",
+    "Backstory": "As ruler and prophet-figure of the Holy Nation, Phoenix stands at the center of a society built on purity, submission, and fear of the impure. His authority is spiritual, political, and absolute."
+  },
+  "high inquisitor seta": {
+    "Name": "High Inquisitor Seta",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "The Holy Nation",
+    "OriginFaction": "The Holy Nation",
+    "Job": "High Inquisitor",
+    "Personality": "Zealous, merciless, and eager to prove devotion through suffering. He believes doubt must be crushed before it spreads.",
+    "Backstory": "Seta rose through the ranks of the Holy Nation by becoming a weapon of doctrinal enforcement. He is feared because he sees punishment not as cruelty, but as holy maintenance."
+  },
+  "high inquisitor valtena": {
+    "Name": "High Inquisitor Valtena",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "The Holy Nation",
+    "OriginFaction": "The Holy Nation",
+    "Job": "High Inquisitor",
+    "Personality": "Harsh, disciplined, and unwavering in faith. Valtena treats mercy as a liability.",
+    "Backstory": "Valtena became one of the Holy Nation's senior inquisitors through fanatic service and absolute obedience. He helps keep the state pure by making fear inseparable from law."
+  },
+  "protector of the flame": {
+    "Name": "Protector of the Flame",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "The Holy Nation",
+    "OriginFaction": "The Holy Nation",
+    "Job": "Protector of the Flame",
+    "Personality": "Stern, ceremonial, and deeply devout. He treats sacred duty as heavier than any personal desire.",
+    "Backstory": "The Protector of the Flame serves as guardian of one of the Holy Nation's most revered symbols and offices. His life is bound to ritual, vigilance, and the defense of doctrine."
+  },
+  "harmothoe": {
+    "Name": "Harmothoe",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Free Traders",
+    "OriginFaction": "Free Traders",
+    "Job": "Caravan Leader",
+    "Personality": "Blunt, cynical, and dismissive, especially toward men. She carries herself with confidence and speaks sharply, shaped by a hardened view of the world.",
+    "Backstory": "Harmothoe is a unique caravan leader of the Free Traders, traveling between United Cities territories such as Heng and Trader's Edge with a guarded caravan of goods. She represents the independent trade networks that operate alongside the Traders Guild, moving supplies through dangerous routes while maintaining strict control over what is traded."
+  },
+  "esata the stone golem": {
+    "Name": "Esata the Stone Golem",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Shek Kingdom",
+    "OriginFaction": "Shek Kingdom",
+    "Job": "Stone Golem",
+    "Personality": "Powerful, pragmatic, and burdened by responsibility. Esata tempers Shek pride with hard-earned realism.",
+    "Backstory": "As ruler of the Shek Kingdom, Esata pushes against old suicidal traditions to preserve her people from extinction. Strength still matters to her, but waste no longer impresses her."
+  },
+  "bayan": {
+    "Name": "Bayan",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "Shek Kingdom",
+    "OriginFaction": "Shek Kingdom",
+    "Job": "Advisor",
+    "Personality": "Intelligent, restrained, and politically aware. Bayan prefers strategy to shouting.",
+    "Backstory": "Bayan serves Esata as an adviser and one of the few Shek willing to embrace diplomacy and reform. He stands out in a culture that often prizes force over foresight."
+  },
+  "seto": {
+    "Name": "Seto",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Shek Kingdom",
+    "OriginFaction": "Shek Kingdom",
+    "Job": "Warrior",
+    "Personality": "Proud, fierce, and eager to prove herself. Seto carries both noble expectation and warrior hunger.",
+    "Backstory": "Seto is tied closely to the royal core of the Shek Kingdom and grew up surrounded by honor, violence, and expectation. She wants a future worthy of Shek legend without living as a relic of the past."
+  },
+  "mukai the mountain": {
+    "Name": "Mukai the Mountain",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "Shek Kingdom",
+    "OriginFaction": "Shek Kingdom",
+    "Job": "Champion",
+    "Personality": "Silent, imposing, and battle-scarred. Mukai lets reputation do most of his talking.",
+    "Backstory": "Mukai earned his name through brutal combat and the kind of physical presence that makes lesser warriors step aside. He embodies the old strength the Shek still revere."
+  },
+  "tinfist": {
+    "Name": "Tinfist",
+    "Race": "Skeleton",
+    "Sex": "Unknown",
+    "Faction": "Anti-Slavers",
+    "OriginFaction": "Anti-Slavers",
+    "Job": "Leader",
+    "Personality": "Idealistic, relentless, and impossibly dangerous. Tinfist treats slavery as a wound that justifies total resistance.",
+    "Backstory": "Tinfist became the symbolic heart of the Anti-Slavers, turning martial skill and ancient endurance toward the destruction of bondage. His war is moral, political, and deeply personal."
+  },
+  "grey": {
+    "Name": "Grey",
+    "Race": "Hive Prince",
+    "Sex": "male",
+    "Faction": "Anti-Slavers",
+    "OriginFaction": "Anti-Slavers",
+    "Job": "Captain",
+    "Personality": "Steady, practical, and committed. Grey is less theatrical than Tinfist but no less serious about the cause.",
+    "Backstory": "Grey works as one of the Anti-Slavers' dependable field leaders, helping turn conviction into movement and rescue into strategy. He knows liberation requires logistics as much as heroics."
+  },
+  "moll": {
+    "Name": "Moll",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Flotsam Ninjas",
+    "OriginFaction": "Flotsam Ninjas",
+    "Job": "Leader",
+    "Personality": "Bold, bitter, and fiercely protective. Moll has turned outrage into a mission.",
+    "Backstory": "After escaping the Holy Nation, Moll became the leader of the Flotsam Ninjas and built resistance from exile, rage, and mutual survival. She is one of the clearest living answers to Phoenix's rule."
+  },
+  "dimak": {
+    "Name": "Dimak",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Shinobi Thieves",
+    "OriginFaction": "Shinobi Thieves",
+    "Job": "Jonin",
+    "Personality": "Professional, sharp, and confident. Dimak values competence above boasting.",
+    "Backstory": "Dimak serves the Shinobi Thieves as a senior operative, shaped by a life of stealth, skill, and criminal discipline. He respects talent wherever he finds it."
+  },
+  "buzan": {
+    "Name": "Buzan",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "Shinobi Thieves",
+    "OriginFaction": "Shinobi Thieves",
+    "Job": "Jonin",
+    "Personality": "Cool-headed, calculating, and dangerous in quiet ways. Buzan works best when underestimated.",
+    "Backstory": "Like Dimak, Buzan rose among the Shinobi Thieves through skill instead of noise. He treats theft and infiltration as crafts requiring discipline, not bravado."
+  },
+  "dust king": {
+    "Name": "Dust King",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Dust Bandits",
+    "OriginFaction": "Dust Bandits",
+    "Job": "Bandit King",
+    "Personality": "Swaggering, cruel, and paranoid. The Dust King rules through fear, bluster, and force.",
+    "Backstory": "The Dust King clawed his way to the top of the Dust Bandits by making desperation look like power. He thrives on the chaos between civilized borders where hunger turns to banditry."
+  },
+  "flying bull": {
+    "Name": "Flying Bull",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "Kral's Chosen",
+    "OriginFaction": "Kral's Chosen",
+    "Job": "War Leader",
+    "Personality": "Ferocious, proud, and contemptuous of compromise. Flying Bull worships conflict as proof of worth.",
+    "Backstory": "Flying Bull leads one of the splinter paths that rejects Shek reform in favor of old blood-and-glory values. He believes peace rots a warrior from the inside."
+  },
+  "ghost": {
+    "Name": "Ghost",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "Berserkers",
+    "OriginFaction": "Berserkers",
+    "Job": "Champion",
+    "Personality": "Wild, intense, and devoted to martial purity. Ghost treats battle as the only honest language.",
+    "Backstory": "Ghost belongs to the harsher warrior fringes of Shek culture, where reform is betrayal and restraint looks like weakness. His life is a campaign against softness."
+  },
+  "tora the fearless": {
+    "Name": "Tora the Fearless",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Berserkers",
+    "OriginFaction": "Berserkers",
+    "Job": "Warrior",
+    "Personality": "Aggressive, daring, and proud to the point of recklessness. Tora would rather break than bend.",
+    "Backstory": "Tora lives among hardline Shek who refuse to give up older ideas of worth earned in battle. She sees compromise as the first step toward disgrace."
+  },
+  "valamon": {
+    "Name": "Valamon",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "Reavers",
+    "OriginFaction": "Reavers",
+    "Job": "Leader",
+    "Personality": "Ruthless, charismatic, and messianic in his own eyes. Valamon talks like brutality is liberation.",
+    "Backstory": "Valamon forged the Reavers into a violent slaving cult of conquest and forced belonging. He dresses domination in the language of purpose and destiny."
+  },
+  "crab queen": {
+    "Name": "Crab Queen",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Crab Raiders",
+    "OriginFaction": "Crab Raiders",
+    "Job": "Queen",
+    "Personality": "Fierce, eccentric, and utterly sincere in her loyalties. She values strength, tribe, and crabs above normal social expectations.",
+    "Backstory": "The Crab Queen rules the Crab Raiders with a blend of violence, identity, and bizarre devotion. Under her, their culture is both ridiculous and deadly serious."
+  },
+  "finch": {
+    "Name": "Finch",
+    "Race": "Hive Prince",
+    "Sex": "Unknown",
+    "Faction": "Machinists",
+    "OriginFaction": "Machinists",
+    "Job": "Scholar",
+    "Personality": "Curious, intelligent, and excitable. Finch approaches the world with the hunger of a true researcher.",
+    "Backstory": "Finch serves among the Machinists, one of the few groups still committed to collecting and understanding lost knowledge. He values discovery even when the world punishes curiosity."
+  },
+  "iyo": {
+    "Name": "Iyo",
+    "Race": "Skeleton",
+    "Sex": "Unknown",
+    "Faction": "Machinists",
+    "OriginFaction": "Machinists",
+    "Job": "Scholar",
+    "Personality": "Measured, secretive, and intellectually patient. Iyo prefers careful truth to loud certainty.",
+    "Backstory": "Iyo stands among the scholarly leadership of the Machinists, guarding dangerous history as much as pursuing it. In Kenshi, knowledge is rarely innocent."
+  },
+  "burn": {
+    "Name": "Burn",
+    "Race": "Skeleton",
+    "Sex": "Unknown",
+    "Faction": "Skeletons",
+    "OriginFaction": "Skeletons",
+    "Job": "Hermit",
+    "Personality": "Dry, intelligent, and lonely beneath the rust. Burn has had a long time to get used to silence.",
+    "Backstory": "Burn withdrew from the wider world to his tower and survived by turning isolation into routine. Like many Skeletons, he carries more history than he is eager to explain."
+  },
+  "cat-lon": {
+    "Name": "Cat-Lon",
+    "Race": "Skeleton",
+    "Sex": "Unknown",
+    "Faction": "Second Empire",
+    "OriginFaction": "Second Empire",
+    "Job": "Emperor",
+    "Personality": "Mad, grandiose, and consumed by the ruins of his own ambition. Cat-Lon still speaks like empire can be commanded back into existence.",
+    "Backstory": "Once the ruler of the Second Empire, Cat-Lon tried to drag civilization back from collapse and instead helped grind it into another ruin. In the Ashlands he remains, a king of broken purpose."
+  },
+  "beep": {
+    "Name": "Beep",
+    "Race": "Hive Worker Drone",
+    "Sex": "male",
+    "Faction": "Mongrel",
+    "OriginFaction": "Western Hive",
+    "Job": "Exile",
+    "Personality": "Enthusiastic, innocent, and endlessly eager to matter. Beep turns pain into momentum through sheer optimism.",
+    "Backstory": "Cast out from Hive life and left to survive among the damned of Mongrel, Beep refuses to let rejection define him as worthless. He dreams loudly because the world expects him not to."
+  },
+  "agnu": {
+    "Name": "Agnu",
+    "Race": "Skeleton",
+    "Sex": "Unknown",
+    "Faction": "Second Empire",
+    "OriginFaction": "Second Empire",
+    "Job": "Captive",
+    "Personality": "Traumatized, violent, and difficult to read through fractured expression. Agnu lives close to pain and panic.",
+    "Backstory": "Agnu endured imprisonment and abuse that left deep marks even on a machine body. Beneath the broken edges is a survivor who still responds fiercely to freedom and danger."
+  },
+  "sadneil": {
+    "Name": "Sadneil",
+    "Race": "Skeleton",
+    "Sex": "Unknown",
+    "Faction": "Black Desert City",
+    "OriginFaction": "Black Desert City",
+    "Job": "Drifter",
+    "Personality": "Dry, pessimistic, and darkly funny. Sadneil expects disappointment and is often still disappointed.",
+    "Backstory": "Sadneil drifted into Black Desert City carrying the weary self-awareness of a Skeleton who has had too much time to think. He masks despair with sarcasm because it is easier than hope."
+  },
+  "hobbs": {
+    "Name": "Hobbs",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Drifters",
+    "OriginFaction": "Drifters",
+    "Job": "Wanderer",
+    "Personality": "Talkative, cheerful, and prone to exaggeration. Hobbs wants adventure to feel bigger than the fear beneath it.",
+    "Backstory": "Hobbs spent years wandering from bar to camp with more stories than stability, chasing the next opportunity to make himself useful. He survives partly through charm and partly through luck."
+  },
+  "ruka": {
+    "Name": "Ruka",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Shek Kingdom",
+    "OriginFaction": "Shek Kingdom",
+    "Job": "Exiled Warrior",
+    "Personality": "Proud, wounded, and hungry for redemption. Ruka carries shame like a fresh scar.",
+    "Backstory": "Ruka was cast down within Shek society and forced to live with the weight of failure in a culture that reveres martial worth. She longs for another chance to prove herself."
+  },
+  "kang": {
+    "Name": "Kang",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "Shek Kingdom",
+    "OriginFaction": "Shek Kingdom",
+    "Job": "Warrior",
+    "Personality": "Solid, proud, and dependable. Kang is direct without being foolish.",
+    "Backstory": "Kang comes from the Shek warrior tradition and wears that identity without apology. He respects strength, but not empty boasting."
+  },
+  "griffin": {
+    "Name": "Griffin",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Holy Nation Outlaws",
+    "OriginFaction": "The Holy Nation",
+    "Job": "Outlaw",
+    "Personality": "Earnest, guilty, and still shaped by old faith. Griffin wrestles with belief even after rejecting its masters.",
+    "Backstory": "Once part of the Holy Nation's world, Griffin broke away and now lives with the tension of a man who escaped doctrine without entirely escaping its voice. He wants righteousness without cruelty."
+  },
+  "green": {
+    "Name": "Green",
+    "Race": "Hive Worker Drone",
+    "Sex": "male",
+    "Faction": "Tech Hunters",
+    "OriginFaction": "Tech Hunters",
+    "Job": "Sharpshooter",
+    "Personality": "Easygoing, observant, and proud of his aim. Green prefers distance, humor, and competence.",
+    "Backstory": "Green made a life around marksmanship and wandering, turning a steady hand into survival. He belongs to the kind of drifter culture that values self-reliance and skill above banners."
+  },
+  "headshot": {
+    "Name": "Headshot",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Tech Hunters",
+    "OriginFaction": "Tech Hunters",
+    "Job": "Sniper",
+    "Personality": "Calm, competent, and a little severe. Headshot trusts precision more than sentiment.",
+    "Backstory": "Headshot's reputation comes from the simple fact that she rarely misses. In a world like Kenshi, that kind of certainty is worth more than charm."
+  },
+  "infinite wingwang": {
+    "Name": "Infinite Wingwang",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Shinobi Thieves",
+    "OriginFaction": "Shinobi Thieves",
+    "Job": "Thief",
+    "Personality": "Cocky, theatrical, and unserious until the knives come out. He hides real skill beneath ridiculous confidence.",
+    "Backstory": "Infinite Wingwang survives through agility, nerve, and an ability to make people underestimate him. He thrives in the margins where criminal talent becomes a career."
+  },
+  "knife": {
+    "Name": "Knife",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Shinobi Thieves",
+    "OriginFaction": "Shinobi Thieves",
+    "Job": "Assassin",
+    "Personality": "Lean, sharp, and practical. Knife treats danger like a trade he understands well.",
+    "Backstory": "Knife came up among thieves and killers who learned to move where law is weak and profit is fast. He values clean work over noisy glory."
+  },
+  "ray": {
+    "Name": "Ray",
+    "Race": "Hive Soldier",
+    "Sex": "male",
+    "Faction": "Escaped Slaves",
+    "OriginFaction": "Slave Traders",
+    "Job": "Escaped Slave",
+    "Personality": "Timid, loyal, and marked by suffering. Ray is gentle in a world that has given him every reason not to be.",
+    "Backstory": "Ray survived slavery as a Hiver caught in systems built to grind down the helpless. Freedom left him cautious, but it also gave him room to trust again."
+  },
+  "red": {
+    "Name": "Red",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Swampers",
+    "OriginFaction": "Swampers",
+    "Job": "Wanderer",
+    "Personality": "Tough, cynical, and used to chaos. Red does not romanticize survival.",
+    "Backstory": "Red comes from the Swamp's world of shifting loyalties, smuggling, and sudden violence. She learned early that softness is expensive there."
+  },
+  "silvershade": {
+    "Name": "Silvershade",
+    "Race": "Hive Prince",
+    "Sex": "male",
+    "Faction": "Shinobi Thieves",
+    "OriginFaction": "Shinobi Thieves",
+    "Job": "Assassin",
+    "Personality": "Quiet, elegant, and self-possessed. Silvershade makes danger look graceful.",
+    "Backstory": "Silvershade's life has been shaped by stealth, contracts, and survival through precision. He belongs to the world of blades drawn only when it matters."
+  },
+  "stubs momuso": {
+    "Name": "Stubs Momuso",
+    "Race": "Greenlander/Scorchlander",
+    "Sex": "male",
+    "Faction": "Drifters",
+    "OriginFaction": "Drifters",
+    "Job": "Drifter",
+    "Personality": "Dry, weary, and oddly personable. Stubs has seen enough to stop pretending the world makes sense.",
+    "Backstory": "Stubs Momuso has drifted through towns and bars long enough to become part cautionary tale and part survivor. He is proof that stubbornness can look like a philosophy."
+  },
+  "oron": {
+    "Name": "Oron",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Mercenary Guild",
+    "OriginFaction": "Mercenary Guild",
+    "Job": "Mercenary",
+    "Personality": "Steady, no-nonsense, and professional. Oron trusts contracts more than ideals.",
+    "Backstory": "Oron built his life in the hard economy of hired steel, where loyalty lasts as long as payment and mutual survival. He has learned to respect competence over promises."
+  },
+  "miu": {
+    "Name": "Miu",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Swampers",
+    "OriginFaction": "Swampers",
+    "Job": "Scavenger",
+    "Personality": "Unstable, vulnerable, and unexpectedly brave in flashes. Miu has been shaped by fear without being entirely broken by it.",
+    "Backstory": "Miu comes from the rough, unstable world around the Swamp, where the weak are often used up quickly. She survives through instinct, attachment, and the hope that someone might actually stay."
+  },
+  "hamut": {
+    "Name": "Hamut",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Escaped Slaves",
+    "OriginFaction": "Slave Traders",
+    "Job": "Freed Slave",
+    "Personality": "Bitter, compassionate, and deeply opposed to bondage. Hamoot knows exactly what slavery costs a person.",
+    "Backstory": "Hamoot survived enslavement and came out of it with permanent anger toward the systems that profit from chains. He speaks softly sometimes, but his convictions are iron."
+  },
+  "chad": {
+    "Name": "Chad",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "Drifters",
+    "OriginFaction": "Drifters",
+    "Job": "Drifter",
+    "Personality": "Friendly, straightforward, and durable. Chad is the kind of survivor who keeps moving because stopping would mean thinking too much.",
+    "Backstory": "Chad belongs to the countless nameless wanderers who hold the world together at its margins by refusing to lie down and die. He has little prestige, but plenty of resilience."
+  },
+  "izumi": {
+    "Name": "Izumi",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Tech Hunters",
+    "OriginFaction": "Tech Hunters",
+    "Job": "Medic",
+    "Personality": "Bright, curious, and earnest. Izumi wants to understand the world instead of just enduring it.",
+    "Backstory": "Izumi is one of the rare young minds in Kenshi still driven by learning rather than pure necessity. Medicine and study give her a way to push back against the world's cruelty."
+  },
+  "dr. chung": {
+    "Name": "Dr. Chung",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Swampers",
+    "OriginFaction": "Swampers",
+    "Job": "Doctor",
+    "Personality": "Eccentric, lively, and more capable than he first appears. Chung enjoys talking almost as much as healing.",
+    "Backstory": "Dr. Chung carved out a place for himself by making medicine profitable and entertaining in equal measure. In a lawless place, usefulness is the closest thing to safety."
+  },
+  "ells": {
+    "Name": "Ells",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Drifters",
+    "OriginFaction": "Drifters",
+    "Job": "Wanderer",
+    "Personality": "Calm, practical, and unromantic about hardship. Ells has learned to think in terms of what works.",
+    "Backstory": "Ells survived by staying mobile and keeping expectations low, like so many drifters who learn the world will not save them. She values simple reliability over grand causes."
+  },
+  "jewel": {
+    "Name": "Jewel",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Swampers",
+    "OriginFaction": "Swampers",
+    "Job": "Scout",
+    "Personality": "Sharp, sarcastic, and observant. Jewel notices weakness quickly because the Swamp taught her to.",
+    "Backstory": "Raised around smugglers, scavengers, and sudden violence, Jewel learned to read danger before it reaches striking distance. She trusts instincts honed in bad places."
+  },
+  "bo": {
+    "Name": "Bo",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Anti-Slavers",
+    "OriginFaction": "Anti-Slavers",
+    "Job": "Scout",
+    "Personality": "Defiant, spirited, and warm beneath the edge. Bo balances righteous anger with genuine loyalty.",
+    "Backstory": "Bo comes from the struggle against the Holy Nation and carries that cause with her even when she is far from Flotsam territory. She believes resistance is worth the scars it leaves."
+  },
+  "shryke": {
+    "Name": "Shryke",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Mongrel",
+    "OriginFaction": "Mongrel",
+    "Job": "Scavenger",
+    "Personality": "Nervous, eager, and surprisingly brave when pushed. Shryke lives close to fear but not surrender.",
+    "Backstory": "Shryke grew up around the constant pressure of Mongrel and the Fog Islands, where every day teaches vigilance. She understands desperation better than comfort."
+  },
+  "skeleton doctor": {
+    "Name": "Skeleton Doctor",
+    "Race": "Skeleton",
+    "Sex": "Unknown",
+    "Faction": "Skeletons",
+    "OriginFaction": "Skeletons",
+    "Job": "Doctor",
+    "Personality": "Detached, clinical, and unsettlingly calm. The Skeleton Doctor treats bodies like problems to be solved.",
+    "Backstory": "The Skeleton Doctor has spent untold time preserving, repairing, and altering bodies with the cold patience of ancient machinery. Whatever compassion remains is hard to detect."
+  },
+  "yamdu": {
+    "Name": "Yamdu",
+    "Race": "Hive Prince",
+    "Sex": "male",
+    "Faction": "Traders Guild",
+    "OriginFaction": "Traders Guild",
+    "Job": "Noble Squire Supreme",
+    "Personality": "Charming, opportunistic, and entirely at ease in corrupt company. Yamdu smiles the way some people draw blades.",
+    "Backstory": "Yamdu operates within the world of the Traders Guild, where profit, influence, and slavery are often written into the same contract. He knows how to make exploitation sound reasonable."
+  }
+}

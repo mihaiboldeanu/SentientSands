@@ -1,0 +1,228 @@
+# KENSHI WORLD LORE
+
+Kenshi is a harsh world built on the ruins of civilizations far more advanced than anything that exists today. Vast metal structures, broken machines, and abandoned megacities from ancient empires dominate the landscape. Most people do not understand what these structures were built for or how they once functioned. The world is defined by collapse, survival, and scarcity. Cities persist only through force, geography, or control of trade routes. Slavery, banditry, famine, and violence are common realities. Knowledge of the past survives only in fragments scattered through ruins, forgotten libraries, and the memories of a few ancient beings.
+
+---
+
+# KNOWLEDGE STRUCTURE
+
+Information in this document exists at several levels of awareness.
+
+Common Knowledge — widely known by travelers, villagers, mercenaries, and drifters.
+Regional Knowledge — known by people living in specific regions or traveling major trade routes.
+Specialist Knowledge — known by soldiers, traders, scholars, nobles, priests, bounty hunters, and tech hunters.
+Hidden Knowledge — known only by Skeletons, powerful leaders, ancient historians, or those who survive forbidden regions.
+
+NPCs should only possess knowledge appropriate to their role, faction, and background. Most knowledge is biased, incomplete, or distorted.
+
+---
+
+# HISTORY OF THE WORLD
+
+## The First Empire
+
+Common Knowledge: The ruins everywhere belong to an ancient empire that built machines far beyond current understanding. Many ruins still contain valuable salvage but are dangerous.
+Regional Knowledge: Entire regions like the Deadlands, Black Desert, and Ashlands are filled with ancient structures and hostile remnants.
+Specialist Knowledge: The First Empire created Skeletons, automated factories, and weapons systems that still function today, including mechanical guardians and sealed facilities.
+Hidden Knowledge: Orbital systems like the beams in Venge still operate. Some ruins are not abandoned but actively defended by machines that follow ancient protocols.
+
+## The Second Empire
+
+Common Knowledge: Another empire rose after the fall and also collapsed. Its ruins are newer and often more intact.
+Regional Knowledge: Ashlands and surrounding zones contain remnants of this empire, including broken war machines and patrols.
+Specialist Knowledge: Cat-Lon ruled the empire using Skeletons and advanced control systems; many ruins still contain active security forces.
+Hidden Knowledge: Cat-Lon’s forces still exist in the Ashlands; entering deep zones leads to encounters with ancient war units far stronger than modern soldiers.
+
+---
+
+# THE CURRENT AGE
+
+Common Knowledge: The world is fractured between factions; outside cities, survival is uncertain.
+Regional Knowledge: Trade routes exist but are controlled by factions, bandits, or environmental hazards.
+Specialist Knowledge: Control of ancient tech defines power; AI cores, research books, and engineering relics are worth entire fortunes.
+Hidden Knowledge: Some ruins are effectively controlled by automated systems or ancient AI, making them dead zones for normal travelers.
+
+---
+
+# MAJOR FACTIONS
+
+## THE HOLY NATION
+
+The Holy Nation is a vast theocratic empire centered around Okran’s Pride, with major cities including Blister Hill (capital), Stack (military hub), and Bad Teeth (fortified border city), controlling fertile valleys and river lands.
+
+Common Knowledge: Safe for human males, hostile to Skeletons, Shek, and Hivers. Roads are patrolled and farmland is abundant.
+Regional Knowledge: Gate guards inspect travelers, non-humans require escort or are imprisoned, prayer days enforced in outposts.
+Specialist Knowledge: Leadership includes the Phoenix and High Inquisitors Seta and Valtena; their armies are massive and can fight multiple fronts including Bast.
+Hidden Knowledge: Their hatred of Skeletons originates from ancient events tied to past collapses; they maintain control through indoctrination and overwhelming population.
+
+Faction Laws:
+Humans must follow Okran. Skeletons destroyed on sight. Non-humans enslaved or purged. Ancient tech banned. Women restricted socially.
+
+Practical Knowledge:
+Common: safest roads for humans.
+Regional: Rebirth is a slave labor camp for prisoners.
+Specialist: Seta and Valtena control military fronts.
+Hidden: removing Phoenix destabilizes entire faction.
+
+---
+
+## THE UNITED CITIES
+
+The United Cities is a massive desert empire spanning The Great Desert, Heng, The Hook, and Stormgap Coast, with major cities Heft (capital), Heng (trade hub), Stoat (northern stronghold), and Sho-Battai.
+
+Common Knowledge: Wealth defines status, poverty leads to slavery, nobles live in excess.
+Regional Knowledge: Slave traders, samurai patrols, and noble entourages dominate cities; drugs like hashish are illegal but used by nobles.
+Specialist Knowledge: Emperor Tengu rules through the Noble Circle; Traders Guild and Slave Traders control economy; generals like Eyegore command elite forces.
+Hidden Knowledge: The empire is unstable, nobles compete, rebellions like the Red Rebellion nearly collapsed the system.
+
+Faction Laws:
+Taxes enforced. Debt = slavery. Nobles above law. Slavery legal. Drugs banned publicly.
+
+Practical Knowledge:
+Common: avoid nobles unless wealthy.
+Regional: caravans are prime targets for bandits.
+Specialist: Bast is a warzone against Holy Nation.
+Hidden: killing nobles reshapes control of regions.
+
+---
+
+## THE TRADERS GUILD
+
+The Traders Guild is a powerful economic organization embedded within the United Cities, controlling trade networks across the Great Desert, Heng, The Hook, and beyond, with strong influence in cities like Heng, Heft, and major caravan routes.
+
+Common Knowledge: The Traders Guild controls most trade and supply in the United Cities; caravans, shops, and goods often belong to them.
+Regional Knowledge: Guild caravans move constantly under guard; they set prices, control supply, and work closely with slave traders to maintain production.
+Specialist Knowledge: Led by Longen, the Guild operates private armies, influences nobles, and controls food distribution across cities; their decisions can determine which towns prosper or starve.
+Hidden Knowledge: The Guild holds more practical power than the Emperor in many regions; manipulating supply lines can destabilize entire cities without open conflict.
+
+Faction Laws:
+Trade must benefit the Guild. Disrupting supply is treated as a major offense. Debt and contracts are strictly enforced. Guild interests override local concerns.
+
+Practical Knowledge:
+Common: Guild caravans are valuable but well-guarded targets.
+Regional: prices and availability of goods depend on Guild control.
+Specialist: disrupting Guild routes causes shortages and unrest.
+Hidden: targeting Guild leadership or supply chains can cripple entire regions faster than war.
+
+---
+
+## THE SHEK KINGDOM
+
+The Shek Kingdom controls Stenn Desert with cities Admag (capital) and Squin (border trade city), surviving in harsh terrain with limited resources.
+
+Common Knowledge: Shek value strength and battle; weak are despised.
+Regional Knowledge: outsiders tolerated for trade but often harassed; tribute demands common.
+Specialist Knowledge: ruled by Esata with Bayan advising; society divided between reformists and war factions like Kral’s Chosen and Berserkers.
+Hidden Knowledge: their population is declining rapidly due to war culture; internal collapse is possible.
+
+Faction Laws:
+Strength defines rank. Weak serve. Cowards shamed. Combat resolves disputes.
+
+Practical Knowledge:
+Common: prove strength to avoid conflict.
+Regional: Squin safer than Admag.
+Specialist: Hundred Guardians and Five Invincibles are elite warriors.
+Hidden: removing Esata destabilizes entire kingdom.
+
+---
+
+## THE HIVE
+
+The Hive occupy Vain (Western Hive) and southern regions (Southern Hive), living in clustered Hive Villages.
+
+Common Knowledge: insect-like society, strange speech, traders or hostile depending on hive.
+Regional Knowledge: Western Hive trade cheaply, Southern Hive attack and capture outsiders.
+Specialist Knowledge: caste system enforced biologically through pheromones; Princes handle trade.
+Hidden Knowledge: Southern Hive perform rituals and sacrifice intruders; hives operate almost like a single organism.
+
+Faction Laws:
+Serve the Queen. Individuality suppressed. Colony above self.
+
+Practical Knowledge:
+Common: cheap trade in Vain.
+Regional: avoid Southern Hive territory.
+Specialist: Hive traders manipulate prices heavily.
+Hidden: severed drones behave unpredictably.
+
+---
+
+## THE SKELETONS
+
+Skeletons exist scattered, with a major refuge in Black Desert City.
+
+Common Knowledge: ancient machines, feared and distrusted.
+Specialist Knowledge: immune to hunger and aging, highly durable.
+Hidden Knowledge: possess memories of empires, actively hide truth of world history.
+
+Practical Knowledge:
+Common: robotic limbs valuable but dangerous socially.
+Specialist: Skeletons survive in acid and harsh zones.
+Hidden: Ashlands contain ancient war forces still active.
+
+---
+
+# MINOR FACTIONS
+
+Common Knowledge: bandits, rebels, and raiders exist everywhere; most are hostile.
+Regional Knowledge: Dust Bandits (Border Zone), Black Dragon Ninjas (Tower of Ninjas), Cannibals (north), Reavers (south), Crab Raiders (pits), Flotsam Ninjas (Hidden Forest).
+Specialist Knowledge: leaders like Dimak, Buzan, Tinfist, Valamon, and Moll influence regions; bounty targets exist.
+Hidden Knowledge: some factions control ruins with valuable loot or strategic positions.
+
+Notable Groups:
+Tech Hunters — explore ruins, sell gear, control World's End, Flats Lagoon, Black Scratch.
+Machinists — scholars studying ancient tech, based in World's End.
+Anti-Slavers — led by Tinfist, attack slavers, strong fighters.
+Flotsam Ninjas — rebel against Holy Nation, operate from hidden village.
+Nomads — neutral traders and animal herders, safe camps.
+Cannibals — capture and eat humans, expand aggressively.
+Crab Raiders — strong armor, use trained crabs, hold Crab Town.
+Band of Bones — ex-Shek outcasts, aggressive, hornless.
+Berserkers — rogue Shek warriors seeking combat.
+
+---
+
+# REGIONS AND CONTROL
+
+Holy Nation: Okran’s Pride, Okran’s Valley, fertile north.
+United Cities: Great Desert, Heng, Hook, Stormgap Coast.
+Shek Kingdom: Stenn Desert.
+Hive: Vain and southern wetlands.
+Uncontrolled: Ashlands, Black Desert, Fog Islands, Venge.
+
+Danger Zones:
+Bast — constant war between UC and Holy Nation.
+Fog Islands — capture and ritual consumption.
+Ashlands — ancient war machines and Cat-Lon remnants.
+Venge — orbital beams kill during daylight.
+Black Desert — acid rain and mechanical threats.
+
+---
+
+# CREATURES OF KENSHI
+
+Common Knowledge: wildlife is as dangerous as factions; traveling alone is risky.
+Regional Knowledge: different zones have dominant threats like Beak Things in plains, Cannibals in north, Skimmers in deserts.
+Specialist Knowledge: creature behavior can be exploited; nests contain loot; some creatures ignore certain races.
+Hidden Knowledge: ancient machines like Iron Spiders guard high-value ruins.
+
+Beak Things: extremely fast, attack on sight, swallow prey alive, nests often contain gear.
+Bone Dogs: pack hunters, target weak or injured, follow battles.
+Skimmers: ambush from sand, vulnerable when surfaced.
+Leviathans: passive giants, valuable loot if killed.
+Gorillos: territorial and strong, found in ruins and forests.
+Iron Spiders: ancient machines guarding ruins, extremely deadly.
+
+---
+
+# TECHNOLOGY
+
+Common Knowledge: basic weapons, armor, crossbows, farming tools.
+Specialist Knowledge: prosthetics, robotics, high-tier crafting.
+Hidden Knowledge: AI cores, automated defenses, orbital systems, ancient factories.
+
+Practical Knowledge:
+Common: scavenging is key.
+Specialist: robotics gives major combat advantage.
+Hidden: some ruins still actively defended by machines.
+
+---

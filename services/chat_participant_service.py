@@ -169,7 +169,9 @@ def prepare_chat_participants(server, request):
             world_state=server.WORLD_STATE,
         )
         protected_names = [request.primary_npc] + [
-            npc.get("name") for npc in request.nearby_data if isinstance(npc, dict) and npc.get("name")
+            npc.get("name")
+            for npc in request.nearby_data
+            if isinstance(npc, dict) and npc.get("name")
         ]
         prune_live_contexts(
             server.LIVE_CONTEXTS,

@@ -159,7 +159,10 @@ def _collect_relevant_factions(player_context, participants):
 
 def build_location_paragraph(player_context, geography_data=None):
     if not player_context:
-        return "You are somewhere in the wasteland. Public order is fragile and danger is always close."
+        return (
+            "You are somewhere in the wasteland. "
+            "Public order is fragile and danger is always close."
+        )
 
     env = player_context.get("environment", {})
     if not isinstance(env, dict):
@@ -204,7 +207,8 @@ def build_location_paragraph(player_context, geography_data=None):
     return (
         "You are currently "
         + ", ".join(details)
-        + ". Let the immediate social setting, local law, and public danger shape your tone before distant world history."
+        + ". Let the immediate social setting, local law, and "
+        + "public danger shape your tone before distant world history."
         + state_note
         + biome_note
         + hazard_note
@@ -387,7 +391,9 @@ def build_relevant_events_block(
 
     max_items = 1 if mode in ("talk", "whisper") else 3
     block = "WORLD STATUS & RUMORS (Hearsay):\n"
-    block += "The following are bits of gossip and recent news circulating in the wasteland. Do NOT prioritize these over your core identity or immediate situation. Mention them only if relevant to the conversation.\n"
+    block += "The following are bits of gossip and recent news circulating in the wasteland. "
+    block += "Do NOT prioritize these over your core identity or immediate situation."
+    block += "Mention them only if relevant to the conversation.\n"
     block += "\n".join(filtered[-max_items:])
     return block
 

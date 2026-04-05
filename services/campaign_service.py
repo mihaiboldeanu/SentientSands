@@ -87,8 +87,8 @@ def cull_campaign(server):
                     logging.info(
                         f"CULL: Culled {len(history) - len(new_history)} lines from {filename}"
                     )
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.exception(f"Failed to cull character file {filename}: {exc}")
 
     event_history_path = os.path.join(campaign_dir, "event_history.json")
     if os.path.exists(event_history_path):
@@ -114,8 +114,8 @@ def cull_campaign(server):
                     f"CULL: Culled {len(event_data) - len(new_event_data)} "
                     f"events from event_history.json"
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.exception(f"Failed to cull event history: {exc}")
 
     world_events_path = os.path.join(campaign_dir, "world_events.txt")
     if os.path.exists(world_events_path):
@@ -131,8 +131,8 @@ def cull_campaign(server):
                 logging.info(
                     f"CULL: Culled {len(lines) - len(new_lines)} lines from world_events.txt"
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.exception(f"Failed to cull world events: {exc}")
 
     return {"status": "ok"}, 200
 

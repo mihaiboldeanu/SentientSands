@@ -134,7 +134,8 @@ based on their conversation history.
 CURRENT PROFILE:
 Personality: {char_data.get("Personality", "Unknown")}
 Backstory: {char_data.get("Backstory", "Unknown")}
-Race: {char_data.get("Race", "Unknown")} | Faction: {char_data.get("Faction", "Unknown")} | Job: {char_data.get("Job", "None")}
+Race: {char_data.get("Race", "Unknown")} | Faction: {char_data.get("Faction", "Unknown")} "
+"| Job: {char_data.get("Job", "None")}
 
 CONVERSATION HISTORY:
 {"\n".join(history)}

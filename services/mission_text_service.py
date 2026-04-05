@@ -102,7 +102,8 @@ def format_mission_brief(mission, heading="CURRENT MISSION STATE", *, cash_rewar
         [
             "MISSION UPDATE:",
             "- Use [ACTION: MISSION_UPDATE] when discussing or resolving this mission.",
-            "- The server will inspect the player's inventory and money, apply any valid hand-in, and emit the real transfer and reward actions.",
+            "- The server will inspect the player's inventory and money, apply any valid hand-in,"
+            " and emit the real transfer and reward actions.",
             f"Reward Summary: {reward_summary(mission, cash_rewards_enabled=cash_rewards_enabled)}",
         ]
     )

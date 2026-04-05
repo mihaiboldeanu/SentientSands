@@ -26,7 +26,6 @@ from services.profile_identity_service import (
     is_npc_name_generic,
     resolve_effective_job,
     resolve_existing_storage_id,
-    sanitize_storage_name,
 )
 from services.profile_persistence_service import (
     _build_generated_character_record,
@@ -305,7 +304,9 @@ def _generate_missing_character_data(
     if skip_generate:
         save_character_data_fn(storage_id, deterministic_profile)
         return deterministic_profile
-    with _profile_generation_guard(storage_id, progress_lock, profiles_in_progress) as should_generate:
+    with _profile_generation_guard(
+        storage_id, progress_lock, profiles_in_progress
+    ) as should_generate:
         if not should_generate:
             return deterministic_profile
         save_character_data_fn(storage_id, deterministic_profile)

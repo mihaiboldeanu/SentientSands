@@ -305,7 +305,8 @@ def build_regional_knowledge(context=None, world_lore="", geography_data=None, j
     pieces = []
     if not town and biome:
         pieces.append(
-            f"They know the daily risks, travel limits, and practical survival habits of the {biome}."
+            f"They know the daily risks, travel limits, "
+            f"and practical survival habits of the {biome}."
         )
 
     regional_candidates = []

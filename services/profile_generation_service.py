@@ -1,11 +1,11 @@
 import logging
 
 from services.debug_log_service import debug_logs_enabled, write_llm_debug_log
+from services.llm_service import robust_json_parse
 from services.lore_knowledge_service import (
     build_default_knowledge_fields,
     normalize_knowledge_fields,
 )
-from services.llm_service import robust_json_parse
 from services.profile_identity_service import (
     NONE_VALUE,
     UNKNOWN,
@@ -308,9 +308,7 @@ def generate_llm_profile_result(
         return None
     if not result:
         return None
-    normalized = _normalize_generated_profile_result(
-        result, resolved, profile_context, world_lore
-    )
+    normalized = _normalize_generated_profile_result(result, resolved, profile_context, world_lore)
     normalized["_profile_source"] = "llm"
     normalized["HasLLMProfile"] = True
     normalized["ProfileTier"] = "llm"

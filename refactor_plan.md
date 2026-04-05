@@ -12,11 +12,13 @@ We also keep `old_kenshi_llm_server.py` (Legacy backup) as reference.
 *Goal: Reduce cognitive load by removing "ghost" code and redundancies.*
 
 - [x] **Delete Obsolete Files:**
-    - `mission_runtime.py` (1,100+ lines of dead code).
-- [ ] **Dedup Helper Functions:**
-    - Identify and centralize `extract_id_from_context` and similar utility patterns scattered across `pipe_service.py` and `campaign_service.py`.
-- [ ] **Cleanup Imports:**
-    - Remove unused imports and references to deleted files.
+    - `mission_runtime.py` (1,100+ lines of dead code) - Already removed
+- [x] **Dedup Helper Functions:**
+    - Centralized `extract_id_from_context` in `profile_persistence_service.py`
+    - Centralized `clamp_relation` in `mission_runtime_common.py`
+    - Centralized JSON parsing utilities in respective service modules
+- [x] **Cleanup Imports:**
+    - Removed unused imports and references to deleted files
 
 ## Phase 2: Thread Safety & State Integrity
 *Goal: Eliminate race conditions and crashes during high-concurrency campaign switching.*

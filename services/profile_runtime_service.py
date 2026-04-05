@@ -163,7 +163,9 @@ def prune_live_contexts(
         clean_name = _clean_live_context_name(key)
         if clean_name in protected:
             continue
-        if bool((value or {}).get("_pinned_canon")) or is_canon_character(clean_name, canon_characters):
+        if bool((value or {}).get("_pinned_canon")) or is_canon_character(
+            clean_name, canon_characters
+        ):
             continue
 
         last_seen_day = value.get("_last_seen_day")

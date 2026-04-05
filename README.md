@@ -215,7 +215,7 @@ SentientSands/
 │
 ├── templates/                 # Prompt templates
 ├── tools/                     # Audit utilities
-└── tests/                     # Test suite (111 passing tests)
+└── tests/                     # Test suite (116 passing tests)
 ```
 
 ## Development
@@ -226,7 +226,7 @@ SentientSands/
 python -m pytest tests/ -v
 ```
 
-111 tests pass, 5 skipped (bootstrap and route smoke tests require a running server).
+116 tests pass, 0 skipped.
 
 ### Linting
 

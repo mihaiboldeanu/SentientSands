@@ -17,8 +17,8 @@ def send_to_pipe(cmd, pipe_path=PIPE_PATH):
     try:
         with open(pipe_path, "wb") as handle:
             handle.write(cmd.encode("utf-8"))
-    except Exception:
-        pass
+    except Exception as exc:
+        logging.exception(f"Failed to send to pipe: {exc}")
 
 
 def push_generic_names_to_dll(generic_config, send_func=send_to_pipe):

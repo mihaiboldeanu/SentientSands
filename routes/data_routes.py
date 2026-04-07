@@ -210,7 +210,10 @@ def register_data_routes(app, server):
 
     @app.route("/characters", methods=["GET", "POST"])
     def list_characters():
-        payload, status = list_characters_payload(server, request.json or {})
+        data = request.json or {}
+        if not data.get("player"):
+            data["player"] = getattr(server, "PLAYER_CONTEXT", {}).get("name", "Drifter")
+        payload, status = list_characters_payload(server, data)
         return jsonify(payload), status
 
     @app.route("/favorite", methods=["POST"])

@@ -210,8 +210,9 @@ def populate_initial_registry(world_index, get_campaign_dir):
             continue
         reg_file = os.path.join(registry_dir, f"{clean_name}_init.txt")
         if not os.path.exists(reg_file):
+            location = platoons[0] if platoons else "Unknown"
             write_text_file(
                 reg_file,
-                f"Registry: {name} initialized. Location: {platoons[0]}\n",
+                f"Registry: {name} initialized. Location: {location}\n",
                 log_label=os.path.basename(reg_file),
             )

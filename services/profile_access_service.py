@@ -14,7 +14,6 @@ from services.profile_generation_service import (
     generate_llm_profile_result,
 )
 from services.profile_identity_service import (
-    DEFAULT_WORLD_LORE,
     NONE_VALUE,
     UNKNOWN,
     _recover_previous_identity,
@@ -60,8 +59,7 @@ def _resolve_profile_generation_inputs(
         profile_context=profile_context,
         generic_config=generic_config,
     )
-    world_lore = load_prompt_component("world_lore.txt", DEFAULT_WORLD_LORE)
-    return profile_context, resolved, world_lore
+    return profile_context, resolved
 
 
 def _special_generated_profile(
@@ -71,7 +69,6 @@ def _special_generated_profile(
     resolved,
     player_context,
     canon_characters,
-    world_lore,
     generic_config,
     request_id=None,
 ):
@@ -85,9 +82,6 @@ def _special_generated_profile(
             faction=resolved["faction"],
             relation=profile_context.get("relation", profile_context.get("Relation", 0)),
         )
-    if name in (UNKNOWN, "Someone", "Unknown Entity"):
-        logging.info("[%s] Skipping profile: Name is %s.", request_id or "profile", name)
-        return None
     if lower_name in canon_characters:
         logging.info("[%s] Found canon match for %s", request_id or "profile", name)
         return _build_canon_profile(
@@ -95,9 +89,11 @@ def _special_generated_profile(
             canonical=canon_characters[lower_name],
             resolved=resolved,
             ctx_data=profile_context,
-            world_lore=world_lore,
             generic_config=generic_config,
         )
+    if name in (UNKNOWN, "Someone", "Unknown Entity"):
+        logging.info("[%s] Skipping profile: Name is %s.", request_id or "profile", name)
+        return None
     return ...
 
 
@@ -117,7 +113,7 @@ def generate_character_profile(
     request_id=None,
 ):
     lower_name = str(name).lower()
-    profile_context, resolved, world_lore = _resolve_profile_generation_inputs(
+    profile_context, resolved = _resolve_profile_generation_inputs(
         name,
         context,
         live_contexts,
@@ -131,7 +127,6 @@ def generate_character_profile(
         resolved,
         player_context,
         canon_characters,
-        world_lore,
         generic_config,
         request_id=request_id,
     )
@@ -147,7 +142,6 @@ def generate_character_profile(
         load_settings=load_settings,
         call_llm=call_llm,
         get_faction_info=get_faction_info,
-        world_lore=world_lore,
         canon_characters=canon_characters,
         existing_profile=existing_profile,
         debug_log=debug_log,
@@ -164,7 +158,7 @@ def generate_character_profile(
         previous_identity=resolved["previous_identity"],
         gender=resolved["gender"],
         ctx_data=profile_context,
-        world_lore=world_lore,
+        name=name,
     )
 
 
@@ -210,7 +204,6 @@ def _prepare_loaded_character_data(
     storage_id,
     profile_context,
     canon_characters,
-    world_lore,
     skip_generate,
 ):
     data, needs_save = _prepare_existing_character_data(
@@ -219,7 +212,6 @@ def _prepare_loaded_character_data(
         storage_id=storage_id,
         ctx_data=profile_context,
         canon_characters=canon_characters,
-        world_lore=world_lore,
     )
     metadata_changed = _update_existing_character_metadata_from_context(
         data=data,
@@ -280,7 +272,6 @@ def _generate_missing_character_data(
     *,
     storage_id,
     profile_context,
-    world_lore,
     skip_generate,
     generate_character_profile_fn,
     save_character_data_fn,
@@ -298,7 +289,6 @@ def _generate_missing_character_data(
         name,
         {**profile_context, "storage_id": storage_id},
         generic_config=None,
-        world_lore=world_lore,
         previous_identity=fallback_previous_identity,
     )
     if skip_generate:
@@ -358,7 +348,6 @@ def get_character_data(
 
     storage_id = resolve_existing_storage_id(characters_dir, name, char_id)
     path = build_character_profile_path(characters_dir, storage_id)
-    world_lore = load_prompt_component_fn("world_lore.txt", DEFAULT_WORLD_LORE)
     data = _load_existing_character_data(path, storage_id)
 
     if data:
@@ -368,7 +357,6 @@ def get_character_data(
             storage_id=storage_id,
             profile_context=profile_context,
             canon_characters=canon_characters,
-            world_lore=world_lore,
             skip_generate=skip_generate,
         )
         data, enhanced = _maybe_enhance_existing_character_data(
@@ -390,7 +378,6 @@ def get_character_data(
             context,
             storage_id=storage_id,
             profile_context=profile_context,
-            world_lore=world_lore,
             skip_generate=skip_generate,
             generate_character_profile_fn=generate_character_profile_fn,
             save_character_data_fn=save_character_data_fn,
@@ -480,14 +467,14 @@ def seed_renamed_generic_profile(
     ctx_data = dict(profile_context or {})
     ctx_data["previous_identity"] = original_name
     race = ctx_data.get("race", UNKNOWN)
-    faction = ctx_data.get("faction", UNKNOWN)
-    origin_faction = ctx_data.get("origin_faction", faction)
     job = resolve_effective_job(
         new_name,
         ctx_data.get("job", NONE_VALUE),
         original_name,
         generic_config,
     )
+    faction = ctx_data.get("faction", UNKNOWN)
+    origin_faction = ctx_data.get("origin_faction", faction)
     profile = create_deterministic_profile(
         new_name,
         {
@@ -500,7 +487,6 @@ def seed_renamed_generic_profile(
             "storage_id": new_name,
         },
         generic_config=generic_config,
-        world_lore="",
         previous_identity=original_name,
     )
     save_character_data_fn(new_name, profile)
@@ -531,7 +517,6 @@ def _handle_transient_rename(
                 "previous_identity": old_name,
             },
             generic_config=generic_config,
-            world_lore="",
             previous_identity=old_name,
         )
         save_character_data_fn(new_name, profile)

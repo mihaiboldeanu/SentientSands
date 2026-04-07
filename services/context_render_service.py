@@ -207,9 +207,11 @@ def _render_medical_lines(ctx):
             injuries.append(f"{limb.upper()} IS CRIPPLED")
         elif hp_pct < 0.5:
             injuries.append(f"{limb.upper()} IS INJURED")
+    status_str = ", ".join(str(x) for x in status_parts) if status_parts else "Healthy"
+    injury_str = ", ".join(str(x) for x in injuries) if injuries else "None"
     return [
-        f"- CONDITION: {', '.join(status_parts) if status_parts else 'Healthy'}",
-        f"- INJURIES: {', '.join(injuries)}" if injuries else "- INJURIES: None",
+        f"- CONDITION: {status_str}",
+        f"- INJURIES: {injury_str}",
     ]
 
 
@@ -222,7 +224,8 @@ def _render_location_lines(ctx):
         loc.append("Indoors")
     if env.get("in_town"):
         loc.append(f"In town ({env.get('town_name', 'Unknown')})")
-    return [f"- LOCATION: {', '.join(loc)}"] if loc else []
+    loc_str = ", ".join(str(x) for x in loc) if loc else ""
+    return [f"- LOCATION: {loc_str}"] if loc_str else []
 
 
 def _render_distance_lines(ctx):
@@ -245,11 +248,15 @@ def _render_stats_lines(npc_name, ctx, skill_limit):
     stats = ctx.get("stats", {})
     if not stats:
         return []
-    core = [
-        f"{key[:3].upper()}: {int(float(stats.get(key, 0)))}"
-        for key in ["strength", "dexterity", "toughness", "perception"]
-    ]
-    lines = [f"VISIBLE POWER of {npc_name}:", f"- ATTRIBUTES: {' | '.join(core)}"]
+    core = []
+    for key in ["strength", "dexterity", "toughness", "perception"]:
+        try:
+            val = int(float(stats.get(key, 0)))
+            core.append(f"{key[:3].upper()}: {val}")
+        except (TypeError, ValueError):
+            core.append(f"{key[:3].upper()}: 0")
+    core_str = " | ".join(str(x) for x in core)
+    lines = [f"VISIBLE POWER of {npc_name}:", f"- ATTRIBUTES: {core_str}"]
     notable = []
     for skill in [
         "melee_attack",
@@ -267,25 +274,47 @@ def _render_stats_lines(npc_name, ctx, skill_limit):
         "stealth",
         "athletics",
     ]:
-        val = int(float(stats.get(skill, 0)))
-        if val > 15:
-            notable.append(f"{skill.replace('_', ' ').capitalize()}: {val}")
+        try:
+            val = int(float(stats.get(skill, 0)))
+            if val > 15:
+                notable.append(f"{skill.replace('_', ' ').capitalize()}: {val}")
+        except (TypeError, ValueError):
+            pass
     if notable and skill_limit > 0:
-        lines.append(f"- NOTABLE SKILLS: {', '.join(notable[:skill_limit])}")
+        skill_str = ", ".join(str(x) for x in notable[:skill_limit])
+        lines.append(f"- NOTABLE SKILLS: {skill_str}")
     return lines
 
 
 def _render_memory_lines(ctx):
     mem = ctx.get("memories", {})
-    st = [SHORT_TERM_MEM.get(item, str(item)) for item in mem.get("short_term", [])]
-    lt = [LONG_TERM_MEM.get(item, str(item)) for item in mem.get("long_term", [])]
+    st = []
+    for item in mem.get("short_term", []):
+        if isinstance(item, dict):
+            text = item.get("text") or item.get("label") or str(item)
+            st.append(text)
+        elif isinstance(item, int):
+            st.append(SHORT_TERM_MEM.get(item, str(item)))
+        else:
+            st.append(str(item))
+    lt = []
+    for item in mem.get("long_term", []):
+        if isinstance(item, dict):
+            text = item.get("text") or item.get("label") or str(item)
+            lt.append(text)
+        elif isinstance(item, int):
+            lt.append(LONG_TERM_MEM.get(item, str(item)))
+        else:
+            lt.append(str(item))
     if not (st or lt):
         return []
     lines = ["PERCEPTION OF PLAYER:"]
     if st:
-        lines.append(f"- SHORT TERM: {', '.join(st)}")
+        st_str = ", ".join(str(x) for x in st)
+        lines.append(f"- SHORT TERM: {st_str}")
     if lt:
-        lines.append(f"- HISTORY TAGS: {', '.join(lt)}")
+        lt_str = ", ".join(str(x) for x in lt)
+        lines.append(f"- HISTORY TAGS: {lt_str}")
     return lines
 
 
@@ -316,22 +345,23 @@ def _render_nearby_lines(ctx, player_context, nearby_limit):
     lines = ["PEOPLE NEARBY (Visual Awareness):"]
     player_faction = player_context.get("faction", "Nameless")
     for person in nearby[:nearby_limit]:
-        dist = float(person.get("dist", 0))
-        dist_str = "Immediate proximity" if dist < 2.5 else f"{int(dist)}m away"
-        p_fact = person.get("faction", "Unknown")
+        try:
+            dist = float(person.get("dist", 0))
+            dist_str = "Immediate proximity" if dist < 2.5 else f"{int(dist)}m away"
+        except (TypeError, ValueError):
+            dist_str = "Unknown distance"
+        p_fact = str(person.get("faction", "Unknown"))
         p_fact_display = (
             f"Player's Squad: {p_fact}"
             if p_fact == "Nameless" or p_fact == player_faction
             else p_fact
         )
-        name = person.get("name", "Someone")
-        gender = person.get("gender", "Unknown")
-        race = person.get("race", "Unknown")
-        p_desc = (
-            f"- {name} ({gender} {race}, "
-            f"{p_fact_display}) | Health: {person.get('health', 'Healthy')} | {dist_str}"
-        )
-        if person.get("equipment", ""):
+        name = str(person.get("name", "Someone"))
+        gender = str(person.get("gender", "Unknown"))
+        race = str(person.get("race", "Unknown"))
+        health = str(person.get("health", "Healthy"))
+        p_desc = f"- {name} ({gender} {race}, {p_fact_display}) | Health: {health} | {dist_str}"
+        if person.get("equipment"):
             p_desc += f" | Visible Gear: {person.get('equipment', '')}"
         lines.append(p_desc)
     if len(nearby) > nearby_limit:
@@ -346,9 +376,18 @@ def build_detailed_context_string(
     if not ctx:
         return ""
     render_options = render_options or get_context_render_options()
-    inventory_limit = max(1, int(render_options.get("inventory_limit", 12)))
-    nearby_limit = max(1, int(render_options.get("nearby_limit", 8)))
-    skill_limit = max(0, int(render_options.get("skill_limit", 12)))
+    try:
+        inventory_limit = max(1, int(render_options.get("inventory_limit", 12)))
+    except (TypeError, ValueError):
+        inventory_limit = 12
+    try:
+        nearby_limit = max(1, int(render_options.get("nearby_limit", 8)))
+    except (TypeError, ValueError):
+        nearby_limit = 8
+    try:
+        skill_limit = max(0, int(render_options.get("skill_limit", 12)))
+    except (TypeError, ValueError):
+        skill_limit = 12
     lines = [f"CURRENT SITUATION of {npc_name}:"]
     identity = _resolve_identity_fields(ctx, char_data=char_data)
     lines.extend(_render_state_lines(npc_name, ctx))

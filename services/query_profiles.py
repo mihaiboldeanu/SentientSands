@@ -7,6 +7,7 @@ from services.profile_regen_service import regenerate_profile
 
 def list_characters_payload(server, data):
     sort_mode = data.get("sort", "alphabetical")
+    player_name = data.get("player", "Drifter")
     settings = server.load_settings()
     favorites = settings.get("favorites", [])
 
@@ -22,7 +23,7 @@ def list_characters_payload(server, data):
             file_path = os.path.join(server.CHARACTERS_DIR, filename)
             mtime = os.path.getmtime(file_path)
             char_data = read_json_file(file_path, default={}, log_label=filename) or {}
-            if not _has_interaction_history(char_data):
+            if not _has_direct_conversation(char_data, player_name):
                 continue
             npc_list.append(
                 {
@@ -33,6 +34,7 @@ def list_characters_payload(server, data):
                 }
             )
         except Exception:
+            logging.exception(f"Error processing character file: {filename}")
             npc_list.append(
                 {
                     "display": storage_id,
@@ -66,13 +68,23 @@ def list_characters_payload(server, data):
     }, 200
 
 
-def _has_interaction_history(char_data):
+def _has_direct_conversation(char_data, player_name="Drifter"):
     if not isinstance(char_data, dict):
         return False
 
     history = char_data.get("ConversationHistory", [])
-    if isinstance(history, list) and len(history) > 0:
-        return True
+    if not isinstance(history, list) or len(history) == 0:
+        return False
+
+    player_lower = player_name.lower()
+    for line in history:
+        if not isinstance(line, str):
+            continue
+        line_lower = line.lower()
+        if "(overheard)" in line_lower:
+            continue
+        if player_lower in line_lower:
+            return True
 
     memory_summary = str(char_data.get("MemorySummary", "")).strip()
     return bool(memory_summary)

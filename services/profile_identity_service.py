@@ -10,7 +10,6 @@ UNKNOWN = "Unknown"
 NONE_VALUE = "None"
 ANIMALS_FACTION = "Animals"
 
-DEFAULT_WORLD_LORE = CHARACTER_PROFILE_CONFIG["default_world_lore"]
 
 DEFAULT_GENERIC_KEYWORDS = [
     "Bandit",
@@ -304,18 +303,46 @@ def get_used_names(characters_dir):
     return names
 
 
-def generate_unique_lore_name(gender, names_config, characters_dir, canon_characters=None):
+def _resolve_name_pool(gender, names_config, race=""):
+    gender_key = _gender_key(gender)
+    gender_pool = names_config.get(gender_key, {})
+    if not gender_pool:
+        gender_pool = names_config.get("Neutral", {})
+    if not gender_pool:
+        return KENSHI_NAME_POOL
+    if isinstance(gender_pool, list):
+        return gender_pool
+    if isinstance(gender_pool, dict):
+        if race and race in gender_pool:
+            race_pool = gender_pool[race]
+            if isinstance(race_pool, list):
+                return race_pool
+            if isinstance(race_pool, dict):
+                merged = []
+                for sub_list in race_pool.values():
+                    if isinstance(sub_list, list):
+                        merged.extend(sub_list)
+                if merged:
+                    return merged
+        merged = []
+        for sub_pool in gender_pool.values():
+            if isinstance(sub_pool, list):
+                merged.extend(sub_pool)
+            elif isinstance(sub_pool, dict):
+                for sub_list in sub_pool.values():
+                    if isinstance(sub_list, list):
+                        merged.extend(sub_list)
+        if merged:
+            return merged
+    return KENSHI_NAME_POOL
+
+
+def generate_unique_lore_name(gender, names_config, characters_dir, canon_characters=None, race=""):
+    pool = _resolve_name_pool(gender, names_config, race)
     used = get_used_names(characters_dir)
     canon_used = set()
     if isinstance(canon_characters, dict):
         canon_used = {str(name).strip().lower() for name in canon_characters.keys()}
-    gender_key = _gender_key(gender)
-
-    pool = names_config.get(gender_key, [])
-    if not pool and gender_key != "Neutral":
-        pool = names_config.get("Neutral", [])
-    if not pool:
-        pool = KENSHI_NAME_POOL
 
     available = [
         name for name in pool if name.lower() not in used and name.lower() not in canon_used
@@ -335,7 +362,6 @@ def generate_unique_lore_name(gender, names_config, characters_dir, canon_charac
 __all__ = [
     "ANIMALS_FACTION",
     "DEFAULT_GENERIC_KEYWORDS",
-    "DEFAULT_WORLD_LORE",
     "NONE_VALUE",
     "PLACEHOLDER_BACKSTORIES",
     "PLACEHOLDER_PERSONALITIES",

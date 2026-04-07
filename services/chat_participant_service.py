@@ -136,6 +136,9 @@ def _ensure_profile_defaults(primary_npc, npcs, char_datas):
                 "Personality": "A generic NPC.",
                 "Backstory": "Unknown",
                 "ConversationHistory": [],
+                "Race": "Unknown",
+                "Faction": "Unknown",
+                "Job": "None",
             }
     if primary_npc not in char_datas:
         char_datas[primary_npc] = {
@@ -143,6 +146,9 @@ def _ensure_profile_defaults(primary_npc, npcs, char_datas):
             "Personality": "A generic NPC.",
             "Backstory": "Unknown",
             "ConversationHistory": [],
+            "Race": "Unknown",
+            "Faction": "Unknown",
+            "Job": "None",
         }
 
 

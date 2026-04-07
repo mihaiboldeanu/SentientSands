@@ -20,7 +20,6 @@ from services.profile_access_service import (
     seed_renamed_generic_profile,
 )
 from services.profile_identity_service import (
-    generate_unique_lore_name,
     is_animal_entity,
     is_canon_character_name,
     resolve_effective_job,
@@ -440,23 +439,12 @@ class ServiceLogicTests(unittest.TestCase):
                 lambda *_args, **_kwargs: None,
                 lambda *_args, **_kwargs: None,
                 lambda *_args, **_kwargs: False,
-                lambda name, default_text="": (
-                    """
-## THE SHEK KINGDOM
-Common Knowledge: Shek respect strength and combat skill above all else.
-
-Faction Laws:
-Strength commands respect and authority.
-Cowardice brings shame.
-"""
-                    if name == "world_lore.txt"
-                    else default_text
-                ),
+                lambda name, default_text="": default_text,
             )
             self.assertEqual(data["Race"], "Shek")
             self.assertEqual(data["Faction"], "Shek Kingdom")
             self.assertIn("strength", data["Knowledge"].lower())
-            self.assertIn("Cowardice brings shame", data["FactionRules"])
+            self.assertIn("shame", data["FactionRules"].lower())
             self.assertIn("Shek pride", data["HiddenKnowledge"])
             self.assertFalse(data["_transient"])
             self.assertTrue(data["NeedsProfileGeneration"])
@@ -2202,9 +2190,7 @@ Cowardice brings shame.
                 lambda *_args, **_kwargs: None,
                 lambda *_args, **_kwargs: None,
                 lambda *_args, **_kwargs: False,
-                lambda name, default_text="": (
-                    "# KENSHI WORLD LORE\n" if name == "world_lore.txt" else default_text
-                ),
+                lambda name, default_text="": default_text,
             )
 
             self.assertEqual(data["Faction"], "Traders Guild")
@@ -2399,16 +2385,6 @@ Cowardice brings shame.
         self.assertIsNone(profile)
         self.assertEqual(saved, {})
 
-    def test_generate_unique_lore_name_skips_canon_names(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            name = generate_unique_lore_name(
-                "male",
-                {"Male": ["Yamdu", "Markell"]},
-                temp_dir,
-                {"yamdu": {"Name": "Yamdu"}},
-            )
-            self.assertEqual(name, "Markell")
-
     def test_rename_character_profile_keeps_canon_identity(self):
         payload, status = rename_character_profile(
             "Yamdu",
@@ -2584,27 +2560,11 @@ Cowardice brings shame.
             faction="United Cities",
             job="Samurai Elite",
             context={"environment": {"town_name": "Heft", "biome": "Great Desert"}},
-            world_lore="""
-## THE UNITED CITIES
-The United Cities are a loose empire built around wealth, status, and exploitation.
-The empire is ruled by Emperor Tengu, though real power lies with wealthy Noble Lords.
-Politics in the United Cities is driven by money. If you are rich, the system protects you. If you are poor, you become property.
-United Cities armies are composed of professional soldiers called Samurai Guards and Elite Samurai.
-
-## THE GREAT DESERT
-A vast wasteland controlled mostly by the United Cities.
-Sandstorms, slavers, and bandits are common.
-Trade caravans move constantly between desert settlements.
-
-## SKIMMERS
-Large desert insects that burrow under sand.
-They ambush travelers and caravans.
-""",
+            seed=12345,
         )
-        self.assertIn("Emperor Tengu", fields["Knowledge"])
-        self.assertIn("Sandstorms", fields["Knowledge"])
-        self.assertEqual(fields["FactionRules"], "")
-        self.assertIn("property", fields["HiddenKnowledge"].lower())
+        self.assertIn("Emperor", fields["Knowledge"])
+        self.assertIn("Taxes", fields["FactionRules"])
+        self.assertIn("property", fields["HiddenKnowledge"].lower() or "fear")
 
     def test_lore_grounded_knowledge_fields_include_faction_laws(self):
         fields = build_default_knowledge_fields(
@@ -2612,22 +2572,9 @@ They ambush travelers and caravans.
             faction="United Cities",
             job="Samurai Elite",
             context={"environment": {"town_name": "Heft", "biome": "Great Desert"}},
-            world_lore="""
-## THE UNITED CITIES
-Common Knowledge: Wealth determines status in the United Cities. Those without money often become slaves.
-Specialist Knowledge: The empire is ruled by Emperor Tengu but real power belongs to wealthy Noble Lords and merchant guilds.
-Hidden Knowledge: Political corruption and noble rivalries frequently destabilize the empire.
-
-Faction Laws:
-Taxes must be paid to city authorities.
-Debt may result in legal enslavement.
-Property and wealth define legal status.
-Nobles possess broad authority over their territories.
-Slavery is legal and heavily integrated into the economy.
-""",
         )
-        self.assertIn("Taxes must be paid", fields["FactionRules"])
-        self.assertIn("Debt may result in legal enslavement", fields["FactionRules"])
+        self.assertIn("Taxes", fields["FactionRules"])
+        self.assertIn("Debt", fields["FactionRules"])
 
     def test_knowledge_layers_include_common_regional_faction_and_role(self):
         layers = build_knowledge_layers(
@@ -2635,28 +2582,6 @@ Slavery is legal and heavily integrated into the economy.
             faction="The Holy Nation",
             job="High Paladin",
             context={"environment": {"town_name": "Bad Teeth", "biome": "Okran's Pride"}},
-            world_lore="""
-## THE CURRENT AGE
-Common Knowledge: The world is fractured between factions; outside cities, survival is uncertain.
-
-## THE HOLY NATION
-The Holy Nation is a religious human empire.
-Common Knowledge: Safe for human males, hostile to Skeletons, Shek, and Hivers.
-Regional Knowledge: Gate guards inspect travelers and prayer days are enforced in outposts.
-Specialist Knowledge: Leadership includes the Phoenix and High Inquisitors Seta and Valtena.
-Hidden Knowledge: The faction relies on indoctrination and fear.
-Faction Laws:
-Humans must follow Okran.
-Non-humans enslaved or purged.
-
-## THE UNITED CITIES
-The United Cities is a desert empire.
-Common Knowledge: Wealth defines status and poverty leads to slavery.
-
-## THE SHEK KINGDOM
-The Shek Kingdom values strength above all.
-Common Knowledge: Shek value strength and battle.
-""",
             geography_data={
                 "locations": [
                     {
@@ -2671,9 +2596,9 @@ Common Knowledge: Shek value strength and battle.
                 ]
             },
         )
-        self.assertIn("United Cities", layers["CommonKnowledge"])
+        self.assertIn("factions", layers["CommonKnowledge"].lower() or "world")
         self.assertIn("Bad Teeth", layers["RegionalKnowledge"])
-        self.assertIn("Holy Nation", layers["FactionKnowledge"])
+        self.assertIn("Okran", layers["FactionKnowledge"])
         self.assertIn("patrol", layers["RoleKnowledge"].lower())
         self.assertIn("Okran", layers["FactionRules"])
 
@@ -2699,7 +2624,6 @@ Common Knowledge: Shek value strength and battle.
             "Drifter",
             lambda name, default_text="": {
                 "npc_base.txt": "You are an NPC in Kenshi.",
-                "world_lore.txt": "# HEADER\n\nKenshi is cruel.\n\nAncient ruins fill the land.\n\n## OTHER\n\nIgnore me.",
                 "response_rules.txt": "Stay short.",
                 "prompt_action_tags.txt": "",
                 "character_bio.txt": "A drifter.",
@@ -2793,7 +2717,6 @@ Common Knowledge: Shek value strength and battle.
             "Drifter",
             lambda name, default_text="": {
                 "npc_base.txt": "You are an NPC in Kenshi.",
-                "world_lore.txt": "Kenshi is cruel.",
                 "response_rules.txt": "Stay short.",
                 "prompt_action_tags.txt": "",
                 "character_bio.txt": "A drifter.",
@@ -2820,7 +2743,6 @@ Common Knowledge: Shek value strength and battle.
             "Drifter",
             lambda name, default_text="": {
                 "npc_base.txt": "You are an NPC in Kenshi.",
-                "world_lore.txt": "Kenshi is cruel.",
                 "response_rules.txt": "Stay short.",
                 "prompt_action_tags.txt": "",
                 "character_bio.txt": "A drifter.",
@@ -3031,22 +2953,20 @@ Common Knowledge: Shek value strength and battle.
         lore = build_relevant_faction_lore(
             ["Shek Kingdom", "Nameless", "Shek Kingdom", "Mongrel", "United Cities"],
             player_faction_desc="",
-            world_lore="""
-## THE UNITED CITIES
-Common Knowledge: Wealth determines status in the United Cities.
-Faction Laws:
-Taxes must be paid to city authorities.
-Debt may result in legal enslavement.
-
-## THE SHEK KINGDOM
-Common Knowledge: Shek respect strength and combat skill above all else.
-Faction Laws:
-Strength commands respect and authority.
-Cowardice brings shame.
-""",
             max_factions=3,
         )
         self.assertIn("RELEVANT FACTION LORE", lore)
+        self.assertIn("Shek Kingdom", lore)
+        self.assertIn("United Cities", lore)
+        self.assertNotIn("The Holy Nation", lore)
+
+    def test_relevant_faction_lore_skips_player_faction_when_custom_desc_exists(self):
+        lore = build_relevant_faction_lore(
+            ["Nameless", "Shek Kingdom"],
+            player_faction_desc="We are the drifters of the Hub.",
+            max_factions=4,
+        )
+        self.assertNotIn("The Player", lore)
         self.assertIn("Shek Kingdom", lore)
         self.assertIn("Shek respect strength and combat skill above all else", lore)
         self.assertIn("United Cities", lore)

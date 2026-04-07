@@ -1,0 +1,533 @@
+{
+  "kenshi_world_lore": {
+    "overview": "Kenshi is a harsh world built on the ruins of civilizations far more advanced than anything that exists today. Vast metal structures, broken machines, and abandoned megacities dominate the landscape. Most people do not understand these structures. The world is defined by collapse, survival, and scarcity. Cities persist through force, geography, or trade control. Slavery, banditry, famine, and violence are common. Knowledge of the past survives only in fragments.",
+
+    "history": {
+      "first_empire": {
+        "common": [
+          "Ancient ruins contain valuable salvage but are dangerous.",
+          "The First Empire built machines and structures far beyond current understanding.",
+          "Most people have no idea what the ancient ruins were actually for."
+        ],
+        "regional": [
+          "Deadlands, Black Desert, and Ashlands contain the densest concentrations of ruins.",
+          "Some ruins still have active power sources and automated systems."
+        ],
+        "specialist": [
+          "The First Empire created Skeletons, automated factories, and weapons systems.",
+          "Ancient facilities include cloning vats, AI cores, and sealed military installations."
+        ],
+        "hidden": [
+          "Orbital systems still function; some ruins are actively defended by ancient machines.",
+          "The beams in Venge are First Empire orbital weapons that activate during daylight."
+        ]
+      },
+      "second_empire": {
+        "common": [
+          "A second empire rose after the First Empire's collapse and also fell.",
+          "Its ruins are newer and often more intact than First Empire sites."
+        ],
+        "regional": [
+          "Ashlands and surrounding zones contain remnants of this empire, including broken war machines and patrols."
+        ],
+        "specialist": [
+          "Cat-Lon ruled the Second Empire using Skeleton forces and advanced control systems.",
+          "Many ruins still contain active security forces that follow ancient protocols."
+        ],
+        "hidden": [
+          "Cat-Lon's forces still exist in the Ashlands; entering deep zones leads to encounters with ancient war units far stronger than modern soldiers.",
+          "The Second Empire's fall was caused by rebellion against Cat-Lon's Skeleton army."
+        ]
+      }
+    },
+
+    "current_age": {
+      "common": [
+        "World divided between factions; outside cities, survival is uncertain.",
+        "Trade routes exist but are controlled by factions, bandits, or environmental hazards."
+      ],
+      "regional": [
+        "Trade routes are the lifeblood of civilization but attract bandits and slavers.",
+        "Caravan guards and mercenary companies are always in demand."
+      ],
+      "specialist": [
+        "Ancient tech defines power; AI cores, research books, and engineering relics are worth entire fortunes.",
+        "Faction leaders who control ancient technology hold disproportionate influence."
+      ],
+      "hidden": [
+        "Some ruins are controlled by AI systems that actively manage territory and resources.",
+        "A few individuals know the true history of the world but keep it secret to avoid persecution."
+      ]
+    },
+
+    "factions": {
+      "holy_nation": {
+        "name": "The Holy Nation",
+        "description": "Theocratic empire centered in Okran's Pride, with major cities including Blister Hill (capital), Stack (military hub), and Bad Teeth (fortified border city). They control fertile valleys and river lands.",
+        "cities": ["Blister Hill", "Stack", "Bad Teeth"],
+        "regions": ["Okran's Pride", "Okran's Valley"],
+        "knowledge": {
+          "common": [
+            "Safe for human males, hostile to Skeletons, Shek, and Hivers.",
+            "Roads are patrolled and farmland is abundant.",
+            "The Holy Nation worships Okran and enforces strict religious law."
+          ],
+          "regional": [
+            "Gate guards inspect travelers, non-humans require escort or are imprisoned.",
+            "Prayer days are enforced in outposts; missing prayers brings punishment.",
+            "Rebirth is a notorious slave labor camp where prisoners are sent."
+          ],
+          "specialist": [
+            "Leadership includes the Phoenix and High Inquisitors Seta and Valtena.",
+            "Their armies are massive and can fight multiple fronts including Bast.",
+            "The Holy Nation has a standing army of Paladins and Sentinels."
+          ],
+          "hidden": [
+            "Their hatred of Skeletons originates from ancient events tied to past collapses.",
+            "They maintain control through indoctrination and overwhelming population.",
+            "Removing the Phoenix would destabilize the entire faction."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Safest roads for humans in the known world.",
+            "Holy Nation patrols will protect human travelers from bandits."
+          ],
+          "regional": [
+            "Rebirth is a slave labor camp for prisoners.",
+            "Bad Teeth is a tense border city with constant military presence."
+          ],
+          "specialist": [
+            "Seta and Valtena control separate military fronts.",
+            "The Phoenix's inner circle includes fanatical priests who enforce orthodoxy."
+          ],
+          "hidden": [
+            "Removing Phoenix destabilizes entire faction.",
+            "The Holy Nation's military is stretched thin fighting on multiple fronts."
+          ]
+        },
+        "laws": [
+          "Humans must follow Okran",
+          "Skeletons destroyed on sight",
+          "Non-humans enslaved or purged",
+          "Ancient tech banned",
+          "Women restricted socially"
+        ],
+        "leaders": [
+          {"name": "Holy Lord Phoenix", "title": "Holy Lord", "role": "Supreme religious and political leader"},
+          {"name": "High Inquisitor Seta", "title": "High Inquisitor", "role": "Military commander"},
+          {"name": "High Inquisitor Valtena", "title": "High Inquisitor", "role": "Military commander"}
+        ],
+        "relations": {
+          "united_cities": "Rival empire; constant tension over borders and ideology",
+          "shek_kingdom": "Mutual hostility; Shek reject Holy Nation religion",
+          "hive": "Hostile; Hivers considered non-human abominations",
+          "skeletons": "Extreme hatred; destroy on sight",
+          "flotsam_ninjas": "Rebels against Holy Nation rule"
+        },
+        "keywords": ["holy nation", "okran", "narko", "religion", "skeletons", "non-human", "priesthood", "blister hill", "stack", "bad teeth", "phoenix", "seta", "valtena", "paladin", "sentinel"]
+      },
+
+      "united_cities": {
+        "name": "The United Cities",
+        "description": "Massive desert empire spanning The Great Desert, Heng, The Hook, and Stormgap Coast. Wealth defines status, poverty leads to slavery, and nobles live in excess.",
+        "cities": ["Heft", "Heng", "Stoat", "Sho-Battai"],
+        "regions": ["Great Desert", "Heng", "The Hook", "Stormgap Coast"],
+        "knowledge": {
+          "common": [
+            "Wealth defines status, poverty leads to slavery, nobles live in excess.",
+            "The United Cities is the largest empire in the known world.",
+            "Money is the only law that truly matters in the United Cities."
+          ],
+          "regional": [
+            "Slave traders, samurai patrols, and noble entourages dominate cities.",
+            "Drugs like hashish are illegal but used by nobles in private.",
+            "Bast is a constant warzone against the Holy Nation."
+          ],
+          "specialist": [
+            "Emperor Tengu rules through the Noble Circle; Traders Guild and Slave Traders control economy.",
+            "Generals like Eyegore command elite forces.",
+            "The Red Rebellion nearly collapsed the entire system."
+          ],
+          "hidden": [
+            "The empire is unstable, nobles compete for power constantly.",
+            "Killing nobles reshapes control of entire regions.",
+            "The Emperor's actual power is limited by noble factions."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Avoid nobles unless wealthy.",
+            "Caravans are prime targets for bandits in the desert."
+          ],
+          "regional": [
+            "Bast is a warzone against Holy Nation.",
+            "Heng is the trade hub of the United Cities."
+          ],
+          "specialist": [
+            "Eyegore commands the most elite military force in the UC.",
+            "Noble houses compete for control of trade routes and cities."
+          ],
+          "hidden": [
+            "Killing nobles reshapes control of regions.",
+            "The Traders Guild holds more practical power than the Emperor in many areas."
+          ]
+        },
+        "laws": [
+          "Taxes enforced",
+          "Debt equals slavery",
+          "Nobles above law",
+          "Slavery legal",
+          "Drugs banned publicly"
+        ],
+        "leaders": [
+          {"name": "Emperor Tengu", "title": "Emperor", "role": "Supreme ruler"},
+          {"name": "Eyegore", "title": "General", "role": "Elite military commander"}
+        ],
+        "relations": {
+          "holy_nation": "Rival empire; constant tension over borders and ideology",
+          "traders_guild": "Embedded economic power; Guild holds more practical power than Emperor in many regions",
+          "shek_kingdom": "Trade relations but mutual suspicion",
+          "hive": "Trade with Western Hive; avoid Southern Hive",
+          "skeletons": "Tolerated but distrusted"
+        },
+        "keywords": ["united cities", "emperor", "tengu", "nobles", "samurai", "slavery", "wealth", "heft", "heng", "stoat", "sho-battai", "eyegore", "great desert", "hook"]
+      },
+
+      "traders_guild": {
+        "name": "The Traders Guild",
+        "description": "Powerful economic organization embedded within the United Cities, controlling trade networks across the Great Desert, Heng, The Hook, and beyond.",
+        "cities": ["Heng", "Heft"],
+        "knowledge": {
+          "common": [
+            "Controls most trade and supply in the United Cities.",
+            "Caravans, shops, and goods often belong to them.",
+            "The Traders Guild sets prices across the known world."
+          ],
+          "regional": [
+            "Guild caravans move constantly under guard.",
+            "They set prices, control supply, and work closely with slave traders.",
+            "Disrupting a Guild caravan route causes shortages in multiple cities."
+          ],
+          "specialist": [
+            "Led by Longen, the Guild operates private armies.",
+            "They influence nobles and control food distribution across cities.",
+            "Their decisions can determine which towns prosper or starve."
+          ],
+          "hidden": [
+            "The Guild holds more practical power than the Emperor in many regions.",
+            "Manipulating supply lines can destabilize entire cities without open conflict.",
+            "Targeting Guild leadership or supply chains can cripple entire regions faster than war."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Guild caravans are valuable but well-guarded targets.",
+            "Prices and availability of goods depend on Guild control."
+          ],
+          "regional": [
+            "Disrupting Guild routes causes shortages and unrest.",
+            "Guild merchants have private security forces."
+          ],
+          "specialist": [
+            "The Guild's private armies rival those of major factions.",
+            "Longen's influence extends into noble politics."
+          ],
+          "hidden": [
+            "Targeting Guild leadership or supply chains can cripple entire regions faster than war.",
+            "The Guild secretly funds rebellions to weaken noble control."
+          ]
+        },
+        "laws": [
+          "Trade must benefit the Guild",
+          "Disrupting supply is a major offense",
+          "Debt and contracts strictly enforced",
+          "Guild interests override local concerns"
+        ],
+        "leaders": [
+          {"name": "Longen", "title": "Guild Leader", "role": "Controls trade networks"}
+        ],
+        "relations": {
+          "united_cities": "Embedded within UC; holds more practical power than Emperor in many regions",
+          "slave_traders": "Close economic partnership",
+          "bandits": "Caravans are prime targets"
+        },
+        "keywords": ["traders guild", "trade", "caravans", "longen", "merchant", "supply", "prices", "monopoly", "heng", "great desert"]
+      },
+
+      "shek_kingdom": {
+        "name": "The Shek Kingdom",
+        "description": "Warrior society controlling Stenn Desert with cities Admag (capital) and Squin (border trade city). Shek value strength and battle above all else.",
+        "cities": ["Admag", "Squin"],
+        "regions": ["Stenn Desert"],
+        "knowledge": {
+          "common": [
+            "Shek value strength and battle; weak are despised.",
+            "The Shek Kingdom is a warrior society in the Stenn Desert.",
+            "Shek are a horned humanoid race known for their combat prowess."
+          ],
+          "regional": [
+            "Outsiders tolerated for trade but often harassed; tribute demands common.",
+            "Squin is a border trade city, safer than the capital Admag.",
+            "The Stenn Desert is harsh but the Shek thrive there."
+          ],
+          "specialist": [
+            "Ruled by Esata with Bayan advising.",
+            "Society divided between reformists and war factions like Kral's Chosen and Berserkers.",
+            "The Hundred Guardians and Five Invincibles are elite warrior orders."
+          ],
+          "hidden": [
+            "Their population is declining rapidly due to war culture.",
+            "Internal collapse is possible if Esata falls.",
+            "The Shek Kingdom's endless warfare may be its own undoing."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Prove strength to avoid conflict.",
+            "Shek respect direct challenges and honest combat."
+          ],
+          "regional": [
+            "Squin safer than Admag.",
+            "Shek villages welcome strong warriors who can prove themselves."
+          ],
+          "specialist": [
+            "Hundred Guardians and Five Invincibles are elite warriors.",
+            "Bayan represents the reformist faction that wants peace."
+          ],
+          "hidden": [
+            "Removing Esata destabilizes entire kingdom.",
+            "The Shek's declining population threatens their long-term survival."
+          ]
+        },
+        "laws": [
+          "Strength defines rank",
+          "Weak serve",
+          "Cowards shamed",
+          "Combat resolves disputes"
+        ],
+        "leaders": [
+          {"name": "Esata", "title": "Queen", "role": "Supreme ruler"},
+          {"name": "Bayan", "title": "Advisor", "role": "Military advisor and reformist voice"},
+          {"name": "Kral", "title": "Warlord", "role": "Leader of Kral's Chosen faction"}
+        ],
+        "relations": {
+          "holy_nation": "Mutual hostility; Shek reject Holy Nation religion",
+          "united_cities": "Trade relations but mutual suspicion",
+          "hive": "Occasional trade",
+          "skeletons": "Respect for strength regardless of race"
+        },
+        "keywords": ["shek kingdom", "shek", "admag", "squin", "esata", "bayan", "kral", "stenn desert", "hundred guardians", "five invincibles", "berserkers", "strength", "honor", "broken ones"]
+      },
+
+      "hive": {
+        "name": "The Hive",
+        "description": "Insect-like collective societies occupying Vain (Western Hive) and southern regions (Southern Hive). Living in clustered Hive Villages with a caste system enforced biologically through pheromones.",
+        "cities": ["Vain"],
+        "regions": ["Vain", "Southern Hive"],
+        "knowledge": {
+          "common": [
+            "Insect-like society, strange speech, traders or hostile depending on hive.",
+            "The Hive is a collective society ruled by a Queen.",
+            "Hive characters include Princes, Soldiers, and Drones."
+          ],
+          "regional": [
+            "Western Hive trade cheaply, Southern Hive attack and capture outsiders.",
+            "Hive Villages are scattered across their territory.",
+            "Vain is the capital of the Western Hive."
+          ],
+          "specialist": [
+            "Caste system enforced biologically through pheromones.",
+            "Princes handle trade and diplomacy.",
+            "Severed Hive members lose their connection to the collective."
+          ],
+          "hidden": [
+            "Southern Hive perform rituals and sacrifice intruders.",
+            "Hives operate almost like a single organism.",
+            "Severed drones behave unpredictably and may become hostile."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Cheap trade in Vain.",
+            "Hive merchants offer the best prices for basic goods."
+          ],
+          "regional": [
+            "Avoid Southern Hive territory.",
+            "Western Hive is generally safe for traders."
+          ],
+          "specialist": [
+            "Hive traders manipulate prices heavily.",
+            "Hive Soldiers are dangerous in combat but predictable."
+          ],
+          "hidden": [
+            "Severed drones behave unpredictably.",
+            "The Hive Queen's death could cause the entire collective to collapse."
+          ]
+        },
+        "laws": [
+          "Serve the Queen",
+          "Individuality suppressed",
+          "Colony above self"
+        ],
+        "leaders": [
+          {"name": "Hive Queen", "title": "Queen", "role": "Supreme ruler of Western Hive"},
+          {"name": "Hive Prince", "title": "Prince", "role": "Handles trade and diplomacy"}
+        ],
+        "relations": {
+          "holy_nation": "Hostile; Hivers considered non-human abominations",
+          "united_cities": "Trade with Western Hive; avoid Southern Hive",
+          "shek_kingdom": "Occasional trade",
+          "skeletons": "Neutral; both are outsiders in different ways"
+        },
+        "keywords": ["hive", "queen", "princes", "soldiers", "drones", "western hive", "southern hive", "vain", "pheromones", "fogmen", "caste", "collective"]
+      },
+
+      "skeletons": {
+        "name": "Skeletons",
+        "description": "Ancient machines scattered across the world, with a major refuge in Black Desert City. Immune to hunger and aging, highly durable, possessing memories of ancient empires.",
+        "cities": ["Black Desert City"],
+        "knowledge": {
+          "common": [
+            "Ancient machines, feared and distrusted.",
+            "Skeletons are remnants of ancient empires.",
+            "Most factions treat Skeletons with suspicion or hostility."
+          ],
+          "regional": [],
+          "specialist": [
+            "Immune to hunger and aging, highly durable.",
+            "Skeletons survive in environments that would kill organic beings.",
+            "Black Desert City is a major Skeleton refuge."
+          ],
+          "hidden": [
+            "Possess memories of empires, actively hide truth of world history.",
+            "Ashlands contain ancient war forces still active.",
+            "Some Skeletons know the true history of the First and Second Empires."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Robotic limbs valuable but dangerous socially.",
+            "Skeletons can work and fight without rest or food."
+          ],
+          "regional": [
+            "Skeletons survive in acid and harsh zones.",
+            "Black Desert City is dangerous for non-Skeletons."
+          ],
+          "specialist": [
+            "Ancient Skeletons may possess knowledge lost to organic races.",
+            "Some Skeletons serve as historians and scholars."
+          ],
+          "hidden": [
+            "Ashlands contain ancient war forces still active.",
+            "Skeletons who speak too openly about history risk persecution."
+          ]
+        },
+        "laws": [],
+        "leaders": [],
+        "relations": {
+          "holy_nation": "Extreme hatred; destroyed on sight",
+          "united_cities": "Tolerated but distrusted",
+          "shek_kingdom": "Respect for strength regardless of race",
+          "hive": "Neutral; both are outsiders in different ways"
+        },
+        "keywords": ["skeletons", "first empire", "second empire", "cat-lon", "black desert", "ancient machines", "immortal", "no hunger"]
+      }
+    },
+
+    "minor_factions": {
+      "description": "Bandits, rebels, and raiders exist everywhere; most are hostile.",
+      "examples": [
+        "Dust Bandits",
+        "Black Dragon Ninjas",
+        "Cannibals",
+        "Reavers",
+        "Crab Raiders",
+        "Flotsam Ninjas"
+      ],
+      "notable_groups": {
+        "tech_hunters": {"description": "Explore ruins, sell gear, control World's End, Flats Lagoon, Black Scratch.", "regions": ["World's End", "Flats Lagoon", "Black Scratch"]},
+        "machinists": {"description": "Scholars studying ancient tech, based in World's End.", "regions": ["World's End"]},
+        "anti_slavers": {"description": "Led by Tinfist, attack slavers, strong fighters.", "regions": ["The Pits"]},
+        "flotsam_ninjas": {"description": "Rebel against Holy Nation, operate from hidden village.", "regions": ["Hidden Forest"]},
+        "nomads": {"description": "Neutral traders and animal herders, safe camps.", "regions": []},
+        "cannibals": {"description": "Capture and eat humans, expand aggressively.", "regions": ["Northern Coast"]},
+        "crab_raiders": {"description": "Strong armor, use trained crabs, hold Crab Town.", "regions": ["Crab Town"]},
+        "band_of_bones": {"description": "Ex-Shek outcasts, aggressive, hornless.", "regions": []},
+        "berserkers": {"description": "Rogue Shek warriors seeking combat.", "regions": []}
+      },
+      "leaders": {
+        "dust_bandits": "Dimak",
+        "black_dragon_ninjas": "Buzan",
+        "anti_slavers": "Tinfist",
+        "crab_raiders": "Valamon",
+        "flotsam_ninjas": "Moll"
+      }
+    },
+
+    "regions": {
+      "controlled": {
+        "holy_nation": {
+          "regions": ["Okran's Pride", "Okran's Valley"],
+          "description": "Fertile valleys and river lands, safest for humans."
+        },
+        "united_cities": {
+          "regions": ["Great Desert", "Heng", "The Hook", "Stormgap Coast"],
+          "description": "Desert empire, wealth defines status."
+        },
+        "shek_kingdom": {
+          "regions": ["Stenn Desert"],
+          "description": "Harsh terrain, warrior society."
+        },
+        "hive": {
+          "regions": ["Vain", "southern wetlands"],
+          "description": "Hive territory, insect-like society."
+        }
+      },
+      "uncontrolled": {
+        "ashlands": {"description": "Ancient war machines and Cat-Lon remnants.", "danger_level": "extreme"},
+        "black_desert": {"description": "Acid rain and mechanical threats.", "danger_level": "high"},
+        "fog_islands": {"description": "Capture and ritual consumption.", "danger_level": "extreme"},
+        "venge": {"description": "Orbital beams kill during daylight.", "danger_level": "extreme"},
+        "deadlands": {"description": "Filled with ancient ruins and hostile remnants.", "danger_level": "high"},
+        "border_zone": {"description": "Starting area, moderate danger with bandits.", "danger_level": "moderate"},
+        "the_swamp": {"description": "Cannibal territory, dangerous wetlands.", "danger_level": "high"},
+        "the_pits": {"description": "Slaver territory, harsh desert.", "danger_level": "high"}
+      },
+      "danger_zones": {
+        "bast": {"description": "Constant war between UC and Holy Nation.", "threats": ["Holy Nation patrols", "UC samurai"]},
+        "fog_islands": {"description": "Capture and ritual consumption.", "threats": ["Fogmen", "cannibals"]},
+        "ashlands": {"description": "Ancient war machines and Cat-Lon remnants.", "threats": ["Ancient war units", "acid storms"]},
+        "venge": {"description": "Orbital beams kill during daylight.", "threats": ["Orbital beams", "skeletons"]},
+        "black_desert": {"description": "Acid rain and mechanical threats.", "threats": ["Acid rain", "iron spiders"]}
+      }
+    },
+
+    "creatures": {
+      "beak_things": {"description": "Extremely fast, attack on sight, swallow prey alive.", "behavior": "Aggressive, pack hunters", "loot": "Nests often contain gear", "regions": ["Border Zone", "plains"]},
+      "bone_dogs": {"description": "Pack hunters, target weak or injured.", "behavior": "Follow battles, scavenge", "loot": "Bone dog meat", "regions": ["Border Zone", "Great Desert"]},
+      "skimmers": {"description": "Ambush from sand, vulnerable when surfaced.", "behavior": "Burrow and ambush", "loot": "Skimmer barbs", "regions": ["Great Desert", "Stenn Desert"]},
+      "leviathans": {"description": "Passive giants, valuable loot if killed.", "behavior": "Generally passive unless provoked", "loot": "Valuable resources", "regions": ["Great Desert"]},
+      "gorillos": {"description": "Territorial and strong, found in ruins and forests.", "behavior": "Territorial, aggressive", "loot": "Gorillo meat", "regions": ["Greenbeach", "forests"]},
+      "iron_spiders": {"description": "Ancient machines guarding ruins, extremely deadly.", "behavior": "Guard ancient facilities", "loot": "Ancient technology", "regions": ["Black Desert", "ancient ruins"]}
+    },
+
+    "technology": {
+      "common": [
+        "Basic weapons, armor, crossbows, farming tools.",
+        "Most settlements have basic smithing and crafting capabilities.",
+        "Crossbows are the dominant ranged weapon."
+      ],
+      "specialist": [
+        "Prosthetics, robotics, high-tier crafting.",
+        "Ancient factories still produce high-quality weapons and armor.",
+        "Robotics give major combat advantage to those who can afford them."
+      ],
+      "hidden": [
+        "AI cores, automated defenses, orbital systems, ancient factories.",
+        "Some ruins still actively defended by machines.",
+        "Orbital weapons systems can still be activated by those who know how."
+      ]
+    }
+  }
+}

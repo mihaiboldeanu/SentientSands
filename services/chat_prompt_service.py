@@ -50,20 +50,20 @@ class PromptBundle:
 def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
     npc_profiles = ""
     for name in npcs:
-        data_obj = char_datas[name]
+        data_obj = char_datas[name] if name in char_datas else {}
         mission = server.get_active_mission_for_npc(name)
         npc_profiles += f"\nCHARACTER: {name}\n"
-        npc_profiles += f"RACE: {data_obj.get('Race')}\n"
-        origin_faction = data_obj.get("OriginFaction", "Unknown")
-        current_faction = data_obj.get("Faction", "Unknown")
+        npc_profiles += f"RACE: {str(data_obj.get('Race', 'Unknown'))}\n"
+        origin_faction = str(data_obj.get("OriginFaction") or data_obj.get("Faction") or "Unknown")
+        current_faction = str(data_obj.get("Faction") or "Unknown")
         if origin_faction == current_faction:
             npc_profiles += f"FACTION: {current_faction}\n"
         else:
             npc_profiles += f"ORIGIN FACTION: {origin_faction}\n"
             npc_profiles += f"CURRENT FACTION: {current_faction}\n"
-        npc_profiles += f"JOB: {data_obj.get('Job', 'None')}\n"
-        npc_profiles += f"PERSONALITY: {data_obj.get('Personality')}\n"
-        npc_profiles += f"BACKSTORY: {data_obj.get('Backstory')}\n"
+        npc_profiles += f"JOB: {str(data_obj.get('Job', 'None'))}\n"
+        npc_profiles += f"PERSONALITY: {str(data_obj.get('Personality') or 'A generic NPC.')}\n"
+        npc_profiles += f"BACKSTORY: {str(data_obj.get('Backstory') or 'Unknown')}\n"
         if data_obj.get("SpeechQuirks"):
             npc_profiles += f"SPEECH QUIRKS: {data_obj.get('SpeechQuirks')}\n"
         if mission:
@@ -73,7 +73,11 @@ def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
         if data_obj.get("FactionRules"):
             npc_profiles += f"FACTION RULES YOU KNOW: {data_obj.get('FactionRules')}\n"
         hidden_knowledge = data_obj.get("HiddenKnowledge")
-        relation_score = int(data_obj.get("Relation", 0) or 0)
+        relation_score = 0
+        try:
+            relation_score = int(float(data_obj.get("Relation", 0) or 0))
+        except (TypeError, ValueError):
+            relation_score = 0
         if hidden_knowledge:
             if relation_score >= 35:
                 npc_profiles += f"PRIVATE KNOWLEDGE YOU MAY SHARE IF IT FITS: {hidden_knowledge}\n"
@@ -82,9 +86,8 @@ def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
                     "PRIVATE KNOWLEDGE YOU KEEP GUARDED UNLESS DEEP TRUST IS EARNED: "
                     f"{hidden_knowledge}\n"
                 )
-        npc_profiles += (
-            f"PERSONAL RELATION TO PLAYER: {data_obj.get('Relation', 0)} (Scale: -100 to 100)\n"
-        )
+        relation_str = str(data_obj.get("Relation", 0))
+        npc_profiles += f"PERSONAL RELATION TO PLAYER: {relation_str} (Scale: -100 to 100)\n"
         live_context = build_detailed_context_string(
             name,
             server.LIVE_CONTEXTS,

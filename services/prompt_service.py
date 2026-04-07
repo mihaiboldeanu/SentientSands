@@ -76,16 +76,14 @@ def budget_prompt_sections(sections, total_budget):
 def _load_system_prompt_assets(
     load_prompt_component_fn, include_action_tags, action_tags_override=None
 ):
+    from services.lore_knowledge_service import get_world_lore_overview
+
     assets = {
-        "player_bio": load_prompt_component_fn("character_bio.txt", "A mysterious drifter."),
+        "player_bio": load_prompt_component_fn("character_bio.txt", ""),
         "player_faction_desc": load_prompt_component_fn("player_faction_description.txt", ""),
-        "npc_base": load_prompt_component_fn(
-            "npc_base.txt", "You are an NPC in the world of Kenshi. Stay in character."
-        ),
-        "world_lore": load_prompt_component_fn(
-            "world_lore.txt", "The world is a brutal, sword-punk wasteland."
-        ),
-        "rules": load_prompt_component_fn("response_rules.txt", "Respond naturally to the player."),
+        "npc_base": load_prompt_component_fn("npc_base.txt", ""),
+        "world_lore": get_world_lore_overview(),
+        "rules": load_prompt_component_fn("response_rules.txt", ""),
         "action_tags": "",
     }
     if include_action_tags:
@@ -217,7 +215,6 @@ def build_system_prompt(
         relevant_factions or [],
         player_faction_desc=assets["player_faction_desc"],
         get_faction_info_fn=get_faction_info_fn,
-        world_lore=assets["world_lore"],
     )
     world_state_block = build_world_state_prompt_block(world_state, relevant_factions or [])
     geography_block = build_geography_intel_block(

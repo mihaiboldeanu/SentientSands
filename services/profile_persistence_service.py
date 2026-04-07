@@ -201,9 +201,7 @@ def _apply_canonical_patch(data, canonical, ctx_data, name):
             data[key] = canonical[key]
 
 
-def _prepare_existing_character_data(
-    data, name, storage_id, ctx_data, canon_characters, world_lore
-):
+def _prepare_existing_character_data(data, name, storage_id, ctx_data, canon_characters):
     del storage_id  # kept for signature symmetry
 
     lower_name = name.lower()
@@ -229,7 +227,6 @@ def _prepare_existing_character_data(
         data.get("Faction", UNKNOWN),
         data.get("Job", NONE_VALUE),
         ctx_data,
-        world_lore=world_lore,
     )
 
     data.setdefault("Relation", _relation_from_context(ctx_data))

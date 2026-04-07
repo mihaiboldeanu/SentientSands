@@ -162,8 +162,9 @@ def _resolve_history_character_data(server, data):
     npc_name = data.get("npc", data.get("name", "Someone"))
     clean_npc_name = npc_name.split("|")[0] if "|" in npc_name else npc_name
     context = data.get("context", "")
-    request_id = (data.get("request_id") or 
-                  getattr(server, "new_request_id", lambda *_: None)("history"))
+    request_id = data.get("request_id") or getattr(server, "new_request_id", lambda *_: None)(
+        "history"
+    )
 
     char_id = extract_id_from_context(context)
     if not char_id:
@@ -190,6 +191,7 @@ def _resolve_history_character_data(server, data):
     char_data.setdefault("ConversationHistory", [])
     char_data.setdefault("Race", "Unknown")
     char_data.setdefault("Faction", "Unknown")
+    char_data.setdefault("Job", "None")
     return clean_npc_name, char_data
 
 
@@ -215,8 +217,10 @@ def _wrap_history_text(text):
 
 
 def _build_history_lines(server, clean_npc_name, char_data, history):
+    job = char_data.get("Job", "None")
+    job_display = f" | {job}" if job and job != "None" else ""
     lines = [
-        f"--- PROFILE: {char_data.get('Name', clean_npc_name)} ---",
+        f"--- PROFILE: {char_data.get('Name', clean_npc_name)}{job_display} ---",
         (
             f"Faction: {char_data.get('Faction', 'Unknown')} | "
             f"Race: {char_data.get('Race', 'Unknown')}"

@@ -10,11 +10,16 @@ from services.lore_geography_service import (
     get_geography_entry,
     load_geography_data,
 )
-from services.lore_knowledge_service import build_deterministic_faction_knowledge
-from services.lore_selection_service import extract_faction_lore_bundle
+from services.lore_knowledge_service import (
+    build_faction_knowledge_bundle,
+    get_faction_data,
+    get_faction_description,
+    _get_lore_value,
+)
 
 
 def load_prompt_component(filename, default_text, get_campaign_dir, active_campaign, templates_dir):
+    # First check campaign directory for custom overrides
     path = os.path.join(get_campaign_dir(), filename)
     source = f"campaign:{active_campaign}"
 
@@ -23,6 +28,7 @@ def load_prompt_component(filename, default_text, get_campaign_dir, active_campa
         logging.info(f"PROMPT: Loaded {filename} from {source}")
         return content
 
+    # Fall back to templates directory (read-only)
     template_path = os.path.join(templates_dir, filename)
     content = read_text_file(
         template_path, default="", strip=True, log_label=f"templates:{filename}"
@@ -31,7 +37,9 @@ def load_prompt_component(filename, default_text, get_campaign_dir, active_campa
         logging.info(f"PROMPT: Loaded {filename} from templates (read-only)")
         return content
 
-    return default_text
+    # Return empty string if not found anywhere
+    logging.warning(f"PROMPT: Template {filename} not found in campaign or templates")
+    return ""
 
 
 def format_player_status(player_ctx):
@@ -237,7 +245,6 @@ def build_relevant_faction_lore(
     relevant_factions,
     player_faction_desc="",
     get_faction_info_fn=get_faction_info,
-    world_lore="",
     max_factions=4,
 ):
     if not relevant_factions:
@@ -265,22 +272,23 @@ def build_relevant_faction_lore(
         return ""
 
     ordered.sort(
-        key=lambda faction: (
-            0 if build_deterministic_faction_knowledge(world_lore, faction).get("Knowledge") else 1
-        )
+        key=lambda faction: 0 if build_faction_knowledge_bundle(faction).get("Knowledge") else 1
     )
 
     lore_lines = []
     for faction in ordered[:max_factions]:
-        bundle = extract_faction_lore_bundle(world_lore, faction)
-        if bundle:
+        faction_data = get_faction_data(faction)
+        if faction_data:
             summary_parts = []
-            if bundle.get("overview"):
-                summary_parts.append(bundle["overview"])
-            if bundle.get("common"):
-                summary_parts.append(bundle["common"])
-            if bundle.get("regional"):
-                summary_parts.append(bundle["regional"])
+            desc = faction_data.get("description", "")
+            if desc:
+                summary_parts.append(desc)
+            common = _get_lore_value(faction_data.get("knowledge", {}), "common")
+            if common:
+                summary_parts.append(common)
+            regional = _get_lore_value(faction_data.get("knowledge", {}), "regional")
+            if regional:
+                summary_parts.append(regional)
             summary = _clip_sentence(" ".join(summary_parts).strip(), 260)
             if summary:
                 lore_lines.append(f"- {faction}: {summary}")

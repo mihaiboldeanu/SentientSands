@@ -1,7 +1,10 @@
 import json
 import logging
+import os
 import random
 
+from config import STORY_HOOKS_PATH
+from services.file_service import read_json_file
 from services.lore_geography_service import get_effective_faction_context
 from services.lore_knowledge_service import (
     build_profile_world_knowledge_context,
@@ -13,33 +16,22 @@ from services.profile_identity_service import (
 )
 from services.prompt_context_service import _clip_sentence
 
-STORY_HOOKS = [
-    "An orphaned refugee taken in by a faction that does not know their true origins, trying to survive while hiding their past.",
-    "A survivor of a lost cause, clinging to the remnants of their past identity while learning to live with what remains.",
-    "A wanderer who has taken on a new name to escape a troubled past, trying to find their place in the world while keeping old secrets buried.",
-    "A loyal member of their faction, trying to prove themselves while hiding the scars of their past.",
-    "A hardened mercenary using a new name to leave behind a history of violence.",
-    "A former noble, stripped of their title and identity, trying to survive in the harsh world of Kenshi while keeping their past hidden.",
-    "A former slave who escaped the mines, now obsessed with never being chained again, even if it means becoming cruel to others.",
-    "A scavenger who once uncovered something valuable in the ruins, but refuses to speak of what they saw there.",
-    "A drifter haunted by a failed caravan job where only they survived, carrying both guilt and suspicion from others.",
-    "A deserter from a powerful faction, constantly looking over their shoulder, unsure who has been sent to find them.",
-    "A self-taught medic who learned their trade in battlefields and slave camps, trying to save others to make up for those they could not.",
-    "A smuggler who knows too much about the trade routes and secrets of multiple factions, making them both useful and dangerous.",
-    "A former cannibal tribe member trying to suppress old instincts while living among people who would kill them if they knew.",
-    "A tech hunter who found a piece of ancient machinery they cannot understand, but believe is worth protecting at all costs.",
-    "A bounty hunter who once brought in the wrong target, and now questions every job they take.",
-    "A wanderer who claims to hear voices from the old world, unsure if it is madness or something left behind in the ruins.",
-    "A bodyguard who failed to protect someone important, now taking increasingly risky contracts to prove their worth.",
-    "A trader ruined by bandits, trying to rebuild their life while slowly turning more ruthless with each deal.",
-    "A former religious zealot who lost faith after witnessing something that shattered their beliefs, now drifting without purpose.",
-    "A scout who spent too long alone in the wastes, struggling to reconnect with people and trust anyone again.",
-    "A thief who stole from the wrong faction and now survives by constantly moving, never staying in one place for long.",
-    "A laborer who discovered they are unusually resistant to pain, drawing unwanted attention from those who see them as a tool.",
-    "A former gladiator who was betrayed by their master, now trying to survive while seeking revenge against those who wronged them.",
-    "A wanderer who found a lost child in the ruins and took them in, trying to protect them while hiding from those who would exploit the child.",
-    "A former member of a secretive faction who knows too much, trying to stay under the radar while dealing with the paranoia of being hunted.",
-]
+
+def _load_backstory_data():
+    data = read_json_file(STORY_HOOKS_PATH, default={}, log_label="story_hooks.json")
+    return {
+        "story_hooks": data.get("story_hooks", []),
+        "personalities": data.get("personalities", []),
+        "speech_quirks": data.get("speech_quirks", []),
+        "backstory_templates": data.get("backstory_templates", []),
+    }
+
+
+_backstory_data = _load_backstory_data()
+STORY_HOOKS = _backstory_data["story_hooks"]
+PERSONALITIES = _backstory_data["personalities"]
+SPEECH_QUIRKS = _backstory_data["speech_quirks"]
+BACKSTORY_TEMPLATES = _backstory_data["backstory_templates"]
 
 
 def _pick_story_hook(name, faction, original_name="", original_generic_role=""):
@@ -53,6 +45,63 @@ def _pick_story_hook(name, faction, original_name="", original_generic_role=""):
     if not seed:
         return random.choice(STORY_HOOKS)
     return random.Random(seed).choice(STORY_HOOKS)
+
+
+def _pick_personality(seed):
+    if not seed:
+        return random.choice(PERSONALITIES) if PERSONALITIES else ""
+    return random.Random(seed).choice(PERSONALITIES) if PERSONALITIES else ""
+
+
+def _pick_speech_quirks(seed):
+    if not seed:
+        return random.choice(SPEECH_QUIRKS) if SPEECH_QUIRKS else ""
+    return random.Random(seed).choice(SPEECH_QUIRKS) if SPEECH_QUIRKS else ""
+
+
+def _pick_backstory_template(seed):
+    if not seed:
+        return random.choice(BACKSTORY_TEMPLATES) if BACKSTORY_TEMPLATES else ""
+    return random.Random(seed).choice(BACKSTORY_TEMPLATES) if BACKSTORY_TEMPLATES else ""
+
+
+def get_deterministic_profile_texts(name, previous_identity, race, faction, origin_faction, job):
+    seed_parts = [
+        str(name or "").strip().lower(),
+        str(previous_identity or "").strip().lower(),
+        str(race or "").strip().lower(),
+        str(faction or "").strip().lower(),
+        str(origin_faction or "").strip().lower(),
+        str(job or "").strip().lower(),
+    ]
+    seed = "|".join(part for part in seed_parts if part)
+
+    display_role = str(job or "").strip() or str(previous_identity or "").strip() or "traveler"
+    faction_text = str(faction or "").strip() or "the borderlands"
+    origin_text = str(origin_faction or "").strip() or faction_text
+    race_text = str(race or "").strip() or "person"
+    original_label = str(previous_identity or "").strip() or "their old name"
+
+    personality_template = _pick_personality(seed)
+    if personality_template:
+        personality = personality_template.format(role=display_role, faction=faction_text)
+    else:
+        personality = f"A guarded {display_role} from {faction_text}, careful about strangers."
+
+    backstory_template = _pick_backstory_template(seed)
+    if backstory_template:
+        backstory = backstory_template.format(
+            original_name=original_label,
+            race=race_text,
+            faction=faction_text,
+            origin_faction=origin_text,
+        )
+    else:
+        backstory = f"Once known as {original_label}, this {race_text} now serves {faction_text} from {origin_text}."
+
+    speech_quirks = _pick_speech_quirks(seed)
+
+    return personality, backstory, speech_quirks
 
 
 def _build_profile_seed_summary(
@@ -136,7 +185,8 @@ def _build_species_integrity_block(race, name=""):
     elif "schorchlander" in race_text:
         lines.extend(
             [
-                "- SCORCHLANDER: Are humans adapted to extreme desert environments.Dark skinned, with a cultural emphasis on survival, and resourcefulness.",
+                "- SCORCHLANDER: Are humans adapted to extreme desert environments."
+                "Dark skinned, with a cultural emphasis on survival, and resourcefulness.",
                 "Prefer desert survival, resourcefulness, scavenging, and adaptability.",
             ]
         )
@@ -154,7 +204,8 @@ def _build_species_integrity_block(race, name=""):
                 "- SKELETON: Use ancient machine memory, the First Empire, and endurance.",
                 "Do not give skeletons human family origins. They are robots.",
                 "Prefer ancient technology, endurance, and machine logic.",
-                "They do not have human emotions or motivations, but may have a sense of duty or purpose tied to their function or past.",
+                "They do not have human emotions or motivations, "
+                "but may have a sense of duty or purpose tied to their function or past.",
             ]
         )
     else:
@@ -162,7 +213,8 @@ def _build_species_integrity_block(race, name=""):
 
     if name_text:
         lines.append(
-            f"- If weak seed text for {name_text} looks like placeholder filler, treat it as a loose starting point and overwrite it with race-accurate Kenshi detail."
+            f"- If weak seed text for {name_text} looks like placeholder filler, "
+            "treat it as a loose starting point and overwrite it with race-accurate Kenshi detail."
         )
     return "\n".join(lines)
 
@@ -293,7 +345,6 @@ def _build_single_profile_prompt(
     player_context,
     load_prompt_component,
     get_faction_info,
-    world_lore,
     load_settings,
     canon_characters=None,
     existing_profile=None,
@@ -346,7 +397,6 @@ elsewhere from the compact faction-scoped world knowledge, faction, job, and loc
         ctx_data=ctx_data,
     )
     compact_world_knowledge = build_profile_world_knowledge_context(
-        world_lore,
         resolved["faction"],
         race=resolved["race"],
         job=resolved["job"],
@@ -371,7 +421,8 @@ elsewhere from the compact faction-scoped world knowledge, faction, job, and loc
     settings = load_settings()
     language = settings.get("language", "English")
     if language and language.lower() != "english":
-        prompt += f"\nLANGUAGE: The JSON values ('Personality', 'Backstory', 'SpeechQuirks') MUST be written entirely in {language}. Do not use English.\n"
+        prompt += "\nLANGUAGE: The JSON values ('Personality', 'Backstory', 'SpeechQuirks') "
+        prompt += f"MUST be written entirely in {language}. Do not use English.\n"
     prompt += "\nREQUIRED JSON KEYS: Personality, Backstory, SpeechQuirks.\n"
     return prompt
 

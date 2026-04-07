@@ -58,6 +58,7 @@ def register_identity_routes(app, server):
         current_name = data.get("name", "Someone")
         gender = data.get("gender", "Neutral")
         race = data.get("race", "Unknown")
+        job = data.get("job", None)
         if is_animal_entity(current_name, race):
             return jsonify({"status": "ok", "name": current_name})
         is_generic = is_npc_name_generic(current_name, server.GENERIC_CONFIG)
@@ -71,7 +72,11 @@ def register_identity_routes(app, server):
                 )
                 return jsonify({"status": "ok", "name": current_name})
             new_name = generate_unique_lore_name(
-                gender, server.NAMES_CONFIG, server.CHARACTERS_DIR, server.CANON_CHARACTERS
+                gender,
+                server.NAMES_CONFIG,
+                server.CHARACTERS_DIR,
+                server.CANON_CHARACTERS,
+                race=race,
             )
             seed_renamed_generic_profile(
                 new_name,
@@ -102,6 +107,7 @@ def register_identity_routes(app, server):
             current_name = str(item.get("name", "Someone")).strip()
             gender = item.get("gender", "Neutral")
             race = item.get("race", "Unknown")
+            job = item.get("job", None)
             is_generic_client = item.get("is_generic", False)
             if is_animal_entity(current_name, race):
                 results.append({"serial": serial, "status": "ok"})
@@ -120,7 +126,11 @@ def register_identity_routes(app, server):
                     )
                     continue
                 new_name = generate_unique_lore_name(
-                    gender, server.NAMES_CONFIG, server.CHARACTERS_DIR, server.CANON_CHARACTERS
+                    gender,
+                    server.NAMES_CONFIG,
+                    server.CHARACTERS_DIR,
+                    server.CANON_CHARACTERS,
+                    race=race,
                 )
                 seed_renamed_generic_profile(
                     new_name,

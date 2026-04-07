@@ -1,14 +1,14 @@
-import os
 import logging
-import services.file_service as fs
+import os
 
+import services.file_service as fs
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 KENSHI_SERVER_DIR = os.path.dirname(SCRIPT_DIR)
 KENSHI_MOD_DIR = os.path.dirname(KENSHI_SERVER_DIR)
 KENSHI_ROOT = os.path.dirname(os.path.dirname(KENSHI_MOD_DIR))
 DATA_DIR = os.path.join(SCRIPT_DIR, "data")
-INI_PATH = fs.resolve_mod_file(KENSHI_MOD_DIR,"SentientSands_Config.ini")
+INI_PATH = fs.resolve_mod_file(KENSHI_MOD_DIR, "SentientSands_Config.ini")
 MODELS_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "models.json")
 PROVIDERS_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "providers.json")
 LOCALIZATION_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "localization.json")
@@ -19,7 +19,8 @@ TEMPLATES_DIR = os.path.join(DATA_DIR, "templates")
 GEOGRAPHY_PATH = os.path.join(DATA_DIR, "geography.json")
 CANON_CHARACTERS_PATH = os.path.join(DATA_DIR, "canon_characters.json")
 MISSION_ITEMS_PATH = os.path.join(DATA_DIR, "mission_items.json")
-
+WORLD_LORE_PATH = os.path.join(DATA_DIR, "world_lore.json")
+STORY_HOOKS_PATH = os.path.join(DATA_DIR, "story_hooks.json")
 
 
 def load_runtime_configs(config_dir):
@@ -36,7 +37,9 @@ def load_runtime_configs(config_dir):
     models = fs.read_json_file(MODELS_PATH, default={}, log_label="models.json") or {}
     providers = fs.read_json_file(PROVIDERS_PATH, default={}, log_label="providers.json") or {}
     names = fs.read_json_file(NAMES_PATH, default={}, log_label="names.json") or {}
-    generic = fs.read_json_file(GENERIC_NAMES_PATH, default={}, log_label="generic_names.json") or {}
+    generic = (
+        fs.read_json_file(GENERIC_NAMES_PATH, default={}, log_label="generic_names.json") or {}
+    )
     localization = (
         fs.read_json_file(LOCALIZATION_PATH, default={}, log_label="localization.json") or {}
     )
@@ -140,9 +143,6 @@ LIVE_CONTEXT_CONFIG = {
 CHARACTER_PROFILE_CONFIG = {
     "max_conversation_history": 250,
     "max_batch_profile_npcs": 5,
-    "default_world_lore": (
-        "Kenshi is a brutal wasteland shaped by ancient collapse, slavery, trade, and survival."
-    ),
     "placeholder_personalities": {
         "",
         "a quiet traveler.",

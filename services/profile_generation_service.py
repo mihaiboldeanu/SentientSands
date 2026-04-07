@@ -9,7 +9,6 @@ from services.lore_knowledge_service import (
 from services.profile_identity_service import (
     NONE_VALUE,
     UNKNOWN,
-    _normalized_text,
     _parse_context_data,
     _recover_previous_identity,
     _relation_from_context,
@@ -22,6 +21,7 @@ from services.profile_prompt_service import (
     _build_single_profile_prompt,
     _log_profile_prompt,
     _log_profile_response,
+    get_deterministic_profile_texts,
 )
 
 
@@ -51,25 +51,7 @@ def _build_player_squad_profile(player_context):
     }
 
 
-def _build_deterministic_generic_texts(name, previous_identity, race, faction, origin_faction, job):
-    display_role = _normalized_text(job, default=NONE_VALUE)
-    if display_role in (NONE_VALUE, UNKNOWN):
-        display_role = _normalized_text(previous_identity, default="traveler")
-    lower_role = display_role.lower()
-    faction_text = _normalized_text(faction, default="the borderlands")
-    origin_text = _normalized_text(origin_faction, default=faction_text)
-    race_text = _normalized_text(race, default="person")
-    original_label = _normalized_text(previous_identity, default="their old name")
-
-    personality = f"A guarded {lower_role} from {faction_text}, careful about strangers and protective of what little status they have after leaving {original_label} behind. They speak like someone who has spent too long in bad company and learned that every favor has a price."
-    backstory = f"Once known as {original_label}, this {race_text} now serves {faction_text} from {origin_text}. They survived by taking a new name, keeping their head down, and learning which debts to pay and which loyalties to hide."
-    speech_quirks = "Answers briefly, avoids oversharing, speaks like every word costs cats, and never volunteers their old name."
-    return personality, backstory, speech_quirks
-
-
-def create_deterministic_profile(
-    name, ctx_data, *, generic_config=None, world_lore="", previous_identity=""
-):
+def create_deterministic_profile(name, ctx_data, *, generic_config=None, previous_identity=""):
     ctx_data = dict(ctx_data or {})
     fallback_previous_identity = _recover_previous_identity(
         name,
@@ -93,14 +75,15 @@ def create_deterministic_profile(
         fallback_previous_identity,
         generic_config,
     )
+    knowledge_seed = hash(name)
     fallback_fields = build_default_knowledge_fields(
         resolved["race"],
         resolved["faction"],
         fallback_job,
         ctx_data,
-        world_lore=world_lore,
+        seed=knowledge_seed,
     )
-    personality, backstory, speech_quirks = _build_deterministic_generic_texts(
+    personality, backstory, speech_quirks = get_deterministic_profile_texts(
         name,
         fallback_previous_identity,
         resolved["race"],
@@ -195,7 +178,7 @@ def _resolve_profile_inputs(name, profile_context, generic_config):
     }
 
 
-def _build_canon_profile(name, canonical, resolved, ctx_data, world_lore, generic_config):
+def _build_canon_profile(name, canonical, resolved, ctx_data, generic_config):
     profile = dict(canonical)
     profile.setdefault("Name", name)
     profile["Race"] = profile.get("Race", resolved["race"])
@@ -214,7 +197,6 @@ def _build_canon_profile(name, canonical, resolved, ctx_data, world_lore, generi
         profile.get("Faction", resolved["faction"]),
         profile.get("Job", resolved["job"]),
         ctx_data,
-        world_lore=world_lore,
     )
     profile.setdefault("SpeechQuirks", "Speaks with clear conviction and remembers who they are.")
     profile["IsAnimal"] = is_animal_entity(name, profile.get("Race", resolved["race"]))
@@ -223,14 +205,13 @@ def _build_canon_profile(name, canonical, resolved, ctx_data, world_lore, generi
     return profile
 
 
-def _normalize_generated_profile_result(profile, resolved, ctx_data, world_lore):
+def _normalize_generated_profile_result(profile, resolved, ctx_data):
     normalized = normalize_knowledge_fields(
         dict(profile),
         resolved["race"],
         resolved["faction"],
         resolved["job"],
         ctx_data,
-        world_lore=world_lore,
     )
     normalized["Race"] = resolved["race"]
     normalized["Faction"] = resolved["faction"]
@@ -252,7 +233,6 @@ def generate_llm_profile_result(
     load_settings,
     call_llm,
     get_faction_info,
-    world_lore,
     canon_characters,
     existing_profile=None,
     debug_log=None,
@@ -265,7 +245,6 @@ def generate_llm_profile_result(
         player_context=player_context,
         load_prompt_component=load_prompt_component,
         get_faction_info=get_faction_info,
-        world_lore=world_lore,
         load_settings=load_settings,
         canon_characters=canon_characters,
         existing_profile=existing_profile,
@@ -308,7 +287,7 @@ def generate_llm_profile_result(
         return None
     if not result:
         return None
-    normalized = _normalize_generated_profile_result(result, resolved, profile_context, world_lore)
+    normalized = _normalize_generated_profile_result(result, resolved, profile_context)
     normalized["_profile_source"] = "llm"
     normalized["HasLLMProfile"] = True
     normalized["ProfileTier"] = "llm"
@@ -324,16 +303,17 @@ def _build_fallback_generated_profile(
     previous_identity,
     gender,
     ctx_data,
-    world_lore,
+    name="Unknown",
 ):
+    knowledge_seed = hash(name) if name else None
     fallback_knowledge = build_default_knowledge_fields(
         race,
         faction,
         job,
         ctx_data,
-        world_lore=world_lore,
+        seed=knowledge_seed,
     )
-    personality, backstory, speech_quirks = _build_deterministic_generic_texts(
+    personality, backstory, speech_quirks = get_deterministic_profile_texts(
         ctx_data.get("name", UNKNOWN),
         previous_identity,
         race,
@@ -395,13 +375,5 @@ def _profile_needs_direct_generation(data):
 
 __all__ = [
     "_build_canon_profile",
-    "_build_deterministic_generic_texts",
-    "_build_fallback_generated_profile",
-    "_build_profile_context",
-    "_build_player_squad_profile",
-    "_is_player_squad_name",
-    "_normalize_generated_profile_result",
-    "_profile_needs_direct_generation",
-    "_resolve_profile_inputs",
     "create_deterministic_profile",
 ]

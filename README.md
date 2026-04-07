@@ -1,56 +1,50 @@
 # Sentient Sands — Kenshi AI Mod
 
-A Flask-based LLM server that provides intelligent, dynamic NPC dialogue for the [Kenshi](https://lofigames.com/) game. It uses large language models to generate conversations, manage character profiles, handle missions, and create ambient world events.
+A Flask-based LLM server that provides intelligent, dynamic NPC dialogue for [Kenshi](https://lofigames.com/). Every NPC you encounter gets a unique personality, backstory, knowledge of the world, and the ability to hold meaningful conversations — powered by large language models.
 
 ## Features
 
 - **Dynamic NPC Dialogue** — LLM-powered conversations with talk, whisper, and yell modes
-- **Character Profiles** — Auto-generated personalities, backstories, and knowledge for every NPC encountered
+- **Auto-Generated Profiles** — Every NPC gets a deterministic personality, backstory, speech quirks, and faction knowledge from structured Kenshi lore
+- **LLM-Enhanced Profiles** — Seed profiles are upgraded with rich, lore-accurate personalities via LLM generation
+- **Race & Gender-Aware Names** — Unique name pools per race (Greenlander, Scorchlander, Shek, Hive, Skeleton) and gender
+- **Canon Character Support** — Named characters like Holy Lord Phoenix or Esata retain their canon identities
 - **Ambient Banter** — Radiant multi-speaker conversations between nearby NPCs
 - **Mission System** — Data-driven mission generation, tracking, and reward handling
-- **World State Tracking** — Persistent event history, world events, and narrative synthesis
+- **World State Tracking** — Persistent character lifecycle tracking (dead, imprisoned, enslaved), faction leaders, event history, and narrative synthesis
 - **Multi-Campaign Support** — Isolated state per campaign
-- **Multiple LLM Providers** — OpenAI-compatible API, including local Player2 instances
-- **Named Pipe Communication** — Direct integration with the Kenshi game DLL
-
-## Architecture
-
-Service-oriented architecture with dependency injection via `ServerRuntime`.
-
-```
-Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
-```
-
-Key layers:
-
-- **Routes** — Flask API endpoints (`routes/`)
-- **Services** — Business logic, 50+ modules (`services/`)
-- **Core** — Runtime context, initialization, background tasks (`core/`)
-- **Data** — Static game data: geography, factions, canon characters, mission items (`data/`)
-- **Config** — Model/provider configs, names, localization (`config/`)
-
-## Requirements
-
-- Python 3.11+
-- Flask 3.0+
-- A running LLM provider (Player2, OpenAI-compatible API, etc.)
+- **Multiple LLM Providers** — OpenAI-compatible API, OpenRouter, local Player2 instances
+- **Named Pipe Communication** — Direct integration with the Kenshi game DLL via Wine
 
 ## Installation
 
+### Step 1 — Install the Steam Workshop Mod
+
+Subscribe to and install [Sentient Sands on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3675880187). Follow the workshop page instructions for initial setup and configuration.
+
+### Step 2 — Replace Scripts with This Version
+
+To use this updated version, replace the script files in your Workshop mod installation with the files from this repository:
+
+1. Find your Workshop mod folder (typically `Steam\steamapps\workshop\content\233860\<workshop_id>\`)
+2. Replace **all files** in the mod's `scripts/` folder with the contents of this repo
+3. The mod path in Kenshi should point to this mod's folder
+
+### Step 3 — Install Python Dependencies
+
 ```bash
-# Install dependencies
+# Using uv (recommended)
 uv sync
 
 # Or with pip
 pip install flask requests
 ```
 
-## Configuration
+### Step 4 — Configure LLM Provider
 
-### LLM Providers
+Edit the config files in the mod's `config/` folder:
 
-Edit `config/providers.json` to configure your LLM provider:
-
+**`config/providers.json`** — your LLM provider:
 ```json
 {
   "player2": {
@@ -64,10 +58,7 @@ Edit `config/providers.json` to configure your LLM provider:
 }
 ```
 
-### Models
-
-Edit `config/models.json` to define available models:
-
+**`config/models.json`** — available models:
 ```json
 {
   "player2-default": {
@@ -77,9 +68,33 @@ Edit `config/models.json` to define available models:
 }
 ```
 
-### Settings
+### Step 5 — Run the Server
 
-User settings are stored in `SentientSands_Config.ini` (managed by the game mod). Key settings include:
+```bash
+python kenshi_llm_server.py
+```
+
+Server starts on `127.0.0.1:5000` by default. Launch Kenshi and the mod will connect automatically.
+
+For test mode (no background threads, no port cleanup):
+```bash
+SENTIENT_SANDS_TEST_MODE=1 python kenshi_llm_server.py
+```
+
+## How NPC Profiles Work
+
+When you first encounter an NPC, a **deterministic seed profile** is created using:
+
+- **Personality** — picked from 30 templates based on the NPC's name, race, faction, and job
+- **Backstory** — picked from 32 templates with race/faction context
+- **Speech Quirks** — picked from 30 verbal habit descriptions
+- **Knowledge** — faction rules, common knowledge, hidden lore, and regional info from structured Kenshi lore JSON
+
+The same NPC always gets the same seed profile. If LLM generation is enabled, the seed is then enhanced into a rich, lore-accurate profile. Animals, player squad members, and canon characters skip generation entirely.
+
+## Configuration
+
+Settings are managed through `SentientSands_Config.ini` (handled by the game mod):
 
 | Setting | Default | Description |
 |---|---|---|
@@ -91,24 +106,9 @@ User settings are stored in `SentientSands_Config.ini` (managed by the game mod)
 | `EnableDebugLogs` | `True` | Enable verbose debug logging |
 | `Language` | `English` | Dialogue language |
 
-## Running
-
-```bash
-python kenshi_llm_server.py
-```
-
-Server starts on `127.0.0.1:5000` by default.
-
-For test mode (no background threads, no port cleanup):
-
-```bash
-SENTIENT_SANDS_TEST_MODE=1 python kenshi_llm_server.py
-```
-
 ## API Endpoints
 
 ### Chat
-
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/chat` | POST | Main NPC dialogue |
@@ -117,7 +117,6 @@ SENTIENT_SANDS_TEST_MODE=1 python kenshi_llm_server.py
 | `/test_llm` | GET/POST | Test LLM connection |
 
 ### Identity & Profiles
-
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/log` | POST | Log dialogue to history |
@@ -127,7 +126,6 @@ SENTIENT_SANDS_TEST_MODE=1 python kenshi_llm_server.py
 | `/regenerate_profile` | POST | Force profile regeneration |
 
 ### Data & Campaigns
-
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/context` | GET/POST | Get/update live context |
@@ -143,7 +141,6 @@ SENTIENT_SANDS_TEST_MODE=1 python kenshi_llm_server.py
 | `/player_profile` | GET/POST | Get/update player profile |
 
 ### Missions & Characters
-
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/missions` | GET | List active missions |
@@ -154,7 +151,6 @@ SENTIENT_SANDS_TEST_MODE=1 python kenshi_llm_server.py
 | `/synthesize` | POST | Trigger narrative synthesis |
 
 ### Debug
-
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/test_connection` | POST | Provider connectivity test |
@@ -181,21 +177,24 @@ SentientSands/
 │   ├── identity_routes.py     # /log, /get_unique_identity, /rename
 │   └── data_routes.py         # Campaigns, settings, missions, profiles
 │
-├── services/                  # Business logic (50+ modules)
+├── services/                  # Business logic (45 modules)
 │   ├── llm_service.py         # LLM API calls, retry logic
 │   ├── chat_service.py        # Main chat request handler
 │   ├── ambient_service.py     # Ambient banter/radiant dialogue
 │   ├── profile_*.py           # Character profile management
 │   ├── mission_*.py           # Mission system
-│   ├── lore_*.py              # Lore & geography
+│   ├── lore_*.py              # Lore & geography (JSON-based)
 │   ├── prompt_*.py            # Prompt construction
 │   └── ...                    # Utilities, queries, infrastructure
 │
-├── data/                      # Static game data
-│   ├── geography.json
-│   ├── canon_characters.json
-│   ├── factions.json
-│   └── mission_items.json
+├── data/                      # Static game data (JSON)
+│   ├── world_lore.json        # Faction knowledge, history, regions
+│   ├── story_hooks.json       # Personalities, backstories, speech quirks
+│   ├── names.json             # Race/gender-based name pools
+│   ├── geography.json         # Locations, regions, connections
+│   ├── canon_characters.json  # Pre-written canon character profiles
+│   ├── factions.json          # Faction metadata
+│   └── mission_items.json     # Mission item catalog
 │
 ├── config/                    # Model & provider configs
 │   ├── models.json
@@ -209,13 +208,11 @@ SentientSands/
 │       ├── characters/        # Character profiles
 │       ├── missions/          # Active missions
 │       ├── event_history.json
-│       ├── world_events.txt
 │       ├── world_state.json
 │       └── logs/
 │
-├── templates/                 # Prompt templates
 ├── tools/                     # Audit utilities
-└── tests/                     # Test suite (116 passing tests)
+└── tests/                     # Test suite (115 passing tests)
 ```
 
 ## Development
@@ -226,7 +223,7 @@ SentientSands/
 python -m pytest tests/ -v
 ```
 
-116 tests pass, 0 skipped.
+115 tests pass, 0 skipped.
 
 ### Linting
 
@@ -242,6 +239,14 @@ python tools/structural_audit.py
 ```
 
 Enforces file size (600 LOC) and function size (100 LOC) limits.
+
+## Architecture
+
+```
+Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
+```
+
+Service-oriented architecture with dependency injection via `ServerRuntime`. See [PROJECT_MAP.md](PROJECT_MAP.md) for a detailed module index and data flow documentation.
 
 ## License
 

@@ -1,5 +1,7 @@
 # Sentient Sands — Kenshi AI Mod
 
+> **Fan project** — This is not the original mod. I'm a fan who wanted to expand on the great work done in the [original Steam Workshop mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3675880187). I'm not the author, I don't claim to be, and I'm just doing this for fun. All credit goes to the original creator.
+
 A Flask-based LLM server that provides intelligent, dynamic NPC dialogue for [Kenshi](https://lofigames.com/). Every NPC you encounter gets a unique personality, backstory, knowledge of the world, and the ability to hold meaningful conversations — powered by large language models.
 
 ## Features

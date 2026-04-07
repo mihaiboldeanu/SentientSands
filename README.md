@@ -15,7 +15,7 @@ A Flask-based LLM server that provides intelligent, dynamic NPC dialogue for [Ke
 - **Mission System** — Data-driven mission generation and reward handling
 - **World State Tracking** — Persistent event history, character lifecycles, and narrative synthesis
 - **Multi-Campaign Support** — Isolated state per campaign
-- **Multiple LLM Providers** — OpenAI-compatible API, OpenRouter, llama.cpp, local Player2 instances
+- **llama.cpp Integration** — Run local models with OpenAI-compatible API
 
 ## Installation
 
@@ -40,42 +40,36 @@ Launch Kenshi through **re_Kenshi** and start the mod. The server will start aut
 
 ## LLM Providers
 
-### llama.cpp (Recommended for Local Models)
+### llama.cpp
 
 Run llama.cpp's server with an OpenAI-compatible endpoint:
 
 ```bash
-./llama-server -m your-model.gguf --host 127.0.0.1 --port 8080 --ctx-size 16384
+./llama-server -m your-model.gguf --host 127.0.0.1 --port 11435 --ctx-size 16384
 ```
 
-Then configure:
+Then configure `config/providers.json`:
+
 ```json
 {
   "llamacpp": {
-    "base_url": "http://127.0.0.1:8080/v1",
-    "api_key": ""
+    "api_key": "none",
+    "base_url": "http://127.0.0.1:11435/v1"
   }
 }
 ```
 
-### OpenRouter
+And `config/models.json`:
 
 ```json
 {
-  "openrouter": {
-    "base_url": "https://openrouter.ai/api/v1",
-    "api_key": "sk-or-..."
-  }
-}
-```
-
-### Player2
-
-```json
-{
-  "player2": {
-    "base_url": "http://localhost:4315/v1",
-    "api_key": ""
+  "kenshi-qwen": {
+    "provider": "llamacpp",
+    "model": "Qwen3.5-9B-UD-Q6_K_XL.gguf"
+  },
+  "kenshi-gemma": {
+    "provider": "llamacpp",
+    "model": "gemma-4-E4B-it-Q8_K_XL.gguf"
   }
 }
 ```

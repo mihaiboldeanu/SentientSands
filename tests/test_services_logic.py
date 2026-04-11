@@ -14,23 +14,29 @@ from services.action_registry import (
     resolve_parse_alias,
     uncategorized_actions,
 )
-from services.profile_access_service import (
-    get_character_data,
-    rename_character_profile,
-    seed_renamed_generic_profile,
-)
 from services.profile_identity_service import (
+    apply_rename_affixes,
+    can_join_group_interaction,
     is_animal_entity,
     is_canon_character_name,
+    is_generated_affix_name,
+    is_renamed_generic_profile,
+    prune_live_contexts,
+    rename_character_profile,
     resolve_effective_job,
+    resolve_generic_identity_source,
+    resolve_original_generic_role,
     resolve_existing_storage_id,
+    seed_renamed_generic_profile,
+    upsert_live_context,
 )
-from services.profile_runtime_service import prune_live_contexts, upsert_live_context
-from services.profile_persistence_service import save_character_data, should_save_profile
+from services.profile_generation_service import get_character_data
+from services.profile_store import save_character_data, should_save_profile
 from services.chat_service import _filter_distance_unsafe_actions
 from services.context_render_service import (
     build_detailed_context_string,
     build_memory_prompt_block,
+    build_recent_history_messages,
     get_context_render_options,
     summarize_conversation_history,
 )
@@ -57,20 +63,19 @@ from services.lore_knowledge_service import (
     build_default_knowledge_paragraph,
     build_knowledge_layers,
 )
-from services.mission_rules import (
+from services.faction_service import load_faction_state
+from services.mission_service import (
+    apply_mission_actions,
     create_mission,
     format_mission_brief,
     get_active_mission_for_npc,
-    maybe_create_mission_from_request,
+    profile_role_haystack,
 )
-from services.mission_runtime_action_service import (
-    apply_mission_actions,
-    apply_mission_personal_relation,
-)
-from services.mission_runtime_transfer_service import reconcile_pending_mission_transfers
-from services.mission_store import load_faction_state, load_mission_state, save_mission_state
+from services.prompt_service import _merge_mission_giver_profile
+from services.mission_store import load_mission_state, save_mission_state
 from services.prompt_service import (
     budget_prompt_sections,
+    build_chat_prompt_bundle,
     build_action_guidance,
     build_relevant_events_block,
     build_relevant_faction_lore,
@@ -92,7 +97,7 @@ from services.world_state_service import (
 
 class ServiceLogicTests(unittest.TestCase):
     def test_live_context_prunes_noncanon_but_keeps_canon_and_defaults_alive(self):
-        from services import profile_runtime_service as prs
+        from services import profile_identity_service as prs
 
         original_max = prs.LIVE_CONTEXT_MAX_NONCANON
         original_stale = prs.LIVE_CONTEXT_STALE_DAYS
@@ -439,7 +444,6 @@ class ServiceLogicTests(unittest.TestCase):
                 lambda *_args, **_kwargs: None,
                 lambda *_args, **_kwargs: None,
                 lambda *_args, **_kwargs: False,
-                lambda name, default_text="": default_text,
             )
             self.assertEqual(data["Race"], "Shek")
             self.assertEqual(data["Faction"], "Shek Kingdom")
@@ -466,7 +470,6 @@ class ServiceLogicTests(unittest.TestCase):
             lambda *_args, **_kwargs: None,
             lambda *_args, **_kwargs: None,
             lambda *_args, **_kwargs: False,
-            lambda _name, default_text="": default_text,
         )
         self.assertEqual(data["Job"], "Animal")
         self.assertEqual(data["Knowledge"], "")
@@ -539,7 +542,7 @@ class ServiceLogicTests(unittest.TestCase):
                 {
                     "ID": "Ira",
                     "Name": "Ira",
-                    "ConversationHistory": ["[Day 1, 14:10] Sablit: hello"],
+                    "ConversationHistory": ["[Day 1, 14:10] Drifter: hello"],
                     "Race": "Shek",
                 },
             )
@@ -555,107 +558,49 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertNotIn("Seeded|Seeded", payload["characters"])
             self.assertEqual(payload["favorites"], ["Ira"])
 
-    def test_maybe_create_mission_from_request_builds_offered_mission_for_eligible_npc(self):
+    def test_list_characters_payload_excludes_overheard_only_profiles(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            mission = maybe_create_mission_from_request(
-                lambda: temp_dir,
-                "Onton",
+            chars_dir = os.path.join(temp_dir, "characters")
+            os.makedirs(chars_dir, exist_ok=True)
+
+            save_character_data(
+                chars_dir,
+                "Bard",
                 {
-                    "Name": "Onton",
-                    "Faction": "The Holy Nation",
-                    "Job": "High Paladin",
-                    "Relation": 10,
+                    "ID": "Bard",
+                    "Name": "Bard",
+                    "ConversationHistory": [
+                        "[Day 1, 14:10] (Overheard) Drifter: hello",
+                        "[Day 1, 14:10] (Overheard) Ira: State your business clearly.",
+                    ],
+                    "MemorySummary": "Remembered overheard chatter.",
+                    "Race": "Greenlander",
                 },
-                "Do you have any work for me? How can I help?",
-                player_context={
-                    "money": 1200,
-                    "inventory": [{"name": "First Aid Kit", "count": 2}],
-                    "environment": {"town_name": "Bad Teeth"},
-                },
-                relation_score=10,
-                faction_stance=15,
-                canon_characters={"onton": {"Name": "Onton"}},
             )
-            self.assertIsNotNone(mission)
-            self.assertEqual(mission["status"], "offered")
-            self.assertIn(mission["type"], {"delivery", "donation"})
-            self.assertTrue(mission["requested_items"])
-            self.assertIn("Onton", mission["description"])
-
-    def test_maybe_create_mission_from_request_reuses_existing_active_mission(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            create_mission(
-                get_campaign_dir,
-                "Longen",
-                {"Name": "Longen", "Faction": "Traders Guild", "Job": "Guild Boss"},
-                mission_type="purchase_order",
-                requested_items=[{"name": "Luxury Goods", "required": 2}],
-                status="offered",
-                canon_characters={"longen": {"Name": "Longen"}},
-            )
-            mission = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Longen",
-                {"Name": "Longen", "Faction": "Traders Guild", "Job": "Guild Boss"},
-                "Got any work for me?",
-                player_context={"money": 1000},
-                relation_score=0,
-                faction_stance=10,
-                canon_characters={"longen": {"Name": "Longen"}},
-            )
-            self.assertEqual(mission["requested_items"][0]["name"], "Luxury Goods")
-            self.assertEqual(len(load_mission_state(get_campaign_dir)["missions"]), 1)
-
-    def test_maybe_create_mission_from_request_ignores_ineligible_or_hostile_npcs(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            self.assertIsNone(
-                maybe_create_mission_from_request(
-                    lambda: temp_dir,
-                    "Heng Citizen",
-                    {"Name": "Heng Citizen", "Faction": "United Cities", "Job": "Citizen"},
-                    "Any work for me?",
-                    player_context={"money": 1000},
-                )
-            )
-            self.assertIsNone(
-                maybe_create_mission_from_request(
-                    lambda: temp_dir,
-                    "Samurai Sergeant",
-                    {
-                        "Name": "Samurai Sergeant",
-                        "Faction": "United Cities",
-                        "Job": "Samurai Sergeant",
-                    },
-                    "Any work for me?",
-                    player_context={"money": 1000},
-                    relation_score=-40,
-                    faction_stance=-50,
-                )
-            )
-
-    def test_maybe_create_mission_from_request_accepts_role_hints_when_job_is_missing(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            mission = maybe_create_mission_from_request(
-                lambda: temp_dir,
-                "Triston",
+            save_character_data(
+                chars_dir,
+                "Ira",
                 {
-                    "Name": "Triston",
-                    "Faction": "United Cities",
-                    "Job": "None",
-                    "Role": "Samurai Elite",
-                    "Title": "Sergeant",
+                    "ID": "Ira",
+                    "Name": "Ira",
+                    "ConversationHistory": [
+                        "[Day 1, 14:10] Drifter: hello",
+                        "[Day 1, 14:10] Ira: State your business clearly.",
+                    ],
+                    "Race": "Shek",
                 },
-                "Please give me a task",
-                player_context={"money": 2000},
-                relation_score=20,
-                faction_stance=25,
             )
-            self.assertIsNotNone(mission)
-            self.assertEqual(mission["status"], "offered")
+
+            server = SimpleNamespace(
+                CHARACTERS_DIR=chars_dir,
+                load_settings=lambda: {"favorites": ["Bard", "Ira"]},
+            )
+
+            payload, status = list_characters_payload(server, {})
+            self.assertEqual(status, 200)
+            self.assertIn("Ira|Ira", payload["characters"])
+            self.assertNotIn("Bard|Bard", payload["characters"])
+            self.assertEqual(payload["favorites"], ["Ira"])
 
     def test_mission_creation_threads_world_state_note_into_description(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -681,100 +626,7 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertIn("WORLD STATE", mission["description"])
             self.assertIn("Holy Lord Phoenix", mission["world_state_note"])
 
-    def test_emperor_mission_requests_higher_value_supplies(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            mission = maybe_create_mission_from_request(
-                lambda: temp_dir,
-                "Emperor Tengu",
-                {"Name": "Emperor Tengu", "Faction": "United Cities", "Job": "Emperor"},
-                "I want a task",
-                player_context={"money": 60000, "environment": {"town_name": "Heft"}},
-                relation_score=40,
-                faction_stance=70,
-                canon_characters={"emperor tengu": {"Name": "Emperor Tengu"}},
-            )
-            item_names = {entry["name"] for entry in mission["requested_items"]}
-            self.assertLessEqual(len(mission["requested_items"]), 2)
-            self.assertTrue(
-                item_names.intersection(
-                    {"Luxury Goods", "Ancient Science Book", "Engineering Research", "Jitte"}
-                )
-            )
-            self.assertTrue(
-                all(int(entry["required"]) <= 3 for entry in mission["requested_items"])
-            )
-
-    def test_holy_lord_phoenix_mission_avoids_bulk_basic_food_requests(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            mission = maybe_create_mission_from_request(
-                lambda: temp_dir,
-                "Holy Lord Phoenix",
-                {
-                    "Name": "Holy Lord Phoenix",
-                    "Faction": "The Holy Nation",
-                    "Job": "Holy Lord Phoenix",
-                },
-                "do you have a task for me?",
-                player_context={"money": 2500, "environment": {"town_name": "Blister Hill"}},
-                relation_score=20,
-                faction_stance=30,
-                canon_characters={"holy lord phoenix": {"Name": "Holy Lord Phoenix"}},
-            )
-            self.assertIsNotNone(mission)
-            self.assertLessEqual(len(mission["requested_items"]), 2)
-            requested_names = {entry["name"] for entry in mission["requested_items"]}
-            self.assertTrue(
-                requested_names.intersection(
-                    {"Holy Flame", "Ancient Science Book", "Jitte", "First Aid Kit"}
-                )
-            )
-            self.assertTrue(
-                all(int(entry["required"]) <= 6 for entry in mission["requested_items"])
-            )
-
-    def test_weak_unstarted_leader_mission_is_refreshed_on_new_request(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            create_mission(
-                lambda: temp_dir,
-                "Emperor Tengu",
-                {"Name": "Emperor Tengu", "Faction": "United Cities", "Job": "Emperor"},
-                mission_type="delivery",
-                requested_items=[
-                    {"name": "First Aid Kit", "required": 4, "unit_value": 600},
-                    {"name": "Gohan", "required": 4, "unit_value": 180},
-                ],
-                status="offered",
-                canon_characters={"emperor tengu": {"Name": "Emperor Tengu"}},
-            )
-            mission = maybe_create_mission_from_request(
-                lambda: temp_dir,
-                "Emperor Tengu",
-                {"Name": "Emperor Tengu", "Faction": "United Cities", "Job": "Emperor"},
-                "My lord, give me a task",
-                player_context={"money": 60000, "environment": {"town_name": "Heft"}},
-                relation_score=40,
-                faction_stance=70,
-                canon_characters={"emperor tengu": {"Name": "Emperor Tengu"}},
-            )
-            self.assertIsNotNone(mission)
-            self.assertEqual(mission["status"], "offered")
-            self.assertLessEqual(len(mission["requested_items"]), 2)
-            self.assertIn(
-                mission["requested_items"][0]["name"],
-                {"Luxury Goods", "Ancient Science Book", "Engineering Research", "Jitte"},
-            )
-            self.assertTrue(
-                all(int(entry["required"]) <= 3 for entry in mission["requested_items"])
-            )
-            active = [
-                entry
-                for entry in load_mission_state(lambda: temp_dir)["missions"]
-                if entry.get("status") in {"offered", "active", "partial"}
-            ]
-            self.assertEqual(len(active), 1)
-            self.assertEqual(active[0]["id"], mission["id"])
-
-    def test_apply_mission_actions_strips_premature_mission_rewards(self):
+    def test_apply_mission_actions_leaves_normal_reward_tags_alone_without_mission_update(self):
         with tempfile.TemporaryDirectory() as temp_dir:
 
             def get_campaign_dir():
@@ -813,7 +665,14 @@ class ServiceLogicTests(unittest.TestCase):
                 ],
                 {"money": 0, "inventory": []},
             )
-            self.assertEqual(actions, [])
+            self.assertEqual(
+                actions,
+                [
+                    "[ACTION: GIVE_CATS: 5304]",
+                    "[ACTION: GIVE_ITEM: Jitte]",
+                    "[ACTION: FACTION_RELATIONS:United Cities:3]",
+                ],
+            )
             self.assertIsNone(result)
 
     def test_apply_mission_actions_accepts_first_aid_kit_variants_for_generic_objective(self):
@@ -844,7 +703,7 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Triston",
                 giver,
-                ["[ACTION: TAKE_ITEM: Basic First Aid Kit]", "[ACTION: TAKE_ITEM: Gohan]"],
+                ["[ACTION: UPDATE_MISSION]"],
                 {
                     "money": 0,
                     "inventory": [
@@ -884,7 +743,7 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Axel",
                 giver,
-                ["[ACTION: TAKE_ITEM: Rum:1]", "[ACTION: GIVE_ITEM: Gohan]"],
+                ["[ACTION: UPDATE_MISSION]"],
                 {
                     "money": 0,
                     "inventory": [{"name": "Cactus Rum", "count": 1}],
@@ -896,139 +755,6 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertIsNotNone(result)
             self.assertTrue(result["completed"])
             self.assertTrue(result["rewards_granted"])
-
-    def test_snapshot_mode_plans_variant_take_without_advancing_until_reconciled(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Axel",
-                "Faction": "Traders Guild",
-                "Job": "Samurai Heavy",
-                "Relation": 10,
-            }
-            create_mission(
-                get_campaign_dir,
-                "Axel",
-                giver,
-                mission_type="delivery",
-                requested_items=[{"name": "Rum", "required": 1}],
-                rewards={"items": [{"name": "Gohan", "count": 2}]},
-                status="offered",
-            )
-
-            actions, result = apply_mission_actions(
-                get_campaign_dir,
-                "Axel",
-                giver,
-                ["[ACTION: TAKE_ITEM: Rum:1]", "[ACTION: GIVE_ITEM: Gohan]"],
-                {"money": 0, "inventory": [{"name": "Cactus Rum", "count": 1}]},
-                player_message="here is the rum",
-                live_contexts={"Axel": {"inventory": []}},
-            )
-            self.assertEqual(actions, ["[ACTION: TAKE_ITEM: Cactus Rum:1]"])
-            self.assertEqual(result["status"], "offered")
-            self.assertEqual(result["transfer_debug"]["pending_transfer_count"], 1)
-
-            state = load_mission_state(get_campaign_dir)
-            self.assertEqual(state["missions"][0]["requested_items"][0]["delivered"], 0)
-
-            summaries = reconcile_pending_mission_transfers(
-                get_campaign_dir,
-                {"money": 0, "inventory": []},
-                live_contexts={"Axel": {"inventory": [{"name": "Cactus Rum", "count": 1}]}},
-            )
-            self.assertEqual(summaries["Axel"]["status"], "completed")
-
-            state = load_mission_state(get_campaign_dir)
-            self.assertEqual(state["missions"][0]["requested_items"][0]["delivered"], 1)
-            self.assertEqual(state["missions"][0]["status"], "completed")
-
-    def test_snapshot_mode_accepts_pronoun_mission_handin_confirmation(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Meilan",
-                "Faction": "Traders Guild",
-                "Job": "Samurai Heavy",
-                "Relation": 10,
-            }
-            create_mission(
-                get_campaign_dir,
-                "Meilan",
-                giver,
-                mission_type="delivery",
-                requested_items=[{"name": "Rum", "required": 1}],
-                rewards={"cats": 765, "items": [{"name": "Gohan", "count": 2}]},
-                status="offered",
-            )
-
-            actions, result = apply_mission_actions(
-                get_campaign_dir,
-                "Meilan",
-                giver,
-                [
-                    "[ACTION: TAKE_ITEM: Cactus Rum:1]",
-                    "[ACTION: GIVE_CATS:765]",
-                    "[ACTION: GIVE_ITEM: Gohan:2]",
-                ],
-                {"money": 2341, "inventory": [{"name": "Cactus Rum", "count": 1}]},
-                player_message="take it i accept",
-                live_contexts={"Meilan": {"inventory": []}},
-            )
-
-            self.assertEqual(actions, ["[ACTION: TAKE_ITEM: Cactus Rum:1]"])
-            self.assertIsNotNone(result)
-            self.assertEqual(result["status"], "offered")
-            self.assertEqual(result["transfer_debug"]["pending_transfer_count"], 1)
-
-    def test_get_active_mission_for_npc_prefers_unresolved_pending_transfer_mission(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Fuu",
-                "Faction": "Traders Guild",
-                "Job": "Samurai Heavy",
-                "Relation": 10,
-            }
-            create_mission(
-                get_campaign_dir,
-                "Fuu",
-                giver,
-                mission_type="purchase_order",
-                requested_items=[{"name": "Rum", "required": 1}],
-                rewards={"cats": 765, "items": [{"name": "Gohan", "count": 2}]},
-                status="offered",
-            )
-            state = load_mission_state(get_campaign_dir)
-            state["missions"][0]["pending_transfers"] = [
-                {"kind": "objective_item", "variant_name": "Cactus Rum", "count": 1}
-            ]
-            save_mission_state(get_campaign_dir, state)
-
-            created = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Fuu",
-                giver,
-                "can i help with anything else? any more tasks?",
-                player_context={"inventory": [], "money": 1000},
-                relation_score=10,
-                faction_stance=10,
-            )
-            self.assertIsNotNone(created)
-            self.assertEqual(created["id"], "fuu_purchase_order_001")
-            self.assertEqual(len(load_mission_state(get_campaign_dir)["missions"]), 1)
-            self.assertEqual(
-                get_active_mission_for_npc(get_campaign_dir, "Fuu")["id"], "fuu_purchase_order_001"
-            )
 
     def test_apply_mission_actions_prefers_offered_payment_mission_over_completed_reward_pending(
         self,
@@ -1080,8 +806,6 @@ class ServiceLogicTests(unittest.TestCase):
                         "personal_relation": False,
                         "faction_relation": False,
                     },
-                    "pending_transfers": [],
-                    "last_transfer_debug": {},
                     "notes": [],
                 },
             )
@@ -1091,276 +815,24 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Fuu",
                 giver,
-                ["[ACTION: TAKE_CATS: 600]"],
+                ["[ACTION: UPDATE_MISSION]"],
                 {"money": 3010, "inventory": []},
                 player_message="please take the 600 cats",
                 live_contexts={"Fuu": {"inventory": []}},
             )
 
             self.assertEqual(
-                actions, ["[ACTION: TAKE_CATS: 600]", "[ACTION: SPAWN_ITEM: String of Cats:60]"]
+                actions,
+                [
+                    "[ACTION: TAKE_CATS: 600]",
+                    "[ACTION: SPAWN_ITEM: String of Cats:60]",
+                    "[ACTION: GIVE_ITEM: Gohan:2]",
+                ],
             )
             self.assertIsNotNone(result)
-            self.assertEqual(result["mission_id"], "fuu_payment_001")
+            self.assertEqual(result["mission_id"], "fuu_cats_001")
 
-    def test_snapshot_mode_confirms_only_observed_partial_stack_delta(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Triston",
-                "Faction": "United Cities",
-                "Job": "Samurai Elite",
-                "Relation": 10,
-            }
-            create_mission(
-                get_campaign_dir,
-                "Triston",
-                giver,
-                mission_type="delivery",
-                requested_items=[{"name": "Gohan", "required": 2}],
-                rewards={"cats": 100},
-                status="offered",
-            )
-
-            actions, result = apply_mission_actions(
-                get_campaign_dir,
-                "Triston",
-                giver,
-                ["[ACTION: TAKE_ITEM: Gohan:2]"],
-                {"money": 0, "inventory": [{"name": "Gohan", "count": 2}]},
-                player_message="take the gohan",
-                live_contexts={"Triston": {"inventory": []}},
-            )
-            self.assertEqual(actions, ["[ACTION: TAKE_ITEM: Gohan:2]"])
-            self.assertEqual(result["transfer_debug"]["pending_transfer_count"], 1)
-
-            summaries = reconcile_pending_mission_transfers(
-                get_campaign_dir,
-                {"money": 0, "inventory": [{"name": "Gohan", "count": 1}]},
-                live_contexts={"Triston": {"inventory": [{"name": "Gohan", "count": 1}]}},
-            )
-            self.assertEqual(summaries["Triston"]["status"], "partial")
-
-            state = load_mission_state(get_campaign_dir)
-            self.assertEqual(state["missions"][0]["requested_items"][0]["delivered"], 1)
-            self.assertEqual(state["missions"][0]["status"], "partial")
-
-    def test_snapshot_mode_mission_cats_require_money_and_spawn_string_of_cats(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Gate Guard",
-                "Faction": "United Cities",
-                "Job": "Guard",
-                "Relation": 10,
-                "inventory": [{"name": "Rum", "count": 2}],
-            }
-            create_mission(
-                get_campaign_dir,
-                "Gate Guard",
-                giver,
-                mission_type="payment",
-                requested_cats=700,
-                rewards={"cats": 0, "personal_relation": 8},
-                repeatable=True,
-                status="offered",
-                player_context={"environment": {"town_name": "Heft"}},
-            )
-
-            actions, result = apply_mission_actions(
-                get_campaign_dir,
-                "Gate Guard",
-                giver,
-                ["[ACTION: TAKE_CATS: 700]"],
-                {"money": 1000, "inventory": []},
-                player_message="take the 700 cats",
-                live_contexts={"Gate Guard": {"inventory": []}},
-            )
-            self.assertEqual(
-                actions, ["[ACTION: TAKE_CATS: 700]", "[ACTION: SPAWN_ITEM: String of Cats:70]"]
-            )
-            self.assertEqual(result["transfer_debug"]["pending_transfer_count"], 1)
-
-            summaries = reconcile_pending_mission_transfers(
-                get_campaign_dir,
-                {"money": 300, "inventory": []},
-                live_contexts={
-                    "Gate Guard": {"inventory": [{"name": "String of Cats", "count": 70}]}
-                },
-            )
-            self.assertEqual(summaries["Gate Guard"]["status"], "completed")
-
-            state = load_mission_state(get_campaign_dir)
-            self.assertEqual(state["missions"][0]["paid_cats"], 700)
-            self.assertEqual(state["missions"][0]["status"], "completed")
-
-    def test_snapshot_reconcile_applies_personal_and_faction_favor_once(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Gate Guard",
-                "Faction": "United Cities",
-                "Job": "Guard",
-                "Relation": 10,
-                "inventory": [{"name": "Rum", "count": 2}],
-            }
-            create_mission(
-                get_campaign_dir,
-                "Gate Guard",
-                giver,
-                mission_type="payment",
-                requested_cats=700,
-                rewards={"cats": 0, "personal_relation": 8, "faction_relation": 3},
-                repeatable=True,
-                status="offered",
-                player_context={"environment": {"town_name": "Heft"}},
-            )
-
-            apply_mission_actions(
-                get_campaign_dir,
-                "Gate Guard",
-                giver,
-                ["[ACTION: TAKE_CATS: 700]"],
-                {"money": 1000, "inventory": []},
-                player_message="take the 700 cats",
-                live_contexts={"Gate Guard": {"inventory": []}},
-            )
-
-            relation_store = {"Gate Guard": 10}
-
-            def apply_personal_relation(giver_name, _storage_id, delta, _mission):
-                relation_store[giver_name] = relation_store.get(giver_name, 0) + delta
-
-            reconcile_pending_mission_transfers(
-                get_campaign_dir,
-                {"money": 300, "inventory": []},
-                live_contexts={
-                    "Gate Guard": {"inventory": [{"name": "String of Cats", "count": 70}]}
-                },
-                apply_personal_relation_fn=apply_personal_relation,
-            )
-            reconcile_pending_mission_transfers(
-                get_campaign_dir,
-                {"money": 300, "inventory": []},
-                live_contexts={
-                    "Gate Guard": {"inventory": [{"name": "String of Cats", "count": 70}]}
-                },
-                apply_personal_relation_fn=apply_personal_relation,
-            )
-
-            state = load_mission_state(get_campaign_dir)
-            mission = state["missions"][0]
-            self.assertEqual(relation_store["Gate Guard"], 18)
-            self.assertEqual(mission["status"], "completed")
-            self.assertTrue(mission["reward_effects_applied"]["personal_relation"])
-            self.assertTrue(mission["reward_effects_applied"]["faction_relation"])
-
-            faction_state = load_faction_state(get_campaign_dir)
-            self.assertEqual(faction_state["factions"]["United Cities"]["player_favor"], 3)
-
-    def test_get_history_reconciles_delayed_snapshot_once_without_double_counting(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            chars_dir = os.path.join(temp_dir, "characters")
-            os.makedirs(chars_dir, exist_ok=True)
-            with open(os.path.join(chars_dir, "Axel.json"), "w", encoding="utf-8") as handle:
-                json.dump(
-                    {
-                        "Name": "Axel",
-                        "Faction": "Traders Guild",
-                        "Race": "Greenlander",
-                        "Personality": "Weary.",
-                        "Backstory": "Guild guard.",
-                        "ConversationHistory": [],
-                        "Relation": 5,
-                    },
-                    handle,
-                    indent=2,
-                )
-
-            create_mission(
-                lambda: temp_dir,
-                "Axel",
-                {"Name": "Axel", "Faction": "Traders Guild", "Job": "Samurai Heavy"},
-                mission_type="delivery",
-                requested_items=[{"name": "Rum", "required": 1}],
-                rewards={"items": [{"name": "Gohan", "count": 2}]},
-            )
-            apply_mission_actions(
-                lambda: temp_dir,
-                "Axel",
-                {"Name": "Axel", "Faction": "Traders Guild", "Job": "Samurai Heavy"},
-                ["[ACTION: TAKE_ITEM: Rum:1]"],
-                {"money": 0, "inventory": [{"name": "Cactus Rum", "count": 1}]},
-                player_message="take the rum",
-                live_contexts={"Axel": {"inventory": []}},
-            )
-
-            server = SimpleNamespace()
-            server.CHARACTERS_DIR = chars_dir
-            server.PLAYER_CONTEXT = {"money": 0, "inventory": [{"name": "Cactus Rum", "count": 1}]}
-            server.LIVE_CONTEXTS = {"Axel": {"inventory": []}}
-
-            def generate_relation_bar(relation):
-                return f"RELATION: {relation}"
-
-            def get_character_data_stub(name, context=""):
-                return {
-                    "Name": name,
-                    "Faction": "Traders Guild",
-                    "Race": "Greenlander",
-                    "ConversationHistory": [],
-                }
-
-            def get_active_mission_for_npc_stub(name):
-                return (
-                    load_mission_state(lambda: temp_dir)["missions"][0] if name == "Axel" else None
-                )
-
-            def format_mission_brief_stub(mission, heading="CURRENT MISSION"):
-                return format_mission_brief(mission, heading=heading)
-
-            def reconcile_pending_mission_transfers_stub():
-                return reconcile_pending_mission_transfers(
-                    lambda: temp_dir,
-                    server.PLAYER_CONTEXT,
-                    live_contexts=server.LIVE_CONTEXTS,
-                )
-
-            server.generate_relation_bar = generate_relation_bar
-            server.get_character_data = get_character_data_stub
-            server.get_active_mission_for_npc = get_active_mission_for_npc_stub
-            server.format_mission_brief = format_mission_brief_stub
-            server.reconcile_pending_mission_transfers = reconcile_pending_mission_transfers_stub
-
-            payload, status = get_history_payload(server, {"npc": "Axel"})
-            self.assertEqual(status, 200)
-            self.assertIn("Transfer Confirmation: Awaiting snapshot confirmation", payload["text"])
-
-            server.PLAYER_CONTEXT = {"money": 0, "inventory": []}
-            server.LIVE_CONTEXTS = {"Axel": {"inventory": [{"name": "Cactus Rum", "count": 1}]}}
-
-            payload, status = get_history_payload(server, {"npc": "Axel"})
-            self.assertEqual(status, 200)
-            self.assertIn("Delivered: 1/1", payload["text"])
-            self.assertIn("Status: Completed", payload["text"])
-
-            payload, status = get_history_payload(server, {"npc": "Axel"})
-            self.assertEqual(status, 200)
-            self.assertEqual(payload["text"].count("Delivered: 1/1"), 1)
-
-            state = load_mission_state(lambda: temp_dir)
-            self.assertEqual(state["missions"][0]["requested_items"][0]["delivered"], 1)
-
-    def test_snapshot_mode_does_not_emit_item_take_for_missing_inventory(self):
+    def test_mission_update_does_not_emit_item_take_for_missing_inventory(self):
         with tempfile.TemporaryDirectory() as temp_dir:
 
             def get_campaign_dir():
@@ -1385,7 +857,7 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Triston",
                 giver,
-                ["[ACTION: TAKE_ITEM: First Aid Kit:2]"],
+                ["[ACTION: UPDATE_MISSION]"],
                 {"money": 0, "inventory": [{"name": "Gohan", "count": 5}]},
                 player_message="take the kits",
                 live_contexts={"Triston": {"inventory": []}},
@@ -1414,7 +886,7 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Koin",
                 giver,
-                ["[ACTION: GIVE_ITEM: Gohan:23]"],
+                ["[ACTION: UPDATE_MISSION]"],
                 {"money": 0, "inventory": [{"name": "Gohan", "count": 39}]},
                 player_message="take 23 gohan for the mission",
             )
@@ -1454,12 +926,7 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Triston",
                 giver,
-                [
-                    "[ACTION: TAKE_ITEM:Swamp First Aid Kit]",
-                    "[ACTION: TAKE_ITEM:Individual First Aid Kit]",
-                    "[ACTION: TAKE_ITEM:Gohan]",
-                    "[ACTION: TAKE_CATS:9540]",
-                ],
+                ["[ACTION: UPDATE_MISSION]"],
                 {
                     "money": 67498,
                     "inventory": [
@@ -1505,10 +972,7 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Triston",
                 giver,
-                [
-                    "[ACTION: TAKE_ITEM: Individual First Aid Kit:7]",
-                    "[ACTION: TAKE_ITEM: Gohan:12]",
-                ],
+                ["[ACTION: UPDATE_MISSION]"],
                 {
                     "money": 64708,
                     "inventory": [
@@ -1520,9 +984,10 @@ class ServiceLogicTests(unittest.TestCase):
             )
             self.assertIn("[ACTION: TAKE_ITEM: Individual First Aid Kit:7]", actions)
             self.assertIn("[ACTION: TAKE_ITEM: Gohan:12]", actions)
+            self.assertIsNotNone(result)
             self.assertTrue(result["completed"])
 
-    def test_apply_mission_actions_ignores_mission_take_tags_without_handin_intent(self):
+    def test_apply_mission_actions_leaves_normal_take_tags_alone_without_mission_update(self):
         with tempfile.TemporaryDirectory() as temp_dir:
 
             def get_campaign_dir():
@@ -1563,9 +1028,14 @@ class ServiceLogicTests(unittest.TestCase):
                 },
                 player_message="give me a mission a goal",
             )
-            self.assertIn("[ACTION: TAKE_ITEM: Individual First Aid Kit:16]", actions)
-            self.assertIn("[ACTION: TAKE_ITEM: Gohan:12]", actions)
-            self.assertTrue(result["completed"])
+            self.assertEqual(
+                actions,
+                [
+                    "[ACTION: TAKE_ITEM: Individual First Aid Kit:7]",
+                    "[ACTION: TAKE_ITEM: Gohan:12]",
+                ],
+            )
+            self.assertIsNone(result)
 
     def test_apply_mission_actions_ignores_llm_item_count_when_player_did_not_specify_count(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -1592,112 +1062,12 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Triston",
                 giver,
-                ["[ACTION: TAKE_ITEM: Gohan:2]"],
+                ["[ACTION: UPDATE_MISSION]"],
                 {"money": 70288, "inventory": [{"name": "Gohan", "count": 24}]},
                 player_message="i have the gohan take it",
             )
         self.assertEqual(actions, ["[ACTION: TAKE_ITEM: Gohan:12]"])
         self.assertTrue(result["completed"])
-
-    def test_rank_and_file_uc_soldier_with_drinks_turns_into_bribe_mission(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Triston",
-                "Faction": "United Cities",
-                "Job": "Samurai Elite",
-                "inventory": [{"name": "Sake", "count": 3}, {"name": "Jitte", "count": 1}],
-            }
-            mission = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Triston",
-                giver,
-                "give me a task",
-                player_context={
-                    "money": 500,
-                    "inventory": [],
-                    "environment": {"town_name": "Heft"},
-                },
-                relation_score=0,
-                faction_stance=0,
-                canon_characters={},
-            )
-            self.assertIsNotNone(mission)
-            self.assertEqual(mission["type"], "payment")
-            self.assertEqual(mission["requested_items"], [])
-            self.assertGreaterEqual(mission["requested_cats"], 500)
-            self.assertLessEqual(mission["requested_cats"], 1000)
-            self.assertTrue(mission["repeatable"])
-
-    def test_rank_and_file_uc_soldier_prefers_field_supplies_over_drinks(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Triston",
-                "Faction": "United Cities",
-                "Job": "Samurai Elite",
-                "inventory": [{"name": "Sake", "count": 3}, {"name": "Jitte", "count": 1}],
-            }
-            mission = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Triston",
-                giver,
-                "give me a task",
-                player_context={"money": 500, "inventory": []},
-                relation_score=0,
-                faction_stance=0,
-                canon_characters={},
-            )
-            self.assertIsNotNone(mission)
-            item_names = [item["name"] for item in mission["requested_items"]]
-            self.assertLessEqual(len(item_names), 2)
-            self.assertNotIn("Sake", item_names)
-            self.assertTrue(
-                set(item_names).issubset(
-                    {
-                        "First Aid Kit",
-                        "Bandages and Disinfectants",
-                        "Gohan",
-                        "Foodcube",
-                        "Bread",
-                        "Meatwrap",
-                        "Dustwich",
-                        "Ration Pack",
-                        "Splint Kit",
-                    }
-                )
-            )
-
-    def test_uc_captain_keeps_larger_non_drink_missions(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Yamdu",
-                "Faction": "United Cities",
-                "Job": "Samurai Captain",
-                "inventory": [{"name": "Sake", "count": 3}],
-            }
-            mission = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Yamdu",
-                giver,
-                "give me a task",
-                player_context={"money": 500, "inventory": []},
-                relation_score=0,
-                faction_stance=0,
-                canon_characters={},
-            )
-            self.assertIsNotNone(mission)
-            self.assertNotEqual([item["name"] for item in mission["requested_items"]], ["Sake"])
 
     def test_create_mission_caps_requested_items_to_two_for_non_traders(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -1760,176 +1130,6 @@ class ServiceLogicTests(unittest.TestCase):
             )
             self.assertTrue(all(item["required"] >= 1 for item in mission["requested_items"]))
 
-    def test_trader_task_prefers_bulk_materials_requests(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Quartermaster",
-                "Faction": "Traders Guild",
-                "Job": "Quartermaster",
-            }
-            mission = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Quartermaster",
-                giver,
-                "give me a task",
-                player_context={
-                    "money": 1000,
-                    "inventory": [],
-                    "environment": {"town_name": "Heng"},
-                },
-                relation_score=0,
-                faction_stance=0,
-                canon_characters={},
-            )
-            self.assertIsNotNone(mission)
-            self.assertIn(mission["type"], {"delivery", "purchase_order"})
-            self.assertTrue(mission["requested_items"])
-            self.assertGreaterEqual(len(mission["requested_items"]), 4)
-            self.assertLessEqual(len(mission["requested_items"]), 8)
-            self.assertTrue(
-                all(
-                    item["name"]
-                    in {
-                        "Building Materials",
-                        "Iron Plates",
-                        "Electrical Components",
-                        "Copper Alloy Plates",
-                        "Steel Bars",
-                        "Chainmail Sheets",
-                        "Leather",
-                        "Fabric",
-                        "Hemp",
-                        "Raw Iron",
-                        "Luxury Goods",
-                    }
-                    for item in mission["requested_items"]
-                )
-            )
-            self.assertTrue(all(item["required"] >= 20 for item in mission["requested_items"]))
-
-    def test_town_guard_with_alcohol_prefers_repeatable_bribe_mission(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Gate Guard",
-                "Faction": "United Cities",
-                "Job": "Guard",
-                "inventory": [{"name": "Rum", "count": 2}],
-            }
-            mission = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Gate Guard",
-                giver,
-                "give me a task",
-                player_context={
-                    "money": 5000,
-                    "inventory": [],
-                    "environment": {"town_name": "Heft"},
-                },
-                relation_score=0,
-                faction_stance=0,
-                canon_characters={},
-            )
-            self.assertIsNotNone(mission)
-            self.assertEqual(mission["type"], "payment")
-            self.assertEqual(mission["requested_items"], [])
-            self.assertGreaterEqual(mission["requested_cats"], 500)
-            self.assertLessEqual(mission["requested_cats"], 1000)
-            self.assertTrue(mission["repeatable"])
-            self.assertGreaterEqual(mission["rewards"]["personal_relation"], 5)
-            self.assertLessEqual(mission["rewards"]["personal_relation"], 10)
-
-    def test_barkeep_task_prefers_bulk_food_or_drink_requests(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Jonathan",
-                "Faction": "The Holy Nation",
-                "Job": "Holy Barman",
-                "inventory": [{"name": "Grog", "count": 1}],
-            }
-            mission = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Jonathan",
-                giver,
-                "give me a task",
-                player_context={
-                    "money": 1000,
-                    "inventory": [],
-                    "environment": {"town_name": "Stack"},
-                },
-                relation_score=0,
-                faction_stance=0,
-                canon_characters={},
-            )
-            self.assertIsNotNone(mission)
-            self.assertEqual(mission["type"], "delivery")
-            self.assertTrue(mission["requested_items"])
-            self.assertLessEqual(len(mission["requested_items"]), 2)
-            self.assertTrue(
-                all(
-                    item["name"]
-                    in {
-                        "Gohan",
-                        "Foodcube",
-                        "Bread",
-                        "Dried Meat",
-                        "Meatwrap",
-                        "Dustwich",
-                        "Grog",
-                        "Sake",
-                        "Cactus Rum",
-                        "Rum",
-                    }
-                    for item in mission["requested_items"]
-                )
-            )
-            self.assertTrue(all(item["required"] >= 20 for item in mission["requested_items"]))
-
-    def test_town_guard_without_alcohol_prefers_single_booze_request(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            def get_campaign_dir():
-                return temp_dir
-
-            giver = {
-                "Name": "Wall Guard",
-                "Faction": "United Cities",
-                "Job": "Guard",
-                "inventory": [{"name": "Jitte", "count": 1}],
-            }
-            mission = maybe_create_mission_from_request(
-                get_campaign_dir,
-                "Wall Guard",
-                giver,
-                "give me a task",
-                player_context={
-                    "money": 5000,
-                    "inventory": [],
-                    "environment": {"town_name": "Heft"},
-                },
-                relation_score=0,
-                faction_stance=0,
-                canon_characters={},
-            )
-            self.assertIsNotNone(mission)
-            self.assertEqual(mission["type"], "delivery")
-            self.assertEqual(len(mission["requested_items"]), 1)
-            self.assertIn(
-                mission["requested_items"][0]["name"], {"Rum", "Grog", "Sake", "Cactus Rum"}
-            )
-            self.assertEqual(mission["requested_items"][0]["required"], 1)
-
     def test_bribe_mission_completion_applies_personal_relation_bonus(self):
         with tempfile.TemporaryDirectory() as temp_dir:
 
@@ -1958,7 +1158,7 @@ class ServiceLogicTests(unittest.TestCase):
                 get_campaign_dir,
                 "Gate Guard",
                 giver,
-                ["[ACTION: TAKE_CATS: 700]"],
+                ["[ACTION: UPDATE_MISSION]"],
                 {"money": 1000, "inventory": []},
                 player_message="take the 700 cats",
             )
@@ -1969,46 +1169,11 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertEqual(result["personal_relation_delta"], 8)
             self.assertEqual(giver["Relation"], 18)
 
-    def test_apply_mission_personal_relation_updates_saved_profile_and_live_context(self):
-        saved = {}
-
-        def get_character_data_fn(name, _context, char_id=None, skip_generate=False):
-            del skip_generate
-            return saved.setdefault(
-                char_id or name,
-                {
-                    "ID": char_id or name,
-                    "Name": name,
-                    "Relation": 10,
-                },
-            )
-
-        def save_character_data_fn(storage_id, data):
-            saved[storage_id] = dict(data)
-
-        live_contexts = {"Gate Guard": {"name": "Gate Guard"}}
-
-        result = apply_mission_personal_relation(
-            get_character_data_fn,
-            save_character_data_fn,
-            live_contexts,
-            "Gate Guard",
-            "GateGuard_01",
-            6,
-            {},
-            None,
-        )
-
-        self.assertEqual(result, {"old": 10, "new": 16})
-        self.assertEqual(saved["GateGuard_01"]["Relation"], 16)
-        self.assertEqual(live_contexts["Gate Guard"]["personal_relation"], 16)
-
     def test_extract_actions_drops_task_tags_in_normal_talk(self):
         actions, judges, per_speaker_actions = extract_actions_and_judgments(
             "I am tired. [TASK: IDLE] [JUDGMENT: 1]",
             "talk",
             {"Name": "Triston", "ConversationHistory": []},
-            {"Triston": {"Name": "Triston"}},
             "Triston",
         )
         self.assertEqual(actions, ["[ACTION: JUDGMENT: 1]"])
@@ -2033,7 +1198,7 @@ class ServiceLogicTests(unittest.TestCase):
             guidance,
         )
         self.assertIn("Valid chains", guidance)
-        self.assertIn("[ACTION: MISSION_UPDATE]", guidance)
+        self.assertIn("[ACTION: UPDATE_MISSION]", guidance)
 
     def test_action_guidance_lists_useful_actions_even_without_strong_intent(self):
         guidance = build_action_guidance(
@@ -2060,14 +1225,13 @@ class ServiceLogicTests(unittest.TestCase):
             },
         )
         self.assertIn("CONCEALED inventory", guidance)
-        self.assertIn("mission resolution -> [ACTION: MISSION_UPDATE]", guidance)
+        self.assertIn("mission hand-in -> [ACTION: UPDATE_MISSION]", guidance)
 
     def test_extract_actions_normalizes_malformed_item_counts(self):
         actions, judges, per_speaker_actions = extract_actions_and_judgments(
             "Take it. [ACTION: TAKE_ITEM:Gohan 10] [ACTION: GIVE_ITEM:Holy Flame]",
             "talk",
             {"Name": "Triston", "ConversationHistory": []},
-            {"Triston": {"Name": "Triston"}},
             "Triston",
         )
         self.assertIn("[ACTION: TAKE_ITEM: Gohan:10]", actions)
@@ -2080,7 +1244,6 @@ class ServiceLogicTests(unittest.TestCase):
             "Take it. [ACTION: TAKE_ITEM:Gohan 10] [ACTION: TAKE_ITEM:Gohan 10]",
             "talk",
             {"Name": "Triston", "ConversationHistory": []},
-            {"Triston": {"Name": "Triston"}},
             "Triston",
         )
         self.assertEqual(actions, ["[ACTION: TAKE_ITEM: Gohan:10]"])
@@ -2190,7 +1353,6 @@ class ServiceLogicTests(unittest.TestCase):
                 lambda *_args, **_kwargs: None,
                 lambda *_args, **_kwargs: None,
                 lambda *_args, **_kwargs: False,
-                lambda name, default_text="": default_text,
             )
 
             self.assertEqual(data["Faction"], "Traders Guild")
@@ -2238,7 +1400,56 @@ class ServiceLogicTests(unittest.TestCase):
             "Shop Guard",
         )
 
-    def test_get_character_data_recovers_missing_job_from_original_name(self):
+    def test_resolve_effective_job_skips_affixed_name_for_renamed_generic_profiles(self):
+        self.assertEqual(
+            resolve_effective_job(
+                "Captain Seokan",
+                "Captain Seokan",
+                "Samurai Captain",
+                is_renamed_generic=True,
+            ),
+            "Samurai Captain",
+        )
+
+    def test_resolve_original_generic_role_uses_canonical_field_before_current_name(self):
+        self.assertEqual(
+            resolve_original_generic_role(
+                "Captain Seokan",
+                "Samurai Captain",
+                is_renamed_generic=True,
+            ),
+            "Samurai Captain",
+        )
+
+    def test_merge_mission_giver_profile_preserves_canonical_role_for_renamed_generic(self):
+        profile = _merge_mission_giver_profile(
+            {
+                "Name": "Captain Seokan",
+                "Job": "Captain Seokan",
+            },
+            {
+                "job": "Captain Seokan",
+                "original_generic_role": "Samurai Captain",
+                "is_renamed_generic": True,
+            },
+        )
+
+        self.assertEqual(profile["Job"], "Samurai Captain")
+        self.assertEqual(profile["OriginalGenericRole"], "Samurai Captain")
+        self.assertTrue(profile["IsRenamedGeneric"])
+
+    def test_profile_role_haystack_ignores_visible_name_affixes(self):
+        haystack = profile_role_haystack(
+            {
+                "Name": "Captain Seokan",
+                "Job": "None",
+                "OriginalGenericRole": "",
+            }
+        )
+
+        self.assertNotIn("captain seokan", haystack)
+
+    def test_get_character_data_recovers_missing_job_from_original_generic_role(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             save_character_data(
                 temp_dir,
@@ -2246,13 +1457,12 @@ class ServiceLogicTests(unittest.TestCase):
                 {
                     "ID": "Devyn",
                     "Name": "Devyn",
-                    "OriginalName": "Samurai Heavy",
+                    "OriginalGenericRole": "Samurai Heavy",
                     "Race": "Hive Soldier Drone",
                     "Sex": "male",
                     "Faction": "Traders Guild",
                     "OriginFaction": "Traders Guild",
                     "Job": "None",
-                    "OriginalGenericRole": "",
                     "Personality": "A quiet traveler.",
                     "Backstory": "Unknown.",
                     "ConversationHistory": [],
@@ -2273,10 +1483,8 @@ class ServiceLogicTests(unittest.TestCase):
                 lambda *_args, **_kwargs: None,
                 lambda storage_id, profile: save_character_data(temp_dir, storage_id, profile),
                 lambda *_args, **_kwargs: True,
-                lambda _name, default_text="": default_text,
             )
 
-            self.assertEqual(data["PreviousIdentity"], "Samurai Heavy")
             self.assertEqual(data["Job"], "Samurai Heavy")
 
     def test_get_character_data_uses_role_field_when_job_missing(self):
@@ -2299,7 +1507,30 @@ class ServiceLogicTests(unittest.TestCase):
             lambda *_args, **_kwargs: None,
             lambda *_args, **_kwargs: None,
             lambda *_args, **_kwargs: False,
-            lambda _name, default_text="": default_text,
+        )
+
+        self.assertEqual(data["Job"], "Samurai Heavy")
+
+    def test_get_character_data_uses_title_field_when_job_missing(self):
+        data = get_character_data(
+            "Devyn",
+            {
+                "race": "Hive Soldier Drone",
+                "gender": "male",
+                "faction": "Traders Guild",
+                "title": "Samurai Heavy",
+            },
+            None,
+            True,
+            {},
+            {},
+            tempfile.gettempdir(),
+            threading.Lock(),
+            set(),
+            {},
+            lambda *_args, **_kwargs: None,
+            lambda *_args, **_kwargs: None,
+            lambda *_args, **_kwargs: False,
         )
 
         self.assertEqual(data["Job"], "Samurai Heavy")
@@ -2317,7 +1548,7 @@ class ServiceLogicTests(unittest.TestCase):
                     "Faction": "Traders Guild",
                     "OriginFaction": "Traders Guild",
                     "Job": "Samurai Heavy",
-                    "PreviousIdentity": "Samurai Heavy",
+                    "OriginalGenericRole": "Samurai Heavy",
                     "Personality": "Silent and disciplined.",
                     "Backstory": "A veteran guard in guild service.",
                     "ConversationHistory": [],
@@ -2338,7 +1569,6 @@ class ServiceLogicTests(unittest.TestCase):
                 lambda *_args, **_kwargs: None,
                 lambda storage_id, profile: save_character_data(temp_dir, storage_id, profile),
                 lambda *_args, **_kwargs: True,
-                lambda _name, default_text="": default_text,
             )
 
             self.assertEqual(data["Personality"], "Silent and disciplined.")
@@ -2362,7 +1592,36 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertIsNotNone(profile)
         self.assertIn("Izumi", saved)
         self.assertEqual(saved["Izumi"]["Job"], "Holy Servant")
-        self.assertEqual(saved["Izumi"]["PreviousIdentity"], "Holy Servant")
+        self.assertEqual(saved["Izumi"]["OriginalGenericRole"], "Holy Servant")
+        self.assertTrue(saved["Izumi"]["IsRenamedGeneric"])
+
+    def test_seed_renamed_generic_profile_recovers_role_from_context_when_name_is_affixed(self):
+        saved = {}
+
+        def save_character_data_stub(storage_id, data):
+            saved[storage_id] = data
+
+        profile = seed_renamed_generic_profile(
+            "Boss Jarvis",
+            "Boss Jarvis",
+            profile_context={
+                "race": "Greenlander",
+                "gender": "male",
+                "faction": "Slave Traders",
+                "job": "Slaver Boss",
+            },
+            save_character_data_fn=save_character_data_stub,
+            generic_config={"prefixes": [], "keywords": ["Boss"]},
+            names_config={
+                "Male": {"Greenlander": ["Jarvis"]},
+                "Prefixes": {"Boss": "Boss {name}"},
+                "Suffixes": {},
+            },
+        )
+
+        self.assertIsNotNone(profile)
+        self.assertEqual(saved["Boss Jarvis"]["Job"], "Slaver Boss")
+        self.assertEqual(saved["Boss Jarvis"]["OriginalGenericRole"], "Slaver Boss")
 
     def test_canon_names_do_not_enter_generic_rename_flow(self):
         canon_characters = {"yamdu": {"Name": "Yamdu"}}
@@ -2402,6 +1661,146 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertTrue(payload.get("canon"))
         self.assertEqual(payload.get("name"), "Yamdu")
 
+    def test_apply_rename_affixes_preserves_matching_prefix(self):
+        affixed = apply_rename_affixes(
+            "Jin",
+            "Samurai Captain",
+            names_config={"Prefixes": {"Captain": "Captain {name}"}, "Suffixes": {}},
+            generic_config={"prefixes": ["Samurai"], "keywords": ["Captain"]},
+            race="Greenlander",
+            gender="Male",
+            canon_characters={},
+        )
+        self.assertEqual(affixed, "Captain Jin")
+
+    def test_is_generated_affix_name_detects_prefix_and_suffix_forms(self):
+        names_config = {
+            "Male": {"Greenlander": ["Jiwon", "Kubba"]},
+            "Prefixes": {"Captain": "Captain {name}"},
+            "Suffixes": {"the Strong": "{name} the Strong"},
+        }
+
+        self.assertTrue(is_generated_affix_name("Captain Jiwon", names_config))
+        self.assertTrue(is_generated_affix_name("Kubba the Strong", names_config))
+        self.assertFalse(is_generated_affix_name("Samurai Captain", names_config))
+
+    def test_resolve_generic_identity_source_prefers_non_affixed_generic_source(self):
+        names_config = {
+            "Male": {"Greenlander": ["Jarvis"]},
+            "Prefixes": {"Boss": "Boss {name}"},
+            "Suffixes": {},
+        }
+
+        self.assertEqual(
+            resolve_generic_identity_source(
+                "Boss Jarvis",
+                {"job": "Slaver Boss"},
+                generic_config={"prefixes": [], "keywords": ["Boss"]},
+                names_config=names_config,
+            ),
+            "Slaver Boss",
+        )
+
+    def test_apply_rename_affixes_adds_deterministic_suffix_when_no_prefix_matches(self):
+        names_config = {
+            "Prefixes": {},
+            "Suffixes": {"the Strong": "{name} the Strong"},
+        }
+        generic_config = {"prefixes": [], "keywords": ["Wanderer"]}
+
+        for index in range(5000):
+            original_name = f"Wanderer {index}"
+            affixed = apply_rename_affixes(
+                "Kubba",
+                original_name,
+                names_config=names_config,
+                generic_config=generic_config,
+                race="Greenlander",
+                gender="Male",
+                canon_characters={},
+            )
+            if affixed != "Kubba":
+                self.assertEqual(affixed, "Kubba the Strong")
+                repeat = apply_rename_affixes(
+                    "Kubba",
+                    original_name,
+                    names_config=names_config,
+                    generic_config=generic_config,
+                    race="Greenlander",
+                    gender="Male",
+                    canon_characters={},
+                )
+                self.assertEqual(repeat, affixed)
+                break
+        else:
+            self.fail("Expected at least one deterministic suffix application")
+
+    def test_apply_rename_affixes_skips_canon_and_animals(self):
+        names_config = {
+            "Prefixes": {"Captain": "Captain {name}"},
+            "Suffixes": {"the Strong": "{name} the Strong"},
+        }
+        generic_config = {"prefixes": ["Captain"], "keywords": ["Captain"]}
+        self.assertEqual(
+            apply_rename_affixes(
+                "Jin",
+                "Yamdu",
+                names_config=names_config,
+                generic_config=generic_config,
+                race="Hive Prince",
+                gender="Male",
+                canon_characters={"yamdu": {"Name": "Yamdu"}},
+            ),
+            "Jin",
+        )
+        self.assertEqual(
+            apply_rename_affixes(
+                "Jin",
+                "Bonedog",
+                names_config=names_config,
+                generic_config=generic_config,
+                race="Bonedog",
+                gender="Male",
+                canon_characters={},
+            ),
+            "Jin",
+        )
+
+    def test_can_join_group_interaction_skips_animals(self):
+        self.assertFalse(can_join_group_interaction("Bonedog", "Bonedog"))
+        self.assertTrue(can_join_group_interaction("Ruka", "Shek"))
+
+    def test_ambient_normalization_skips_animals(self):
+        from services import ambient_service as ambient
+
+        npcs = ambient._normalize_npcs(
+            [
+                {"name": "Bonedog", "race": "Bonedog", "id": 1},
+                {"name": "Ruka", "race": "Shek", "id": 2},
+            ]
+        )
+        self.assertEqual([npc.name for npc in npcs], ["Ruka"])
+
+    def test_build_listeners_skips_non_primary_animals(self):
+        from services import chat_participant_service as cps
+
+        class _Server:
+            def get_config_radii(self):
+                return 100.0, 100.0, 200.0
+
+        listeners, npcs = cps._build_listeners(
+            _Server(),
+            "Ruka",
+            "Drifter",
+            "yell",
+            [
+                {"name": "Bonedog", "race": "Bonedog", "dist": 10},
+                {"name": "Bard", "race": "Greenlander", "dist": 10},
+            ],
+        )
+        self.assertEqual(set(listeners), {"Ruka", "Bard"})
+        self.assertEqual(set(npcs), {"Ruka", "Bard"})
+
     def test_seeded_renamed_generic_profile_is_upgraded_on_first_real_load(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             seed_renamed_generic_profile(
@@ -2429,7 +1828,7 @@ class ServiceLogicTests(unittest.TestCase):
                 threading.Lock(),
                 set(),
                 {},
-                lambda _name, _context: {
+                lambda _name, _context, **_kwargs: {
                     "Race": "Greenlander",
                     "Faction": "Trade Ninjas",
                     "OriginFaction": "Trade Ninjas",
@@ -2442,7 +1841,6 @@ class ServiceLogicTests(unittest.TestCase):
                 },
                 lambda storage_id, profile: save_character_data(temp_dir, storage_id, profile),
                 lambda _name, _storage_id, _data: True,
-                lambda _name, default_text="": default_text,
             )
 
             self.assertEqual(data["Job"], "Barman")
@@ -2451,6 +1849,46 @@ class ServiceLogicTests(unittest.TestCase):
                 data["Backstory"], "Keeps one hand on the bar and one near a hidden blade."
             )
             self.assertNotIn("NeedsProfileGeneration", data)
+
+    def test_prepare_existing_character_data_repairs_affixed_name_job_for_renamed_generic(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            save_character_data(
+                temp_dir,
+                "Captain Seokan",
+                {
+                    "ID": "Captain Seokan",
+                    "Name": "Captain Seokan",
+                    "Race": "Scorchlander",
+                    "Sex": "male",
+                    "Faction": "Traders Guild",
+                    "OriginFaction": "Traders Guild",
+                    "Job": "Captain Seokan",
+                    "OriginalGenericRole": "Samurai Captain",
+                    "IsRenamedGeneric": True,
+                    "Personality": "A quiet traveler.",
+                    "Backstory": "Unknown.",
+                    "ConversationHistory": [],
+                },
+            )
+
+            data = get_character_data(
+                "Captain Seokan",
+                {"race": "Scorchlander", "gender": "male", "faction": "Traders Guild"},
+                None,
+                True,
+                {},
+                {},
+                temp_dir,
+                threading.Lock(),
+                set(),
+                {},
+                lambda *_args, **_kwargs: None,
+                lambda storage_id, profile: save_character_data(temp_dir, storage_id, profile),
+                lambda *_args, **_kwargs: True,
+            )
+
+            self.assertEqual(data["Job"], "Samurai Captain")
+            self.assertTrue(is_renamed_generic_profile(data))
 
     def test_batch_generation_upgrades_seeded_placeholder_without_losing_role_or_history(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -2474,10 +1912,9 @@ class ServiceLogicTests(unittest.TestCase):
                 threading.Lock(),
                 set(),
                 {},
-                lambda _name, _context: None,
+                lambda _name, _context, **_kwargs: None,
                 lambda storage_id, profile: save_character_data(temp_dir, storage_id, profile),
                 lambda _name, _storage_id, _data: True,
-                lambda _name, default_text="": default_text,
             )
             existing["ConversationHistory"].append("[Day 1, 10:00] Pop: hello")
             save_character_data(temp_dir, "West", existing)
@@ -2520,14 +1957,14 @@ class ServiceLogicTests(unittest.TestCase):
         visible = filter_visible_response(content, "talk", ["Zackary"], "Tuk-Fro", "Zackary", {})
         self.assertEqual(visible, "I am fine. The Guild pays for my health. What do you want?")
 
-    def test_regenerate_profile_recovers_job_from_original_name(self):
+    def test_regenerate_profile_recovers_job_from_original_generic_role(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = os.path.join(temp_dir, "Triston.json")
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(
                     """{
   "Name": "Triston",
-  "OriginalName": "Samurai Sergeant",
+  "OriginalGenericRole": "Samurai Sergeant",
   "Faction": "United Cities",
   "Race": "Scorchlander",
   "Job": "None",
@@ -2553,6 +1990,91 @@ class ServiceLogicTests(unittest.TestCase):
                 data = __import__("json").load(handle)
             self.assertEqual(data["Job"], "Samurai Sergeant")
             self.assertEqual(data["OriginalGenericRole"], "Samurai Sergeant")
+
+    def test_build_recent_history_messages_maps_roles_and_groups_yell_lines(self):
+        messages = build_recent_history_messages(
+            {
+                "ConversationHistory": [
+                    "[Day 1, 10:00] Drifter [ACTION: ADDRESSES GROUP]: Anyone here?",
+                    "[Day 1, 10:01] Ruka: Keep your voice down.",
+                    "[Day 1, 10:01] Beep: Beep hears you!",
+                ]
+            },
+            "Drifter",
+            raw_line_limit=8,
+        )
+        self.assertEqual(
+            messages,
+            [
+                {"role": "user", "content": "Drifter [ACTION: ADDRESSES GROUP]: Anyone here?"},
+                {"role": "assistant", "content": "Ruka: Keep your voice down.\nBeep: Beep hears you!"},
+            ],
+        )
+
+    def test_build_chat_prompt_bundle_keeps_recent_history_out_of_system_prompt(self):
+        server = SimpleNamespace(
+            LIVE_CONTEXTS={"Ruka": {}},
+            ANIMAL_RACES=[],
+            GENERIC_CONFIG={},
+            CANON_CHARACTERS={},
+            EVENT_HISTORY=[],
+            PLAYER_CONTEXT={"faction": "Nameless", "environment": {}},
+            GEOGRAPHY_DATA={"locations": []},
+            WORLD_STATE={},
+            KENSHI_SERVER_DIR=tempfile.gettempdir(),
+            load_settings=lambda: {"language": "English", "global_events_count": 5, "enable_debug_logs": True},
+            load_prompt_component=lambda name, default="": {
+                "prompt_chat_template.txt": "[SYSTEM CORE]\n{system_prompt}\n[CURRENT CHARACTER: {primary_npc}]\n{npc_profiles}\n[MEMORY SUMMARY]\n{memory_summary}\n[FINAL INSTRUCTION]\n{final_instruction}",
+                "character_bio.txt": "",
+                "player_faction_description.txt": "",
+                "npc_base.txt": "Base NPC rules.",
+                "response_rules.txt": "Respond briefly.",
+            }.get(name, default),
+            get_campaign_dir=lambda: tempfile.gettempdir(),
+            get_faction_info=lambda faction_name: faction_name,
+            get_active_mission_for_npc=lambda _name: None,
+            format_mission_brief=lambda mission: str(mission),
+            get_current_time_prefix=lambda: "[Day 1, 10:10] ",
+        )
+        participants = SimpleNamespace(
+            npcs=["Ruka"],
+            char_datas={
+                "Ruka": {
+                    "Name": "Ruka",
+                    "Race": "Shek",
+                    "Faction": "Shek Kingdom",
+                    "Job": "Warrior",
+                    "Personality": "Blunt.",
+                    "Backstory": "A fighter.",
+                    "ConversationHistory": [
+                        "[Day 1, 10:00] Drifter: hello there",
+                        "[Day 1, 10:01] Ruka: Speak quickly",
+                    ],
+                    "MemorySummary": "They spoke once before.",
+                    "Relation": 0,
+                }
+            },
+            live_ctx={"Ruka": {}},
+            listeners=["Ruka"],
+        )
+        request = SimpleNamespace(
+            request_id="req-1",
+            mode="talk",
+            primary_npc="Ruka",
+            player_name="Drifter",
+            player_message="Need a word",
+            is_ambient=False,
+            context="",
+        )
+
+        bundle = build_chat_prompt_bundle(server, request, participants)
+        self.assertNotIn("[RECENT EXCHANGES]", bundle.rich_prompt)
+        self.assertEqual(bundle.messages[0]["role"], "system")
+        self.assertEqual(bundle.messages[1]["role"], "user")
+        self.assertEqual(bundle.messages[1]["content"], "Drifter: hello there")
+        self.assertEqual(bundle.messages[2]["role"], "assistant")
+        self.assertEqual(bundle.messages[2]["content"], "Ruka: Speak quickly")
+        self.assertEqual(bundle.messages[-1]["role"], "user")
 
     def test_lore_grounded_knowledge_fields_use_world_lore_for_uc_samurai(self):
         fields = build_default_knowledge_fields(

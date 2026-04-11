@@ -5,9 +5,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from config import AMBIENT_CONFIG
-from services.conversation_support import append_history_line
-from services.profile_runtime_service import CharacterDataCache, ProfileLookup
-from services.prompt_service import _collect_relevant_factions, build_system_prompt
+from services.chat_history_service import append_history_line
+from services.context_render_service import collect_relevant_factions
+from services.profile_identity_service import can_join_group_interaction
+from services.prompt_service import build_system_prompt
+from services.utils import dedupe_preserve_latest
 
 MAX_NPCS = AMBIENT_CONFIG["max_npcs"]
 MAX_PROFILE_HISTORY = AMBIENT_CONFIG["max_profile_history"]
@@ -29,6 +31,36 @@ class AmbientNpc:
     faction: str = "Unknown"
     health: str = "Healthy"
     equipment: str = "nothing notable"
+
+
+@dataclass(frozen=True)
+class ProfileLookup:
+    name: str
+    context: Any = ""
+    storage_id: str = ""
+    char_id: Any = None
+
+
+class CharacterDataCache:
+    def __init__(self, server):
+        self.server = server
+        self._cache: dict[tuple[str, str, str, bool], dict[str, Any]] = {}
+
+    def get(self, lookup: ProfileLookup, skip_generate: bool = False) -> dict[str, Any]:
+        key = (
+            lookup.name,
+            str(lookup.context or ""),
+            str(lookup.char_id or ""),
+            skip_generate,
+        )
+        if key not in self._cache:
+            self._cache[key] = self.server.get_character_data(
+                lookup.name,
+                context=lookup.context,
+                char_id=lookup.char_id,
+                skip_generate=skip_generate,
+            )
+        return self._cache[key]
 
 
 def handle_ambient_event(server, data):
@@ -104,6 +136,9 @@ def _normalize_single_npc(raw_npc: Any) -> AmbientNpc | None:
         name = str(raw_npc.get("name", "Unknown")).strip()
         if not name:
             return None
+        race = str(raw_npc.get("race", "Unknown"))
+        if not can_join_group_interaction(name, race):
+            return None
 
         return AmbientNpc(
             name=name,
@@ -111,7 +146,7 @@ def _normalize_single_npc(raw_npc: Any) -> AmbientNpc | None:
             raw_context=json.dumps(raw_npc),
             structured=True,
             gender=str(raw_npc.get("gender", "Unknown")),
-            race=str(raw_npc.get("race", "Unknown")),
+            race=race,
             faction=str(raw_npc.get("faction", "Unknown")),
             health=str(raw_npc.get("health", "Healthy")),
             equipment=str(raw_npc.get("equipment", "nothing notable")),
@@ -120,6 +155,8 @@ def _normalize_single_npc(raw_npc: Any) -> AmbientNpc | None:
     if isinstance(raw_npc, str):
         name = raw_npc.strip()
         if not name:
+            return None
+        if not can_join_group_interaction(name, ""):
             return None
 
         return AmbientNpc(name=name)
@@ -175,9 +212,8 @@ def _build_profile_line(npc: AmbientNpc, data_obj: dict[str, Any]) -> str:
     return f"- {npc.name} (A traveler): {personality}"
 
 
-def _build_history_block(server, recent_dialogue: list[str]) -> str:
-    all_history = list(recent_dialogue)
-    location = _get_current_location(server)
+def _collect_event_history(server, location: str) -> list[str]:
+    event_lines: list[str] = []
 
     for evt in reversed(server.EVENT_HISTORY):
         if not _is_relevant_banter_event(evt, location):
@@ -185,18 +221,32 @@ def _build_history_block(server, recent_dialogue: list[str]) -> str:
 
         parsed_line = _extract_event_dialogue_line(evt)
         if parsed_line:
-            all_history.append(parsed_line)
+            event_lines.append(parsed_line)
 
-        if len(all_history) > MAX_EVENT_HISTORY:
+        if len(event_lines) > MAX_EVENT_HISTORY:
             break
 
-    unique_history = _dedupe_preserve_latest(all_history)[-MAX_UNIQUE_HISTORY:]
+    return event_lines
+
+
+def _format_history_block(all_history: list[str]) -> str:
+    unique_history = dedupe_preserve_latest(all_history)[-MAX_UNIQUE_HISTORY:]
     if not unique_history:
         return ""
 
     return "\nRECENT LOCAL DIALOGUE (DO NOT REPEAT TOPICS OR JOKES FROM HERE):\n" + "\n".join(
         unique_history
     )
+
+
+def _build_history_block(server, recent_dialogue: list[str]) -> str:
+    all_history = list(recent_dialogue)
+    location = _get_current_location(server)
+
+    event_lines = _collect_event_history(server, location)
+    all_history.extend(event_lines)
+
+    return _format_history_block(all_history)
 
 
 def _get_current_location(server) -> str:
@@ -235,19 +285,6 @@ def _extract_event_dialogue_line(evt: str) -> str | None:
     return msg_part
 
 
-def _dedupe_preserve_latest(lines: list[str]) -> list[str]:
-    result_reversed: list[str] = []
-    seen: set[str] = set()
-
-    for line in reversed(lines):
-        if line in seen:
-            continue
-        seen.add(line)
-        result_reversed.append(line)
-
-    return list(reversed(result_reversed))
-
-
 def _build_ambient_prompt(
     server,
     player_name: str,
@@ -255,7 +292,7 @@ def _build_ambient_prompt(
     char_profiles: str,
     history_block: str,
 ) -> str:
-    relevant_factions = _collect_relevant_factions(
+    relevant_factions = collect_relevant_factions(
         server.PLAYER_CONTEXT,
         [_npc_to_faction_context(npc) for npc in nearby_npcs if npc.structured],
     )
@@ -272,36 +309,12 @@ def _build_ambient_prompt(
         mode="ambient",
         relevant_factions=relevant_factions,
     )
-
-    return f"""{dynamic_system_prompt}
-
-[RADIANT DIALOGUE SYSTEM - BANTER MODE]
-You are generating a short, atmospheric back-and-forth conversation (banter) between NPCs in Kenshi.
-Kenshi is a post-apocalyptic, harsh world. NPCs should sound cynical, weary, or suspicious.
-
-NEARBY CHARACTERS:
-{char_profiles}
-
-{history_block}
-
-INSTRUCTIONS:
-1. Select 2 or 3 characters from the list to have a short conversation.
-2. Each participant MUST speak AT LEAST TWICE (total 4-6 lines).
-3. DO NOT include the Player as a speaker and DO NOT let the Player participate.
-4. The topic should be grounded in the harsh reality of Kenshi: "
-"local rumors, faction politics, the weather, gear maintenance, hunger, or a passing, "
-"often cynical comment about the 'drifter' (player) nearby.
-5. Format MUST be 'Name|ID: Message' (e.g., 'Lungrot|1234: Wheeze
-...').
-6. Only use characters from the NEARBY list.
-7. Use the EXACT Name and ID strings provided in the list for the 'Name|ID' portion.
-8. DO NOT use [ACTION] tags or any bracketed text. Radiant mode is for atmospheric dialogue only.
-9. CRITICAL: Do NOT repeat topics, lines, or jokes found in the RECENT LOCAL DIALOGUE section. "
-"Talk about something new.
-10. WORLD-CENTRIC: Remember that in Kenshi, the player is NOT the center of the universe."
-" NPCs have their own lives, problems, and social circles. They should speak to and about"
-" each other about what is going on around them more often than they speak about the player.
-"""
+    template = server.load_prompt_component("prompt_ambient_dialogue.txt", "")
+    return template.format(
+        system_prompt=dynamic_system_prompt,
+        char_profiles=char_profiles,
+        history_block=history_block,
+    )
 
 
 def _npc_to_faction_context(npc: AmbientNpc) -> dict[str, Any]:
@@ -378,6 +391,40 @@ def _normalize_ambient_line(
     return None
 
 
+def _process_banter_line(
+    line: str,
+    memories: dict[str, dict[str, Any]],
+    server,
+    request_id: str,
+) -> None:
+    parsed = _parse_banter_memory_line(line)
+    if not parsed:
+        return
+
+    speaker_name, message = parsed
+    time_prefix = server.get_current_time_prefix()
+    processed_msg = f"{time_prefix}{speaker_name}: {message}"
+
+    for data_obj in memories.values():
+        append_history_line(data_obj, processed_msg)
+
+    speaker_faction = memories.get(speaker_name, {}).get("Faction", DEFAULT_FACTION)
+    server.record_event_to_history(
+        "BANTER",
+        speaker_name,
+        "Nearby",
+        message,
+        actor_faction=speaker_faction,
+        request_id=request_id,
+    )
+
+
+def _save_updated_memories(memories: dict[str, dict[str, Any]], server) -> None:
+    for name, data_obj in memories.items():
+        storage_id = data_obj.get("ID", name)
+        server.save_character_data(storage_id, data_obj)
+
+
 def _store_banter_and_save(
     server,
     nearby_npcs: list[AmbientNpc],
@@ -388,30 +435,9 @@ def _store_banter_and_save(
     memories = _load_memories(nearby_npcs, character_cache)
 
     for line in lines:
-        parsed = _parse_banter_memory_line(line)
-        if not parsed:
-            continue
+        _process_banter_line(line, memories, server, request_id)
 
-        speaker_name, message = parsed
-        time_prefix = server.get_current_time_prefix()
-        processed_msg = f"{time_prefix}{speaker_name}: {message}"
-
-        for data_obj in memories.values():
-            append_history_line(data_obj, processed_msg)
-
-        speaker_faction = memories.get(speaker_name, {}).get("Faction", DEFAULT_FACTION)
-        server.record_event_to_history(
-            "BANTER",
-            speaker_name,
-            "Nearby",
-            message,
-            actor_faction=speaker_faction,
-            request_id=request_id,
-        )
-
-    for name, data_obj in memories.items():
-        storage_id = data_obj.get("ID", name)
-        server.save_character_data(storage_id, data_obj)
+    _save_updated_memories(memories, server)
 
 
 def _load_memories(
@@ -441,15 +467,3 @@ def _parse_banter_memory_line(line: str) -> tuple[str, str] | None:
         return None
 
     return speaker_name, message
-
-
-def _should_skip_npc(name: str, server) -> bool:
-    lower_name = name.lower()
-
-    canon_names = getattr(server, "CANON_CHARACTERS", {})
-    if isinstance(canon_names, dict):
-        canon_lookup = {str(key).lower() for key in canon_names.keys()}
-    else:
-        canon_lookup = {str(value).lower() for value in canon_names}
-
-    return lower_name in canon_lookup or "your squad" in lower_name

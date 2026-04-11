@@ -2,7 +2,9 @@
 
 ## Executive Summary
 
-Flask-based AI server for Kenshi NPC dialogue. Service-oriented architecture with 45 service modules, 115 tests, ~30 API endpoints. Communicates with the Kenshi game DLL via Windows named pipe (run through Wine).
+Flask-based AI server for Kenshi NPC dialogue. Service-oriented architecture with ~50 service modules, 115 tests, ~30 API endpoints. Communicates with the Kenshi game DLL via Windows named pipe (run through Wine).
+
+**Current Architecture State:** Mission, profile, prompt, and lore scopes have already been consolidated heavily. The active profile stack is `profile_generation_service.py` (1,254 lines), `profile_identity_service.py` (982 lines), `profile_store.py` (430 lines), and `query_profiles.py` (155 lines). Prompt assembly is centered in `prompt_service.py` + `context_render_service.py`, and mission runtime is centered in `mission_service.py`.
 
 ## Architecture
 
@@ -12,15 +14,20 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 
 - **Routes** — `chat_routes.py`, `identity_routes.py`, `data_routes.py`
 - **Core** — `runtime_context.py`, `initialization.py`, `background_tasks.py`
-- **Services** — 45 modules organized into: profiles, lore, missions, chat, prompts, world state, utilities
+- **Services** — ~34 active service modules organized into: profiles, lore, missions, chat, prompts, world state, utilities
 - **Data** — `data/*.json` (world lore, geography, canon characters, factions, mission items, story hooks, names)
 - **Config** — `config.py` + runtime JSON configs (models, providers, names, generic, localization)
 
 ## Current Status
 
-- **Test Suite**: 115 passed, 0 skipped
+- **Test Suite**: core service and route smoke suite currently passes at `103` passed / `3` skipped in the active local run
 - **Lore System**: Fully migrated from text templates to structured JSON (`data/world_lore.json`)
-- **Profile System**: Deterministic + LLM-enhanced profiles with race/gender-based name pools and JSON-backed story hooks
+- **Profile System**: Consolidated into 4 files. Current shape:
+  - `profile_generation_service.py` remains the largest profile owner and still carries most generation/prompt/regen logic
+  - `profile_identity_service.py` owns identity, rename, live-context, and naming rules
+  - `profile_store.py` owns persistence, normalization, metadata patching, and file migration
+  - renamed-generic profiles now use `OriginalGenericRole` + `IsRenamedGeneric` as the canonical preserved rename state
+- **Audit**: Comprehensive audit completed in `audit.md` (April 11, 2026)
 
 ## Module Index
 
@@ -46,14 +53,10 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 ### Profile System
 | File | Purpose |
 |------|---------|
-| `services/profile_access_service.py` | Central orchestrator: `get_character_data`, `generate_character_profile`, `rename_character_profile`, `seed_renamed_generic_profile`. |
-| `services/profile_generation_service.py` | Deterministic profiles, canon profiles, LLM-generated profiles, fallback profiles. `create_deterministic_profile` is the main entry. |
-| `services/profile_identity_service.py` | Identity resolution: race/gender/faction/job, generic/canon/animal detection, storage IDs, unique name generation from race-based pools. |
-| `services/profile_persistence_service.py` | Save logic: normalization, conversation history management, memory summary generation, file migration on rename. |
-| `services/profile_prompt_service.py` | LLM prompt building for profile generation: species integrity blocks, seed summaries, existing profile references. Uses JSON-backed story hooks/personalities/speech quirks/backstory templates. |
-| `services/profile_runtime_service.py` | Live context management: upsert, prune, register nearby/primary NPCs, profile lookup caching. |
-| `services/profile_regen_service.py` | LLM-based profile regeneration/evolution from conversation history. |
-| `services/query_profiles.py` | Payload builders for `/characters`, `/favorite`, `/player_profile`, `/regen_profile` endpoints. |
+| `services/profile_generation_service.py` (1,254 lines) | Main profile generation owner: `get_character_data`, deterministic fallback generation, LLM generation, regen flow, profile prompt assembly. |
+| `services/profile_identity_service.py` (982 lines) | Identity resolution: race/gender/faction/job, generic/canon/animal detection, rename rules, live context registration/pruning, unique name generation from race/gender pools. |
+| `services/profile_store.py` (430 lines) | File I/O: normalization, save/load status helpers, conversation history trimming, memory summary generation, metadata patching, file migration on rename. |
+| `services/query_profiles.py` (155 lines) | Payload builders for `/characters`, `/favorite`, `/player_profile`, `/regen_profile` endpoints. |
 
 ### Lore & Knowledge System
 | File | Purpose |
@@ -65,29 +68,22 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 | File | Purpose |
 |------|---------|
 | `services/chat_service.py` | Main chat handler: parse request, prepare participants, build prompts, call LLM, process response actions/judgments, apply mission effects. |
-| `services/chat_prompt_service.py` | Assembles full prompt bundle: system prompt, NPC profiles, memory, action guidance, context strings. |
 | `services/chat_participant_service.py` | Determines which NPCs participate in chat (primary, listeners, radius-based), loads profiles, manages live context registration. |
 | `services/chat_history_service.py` | Persists chat responses to conversation history, records events, triggers memory rollup. |
 
 ### Prompt System
 | File | Purpose |
 |------|---------|
-| `services/prompt_service.py` | Builds system prompt with budgeting/truncation, player context, mode-specific rules (talk/ambient). Uses JSON world lore overview. |
-| `services/prompt_context_service.py` | Loads prompt template components (campaign > templates > fallback), formats player status/inventory, builds location paragraphs, relevant faction lore, world events. |
+| `services/prompt_service.py` | Builds chat/system prompt bundles, budgets/truncates sections, loads prompt template components, assembles final LLM message arrays. |
 | `services/prompt_action_service.py` | Action guidance blocks for LLM prompts, mission-specific guidance, intent-aware action catalogs. |
-| `services/context_render_service.py` | Renders detailed NPC context strings: state, identity, medical, inventory, nearby NPCs, memories, distance, stats. |
+| `services/context_render_service.py` | Renders chat context blocks: player status, inventory, recent history messages, memory summaries, geography, faction lore, events, and detailed NPC context strings. |
 
 ### Mission System
 | File | Purpose |
 |------|---------|
-| `services/mission_rules.py` | Core mission logic: can NPC offer missions, create/cancel/list missions, mission creation from player requests. |
-| `services/mission_catalog_service.py` | Mission item catalog: normalize names, resolve item families, estimate values, classify supply buckets. |
-| `services/mission_store.py` | Load/save mission state and faction state JSON per campaign. Ensures mission files exist. |
-| `services/mission_text_service.py` | Format mission briefs, titles, descriptions, reward summaries. |
-| `services/mission_giver_service.py` | Determines mission giver eligibility, importance tiers, reward archetypes, mission request tiers. |
-| `services/mission_runtime_common.py` | Shared utilities: inventory totals, item family matching, relation clamping, reward effects, transfer debugging. |
-| `services/mission_runtime_transfer_service.py` | Pending mission transfer reconciliation: confirm item/cats transfers by comparing inventory snapshots. |
-| `services/mission_runtime_action_service.py` | Apply mission actions (TAKE_ITEM, TAKE_CATS, MISSION_UPDATE, etc.), reconcile pending transfers. |
+| `services/mission_service.py` | Core mission owner: grant/update runtime, mission lifecycle orchestration, rewards, role inference, mission formatting. |
+| `services/mission_catalog_service.py` | Mission item catalog: normalize names, resolve item families, estimate values from `data/mission_items.json`. |
+| `services/mission_store.py` | Load/save mission state JSON per campaign. Ensures mission files exist. |
 
 ### World State & Events
 | File | Purpose |
@@ -109,15 +105,16 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 | `services/settings_store.py` | Settings INI file: load, normalize, save, flatten changes, config radii. |
 | `services/query_settings.py` | Payload builders for `/settings`, `/models` endpoints. Model switching, radius/language/timer updates. |
 | `services/faction_service.py` | Faction metadata from `data/factions.json`. `get_faction_info` for formatted descriptions. |
-| `services/domain_records.py` | Typed dataclass records: CharacterSnapshot, MissionRecord, FactionRecord, WorldStateRecord with from_dict/to_dict. |
+| `services/domain_records.py` | Typed normalization records: CharacterSnapshot, MissionRecord, FactionRecord, WorldStateRecord with from_dict/to_dict. |
 | `services/action_registry.py` | Action specs (ATTACK, JOIN_PARTY, TAKE_ITEM, etc.), categories, tag formatting/parsing, deduplication. |
 | `services/action_intent_service.py` | Detect player intent flags (trade, recruit, violent, rescue) from conversation text. |
-| `services/conversation_support.py` | Conversation utilities: action/judgment extraction, response filtering, history trimming, debug commands. |
+| `services/conversation_support.py` | Conversation utilities: action/judgment extraction, speaker parsing, response filtering. |
 | `services/memory_service.py` | Roll up conversation history into memory summaries and long/short-term memory codes via LLM. |
 | `services/ambient_service.py` | Ambient/radiant NPC banter: generate atmospheric multi-NPC conversations. |
 | `services/debug_log_service.py` | LLM debug logging: detailed and compact logs, prompt budget summaries, mission debug blocks. |
 | `services/save_reader.py` | Parse Kenshi save files to build world index of character names from platoon data. |
 | `services/campaign_service.py` | Campaign lifecycle: list, create, switch, cull campaigns, reset server state. |
+| `services/utils.py` | Shared utilities: normalization, coercion, text clipping, seed helpers, distance/format helpers, general-purpose small utilities. |
 
 ### Data Files
 | File | Purpose |
@@ -129,7 +126,7 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 | `data/canon_characters.json` | Named canon characters with pre-written profiles. |
 | `data/factions.json` | Faction metadata and descriptions. |
 | `data/mission_items.json` | Mission item catalog with families and values. |
-| `data/generic_names.json` | Generic NPC name prefixes/suffixes. |
+| `data/generic_names.json` | Generic NPC detection data: generic names, prefixes, keywords, animal races, fallback Kenshi name pool. |
 
 ### Config
 | File | Purpose |
@@ -149,7 +146,7 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 
 ### Profile Creation
 1. NPC identity resolved (race/gender/faction/job) from live context or game data
-2. Deterministic seed profile created with race-based name, JSON lore knowledge, story hook personality
+2. Deterministic seed profile created with JSON lore knowledge, story-hook personality, and canonical rename-role preservation when relevant
 3. LLM enhancement attempted (uses species integrity block + faction-scoped world knowledge)
 4. Falls back to deterministic profile if LLM fails
 5. Profile saved to campaign/characters/
@@ -158,7 +155,7 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 1. Game DLL sends chat via named pipe → Flask `/chat`
 2. Participants determined (primary NPC + listeners by radius)
 3. Profiles loaded/generated for all participants
-4. Prompt bundle assembled (system prompt + NPC profiles + memory + context + action guidance)
+4. Prompt bundle assembled (system prompt + NPC profiles + memory + context + action guidance + prior message history)
 5. LLM called, response parsed for actions/judgments
 6. Mission effects applied, history persisted, memory rollup triggered
 
@@ -168,4 +165,4 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 - Opposition mapping from faction relations in JSON
 - Profile generation uses faction-scoped knowledge bundles
 
-*Last updated: 2026-04-07*
+*Last updated: 2026-04-11*

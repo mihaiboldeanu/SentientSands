@@ -9,5 +9,5 @@ You MUST write your final response exclusively in {language_str}.
 [CURRENT CHARACTER: {primary_npc}]
 {npc_profiles}
 
-[CONVERSATION HISTORY]
-{history_str}
+[MEMORY SUMMARY]
+{memory_summary}

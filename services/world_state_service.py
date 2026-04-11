@@ -1,89 +1,21 @@
 import os
-import re
+import threading
 from copy import deepcopy
 from datetime import UTC, datetime
 
+from config import (
+    EVENT_STATE_RULES,
+    IMPORTANT_BACKSTORY_KEYWORDS,
+    ROLE_TOKENS,
+    STATE_NOTE_TEMPLATES,
+)
 from services.domain_records import normalize_world_state_record
 from services.file_service import read_json_file, write_json_file
+from services.utils import display_name, normalize_key, normalize_whitespace
 
 WORLD_STATE_VERSION = 1
 WORLD_STATE_FILENAME = "world_state.json"
-
-LEADER_KEYWORDS = (
-    "emperor",
-    "phoenix",
-    "queen",
-    "king",
-    "lord",
-    "lady",
-    "noble",
-    "commander",
-    "captain",
-    "general",
-    "inquisitor",
-    "paladin",
-    "priest",
-    "boss",
-    "leader",
-    "warden",
-)
-
-IMPORTANT_BACKSTORY_KEYWORDS = (
-    "unique",
-    "leader",
-    "leaders",
-    "leading",
-    "commands",
-    "commander",
-    "emperor",
-    "phoenix",
-    "king",
-    "queen",
-    "lord",
-    "lady",
-    "warden",
-)
-
-
-EVENT_STATE_RULES = [
-    ("dead", ("died", "was killed", "was slain", "was executed")),
-    ("unconscious", ("knocked unconscious", "unconscious")),
-    (
-        "imprisoned",
-        (
-            "imprison",
-            "captured",
-            "arrested",
-            "jailed",
-            "prisoner",
-            "cell",
-            "cage",
-            "imprisonment",
-        ),
-    ),
-    (
-        "enslaved",
-        (
-            "enslav",
-            "slavery",
-            "slave",
-            "shackled",
-            "bondage",
-            "forced into slavery",
-            "slavery",
-        ),
-    ),
-]
-
-STATE_NOTE_TEMPLATES = {
-    "dead": "{name}{faction} is recorded as dead.",
-    "missing": "{name}{faction} is recorded as missing.",
-    "unconscious": "{name}{faction} is currently unconscious.",
-    "imprisoned": "{name}{faction} is currently imprisoned.",
-    "enslaved": "{name}{faction} is currently enslaved.",
-    "escaped-slave": "{name}{faction} is an escaped slave.",
-    "observed": "{name}{faction} was recently observed.",
-}
+_WORLD_STATE_LOCK = threading.Lock()
 
 DEFAULT_WORLD_STATE = {
     "version": WORLD_STATE_VERSION,
@@ -92,21 +24,6 @@ DEFAULT_WORLD_STATE = {
     "character_lifecycles": {},
     "observations": [],
 }
-
-
-def clean_name(value: object) -> str:
-    return re.sub(r"\s+", " ", str(value or "")).strip()
-
-
-def clean_key(value: object) -> str:
-    return clean_name(value).lower()
-
-
-def display_name(value: object) -> str:
-    text = clean_name(value)
-    if not text:
-        return ""
-    return text.title() if text.lower() == text or text.upper() == text else text
 
 
 def now_iso() -> str:
@@ -155,38 +72,40 @@ def save_json_file(path: str, data: dict) -> None:
 
 
 def load_world_state(get_campaign_dir) -> dict:
-    campaign_dir = get_campaign_dir()
-    ensure_world_state_file(campaign_dir)
-    return normalized_state(load_json_file(world_state_path(campaign_dir), DEFAULT_WORLD_STATE))
+    with _WORLD_STATE_LOCK:
+        campaign_dir = get_campaign_dir()
+        ensure_world_state_file(campaign_dir)
+        return normalized_state(load_json_file(world_state_path(campaign_dir), DEFAULT_WORLD_STATE))
 
 
 def save_world_state(get_campaign_dir, state: dict) -> None:
-    campaign_dir = get_campaign_dir()
-    ensure_world_state_file(campaign_dir)
-    save_json_file(world_state_path(campaign_dir), normalized_state(state))
+    with _WORLD_STATE_LOCK:
+        campaign_dir = get_campaign_dir()
+        ensure_world_state_file(campaign_dir)
+        save_json_file(world_state_path(campaign_dir), normalized_state(state))
 
 
 def looks_like_leader(name: str, profile: dict | None) -> bool:
     profile = profile or {}
     text = " ".join(
         [
-            clean_name(name),
-            clean_name(profile.get("Job")),
-            clean_name(profile.get("Role")),
-            clean_name(profile.get("Title")),
+            normalize_whitespace(name),
+            normalize_whitespace(profile.get("Job")),
+            normalize_whitespace(profile.get("Role")),
+            normalize_whitespace(profile.get("Title")),
         ]
     ).lower()
-    return matches_any(text, LEADER_KEYWORDS)
+    return matches_any(text, ROLE_TOKENS["leader"])
 
 
 def looks_important(profile: dict | None) -> bool:
     profile = profile or {}
     text = " ".join(
         [
-            clean_name(profile.get("Name")),
-            clean_name(profile.get("Job")),
-            clean_name(profile.get("Backstory")),
-            clean_name(profile.get("Personality")),
+            normalize_whitespace(profile.get("Name")),
+            normalize_whitespace(profile.get("Job")),
+            normalize_whitespace(profile.get("Backstory")),
+            normalize_whitespace(profile.get("Personality")),
         ]
     ).lower()
     return matches_any(text, IMPORTANT_BACKSTORY_KEYWORDS) or looks_like_leader(
@@ -196,13 +115,13 @@ def looks_important(profile: dict | None) -> bool:
 
 def is_canon_character(name: str, canon_characters: dict | None = None) -> bool:
     canon_characters = canon_characters or {}
-    return isinstance(canon_characters, dict) and bool(canon_characters.get(clean_key(name)))
+    return isinstance(canon_characters, dict) and bool(canon_characters.get(normalize_key(name)))
 
 
 def is_character_important(
     name: str, canon_characters: dict | None = None, world_state: dict | None = None
 ) -> bool:
-    key = clean_key(name)
+    key = normalize_key(name)
     if not key:
         return False
 
@@ -216,7 +135,7 @@ def is_character_important(
 
 def get_lifecycle(world_state: dict, name: str) -> dict:
     state = normalized_state(world_state)
-    return state.get("character_lifecycles", {}).get(clean_key(name), {})
+    return state.get("character_lifecycles", {}).get(normalize_key(name), {})
 
 
 def get_character_lifecycle_state(world_state: dict, name: str) -> dict:
@@ -225,7 +144,7 @@ def get_character_lifecycle_state(world_state: dict, name: str) -> dict:
 
 def get_faction_primary_leader(world_state: dict, faction: str) -> str:
     state = normalized_state(world_state)
-    return state.get("faction_leaders", {}).get(clean_name(faction), "")
+    return state.get("faction_leaders", {}).get(normalize_whitespace(faction), "")
 
 
 def faction_has_living_leader(world_state: dict, faction: str) -> bool:
@@ -249,13 +168,13 @@ def update_character_state(
         return False
 
     state = normalized_state(world_state)
-    key = clean_key(name)
+    key = normalize_key(name)
     lifecycle = state.setdefault("character_lifecycles", {}).setdefault(key, {})
 
     changed = lifecycle.get("state") != state_value
     lifecycle.update(
         {
-            "name": clean_name(name),
+            "name": normalize_whitespace(name),
             "state": state_value,
             "last_observed_source": source or lifecycle.get("last_observed_source", "event"),
             "last_observed_at": now_iso(),
@@ -269,7 +188,7 @@ def update_character_state(
             key,
             {
                 "name": display_name(name),
-                "faction": clean_name(faction),
+                "faction": normalize_whitespace(faction),
                 "state": state_value,
                 "source": source or "event",
             },
@@ -286,13 +205,13 @@ def mark_character_dead(
         return False
 
     state = normalized_state(world_state)
-    key = clean_key(name)
+    key = normalize_key(name)
     lifecycle = state.setdefault("character_lifecycles", {}).setdefault(key, {})
 
     changed = lifecycle.get("state") != "dead"
     lifecycle.update(
         {
-            "name": clean_name(name),
+            "name": normalize_whitespace(name),
             "state": "dead",
             "last_observed_source": source or lifecycle.get("last_observed_source", "event"),
             "last_observed_at": observed_at or lifecycle.get("last_observed_at") or now_iso(),
@@ -318,15 +237,15 @@ def seed_canon_characters(world_state: dict, canon_characters: dict | None) -> N
             continue
 
         name = display_name(profile.get("Name") or raw_name)
-        key = clean_key(name)
-        faction = clean_name(profile.get("Faction"))
+        key = normalize_key(name)
+        faction = normalize_whitespace(profile.get("Faction"))
 
         important.setdefault(
             key,
             {
                 "name": name,
                 "faction": faction,
-                "job": clean_name(profile.get("Job")),
+                "job": normalize_whitespace(profile.get("Job")),
                 "source": "canon",
                 "state": "alive",
             },
@@ -342,6 +261,47 @@ def seed_canon_characters(world_state: dict, canon_characters: dict | None) -> N
     write_back(world_state, state)
 
 
+def _build_observation_result(
+    applied: bool, reason: str, subject: str, state: str, faction: str
+) -> dict:
+    return {
+        "applied": applied,
+        "reason": reason,
+        "subject": subject,
+        "state": state,
+        "faction": faction,
+    }
+
+
+def _extract_observation_subject(
+    etype: str,
+    actor: str,
+    target: str,
+    msg: str,
+    actor_faction: str | None,
+    target_faction: str | None,
+) -> tuple[str, str, str]:
+    subject = target or actor
+    faction = target_faction or actor_faction or ""
+    text = f"{etype} {msg}".lower()
+    return subject, faction, text
+
+
+def _check_subject_validity(subject: str, faction: str) -> dict | None:
+    if not subject:
+        return _build_observation_result(False, "no_subject", "", "", faction)
+    return None
+
+
+def _match_state_from_keywords(text: str, subject_name: str, faction: str) -> dict | None:
+    for state_value, keywords in EVENT_STATE_RULES:
+        if matches_any(text, keywords):
+            return _build_observation_result(
+                True, f"matched_{state_value}", subject_name, state_value, faction
+            )
+    return None
+
+
 def classify_world_observation(
     world_state: dict,
     etype: str,
@@ -352,64 +312,33 @@ def classify_world_observation(
     actor_faction: str | None = None,
     target_faction: str | None = None,
 ) -> dict:
-    text = f"{etype} {msg}".lower()
-    subject = target or actor
-    faction = target_faction or actor_faction or ""
+    subject, faction, text = _extract_observation_subject(
+        etype, actor, target, msg, actor_faction, target_faction
+    )
 
-    if not subject:
-        return {
-            "applied": False,
-            "reason": "no_subject",
-            "subject": "",
-            "state": "",
-            "faction": faction,
-        }
+    no_subject_result = _check_subject_validity(subject, faction)
+    if no_subject_result:
+        return no_subject_result
 
-    subject_name = clean_name(subject)
+    subject_name = normalize_whitespace(subject)
     if not is_character_important(subject_name, world_state=world_state):
-        return {
-            "applied": False,
-            "reason": "not_canon_important",
-            "subject": subject_name,
-            "state": "",
-            "faction": faction,
-        }
+        return _build_observation_result(False, "not_canon_important", subject_name, "", faction)
 
-    for state_value, keywords in EVENT_STATE_RULES:
-        if matches_any(text, keywords):
-            return {
-                "applied": True,
-                "reason": f"matched_{state_value}",
-                "subject": subject_name,
-                "state": state_value,
-                "faction": faction,
-            }
+    state_match = _match_state_from_keywords(text, subject_name, faction)
+    if state_match:
+        return state_match
 
     if target and is_character_important(target, world_state=world_state):
-        return {
-            "applied": True,
-            "reason": "observed_target",
-            "subject": clean_name(target),
-            "state": "observed",
-            "faction": target_faction or "",
-        }
+        return _build_observation_result(
+            True, "observed_target", normalize_whitespace(target), "observed", target_faction or ""
+        )
 
     if actor and is_character_important(actor, world_state=world_state):
-        return {
-            "applied": True,
-            "reason": "observed_actor",
-            "subject": clean_name(actor),
-            "state": "observed",
-            "faction": actor_faction or "",
-        }
+        return _build_observation_result(
+            True, "observed_actor", normalize_whitespace(actor), "observed", actor_faction or ""
+        )
 
-    return {
-        "applied": False,
-        "reason": "no_state_signal",
-        "subject": subject_name,
-        "state": "",
-        "faction": faction,
-    }
+    return _build_observation_result(False, "no_state_signal", subject_name, "", faction)
 
 
 def record_world_observation(
@@ -468,18 +397,18 @@ def reconcile_world_state(world_state: dict, canon_characters=None, live_context
         if not is_canon_character(name, canon_characters):
             continue
         state.setdefault("important_characters", {}).setdefault(
-            clean_key(name),
+            normalize_key(name),
             {
                 "name": display_name(name),
-                "faction": clean_name(ctx.get("faction") or ctx.get("Faction")),
-                "job": clean_name(ctx.get("job") or ctx.get("Job")),
+                "faction": normalize_whitespace(ctx.get("faction") or ctx.get("Faction")),
+                "job": normalize_whitespace(ctx.get("job") or ctx.get("Job")),
                 "source": "live_context",
                 "state": "alive",
             },
         )
 
     for key, value in state.get("important_characters", {}).items():
-        profile = canon_characters.get(clean_key(value.get("name") or key), {})
+        profile = canon_characters.get(normalize_key(value.get("name") or key), {})
         if profile:
             value["name"] = display_name(profile.get("Name") or value.get("name") or key)
 
@@ -491,14 +420,16 @@ def build_world_state_prompt_block(world_state: dict, relevant_factions=None, ma
     important = state.get("important_characters", {})
     lifecycles = state.get("character_lifecycles", {})
     leaders = state.get("faction_leaders", {})
-    relevant_factions = [clean_name(f) for f in (relevant_factions or []) if clean_name(f)]
+    relevant_factions = [
+        normalize_whitespace(f) for f in (relevant_factions or []) if normalize_whitespace(f)
+    ]
 
     lines = []
     for faction in relevant_factions[:max_items]:
         leader = leaders.get(faction)
         if not leader:
             continue
-        leader_state = str(lifecycles.get(clean_key(leader), {}).get("state", "unknown")).lower()
+        leader_state = str(lifecycles.get(normalize_key(leader), {}).get("state", "unknown")).lower()
         leader_name = display_name(leader)
 
         if leader_state == "dead":
@@ -527,7 +458,7 @@ def build_character_world_state_note(
     world_state: dict, name: str, faction: str | None = None
 ) -> str:
     lifecycle = (
-        normalized_state(world_state).get("character_lifecycles", {}).get(clean_key(name), {})
+        normalized_state(world_state).get("character_lifecycles", {}).get(normalize_key(name), {})
     )
     if not lifecycle:
         return ""
@@ -537,7 +468,7 @@ def build_character_world_state_note(
     faction_text = f" of {faction}" if faction else ""
 
     if state_text == "observed":
-        note = clean_name(lifecycle.get("last_note"))
+        note = normalize_whitespace(lifecycle.get("last_note"))
         base = STATE_NOTE_TEMPLATES["observed"].format(name=display, faction=faction_text)
         return f"WORLD STATE: {base} {note}".strip() if note else f"WORLD STATE: {base}"
 

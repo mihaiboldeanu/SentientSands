@@ -20,12 +20,10 @@ else:
     register_chat_routes = None
     register_data_routes = None
 
-from services.mission_runtime_action_service import apply_mission_actions
-from services.mission_rules import create_mission
-from services.mission_rules import format_mission_brief
-from services.mission_rules import get_active_mission_for_npc
-from services.mission_rules import list_missions
-from services.mission_rules import maybe_create_mission_from_request
+from services.mission_service import apply_mission_actions
+from services.mission_service import create_mission
+from services.mission_service import format_mission_brief
+from services.mission_service import get_active_mission_for_npc
 
 
 class _DummyLogger:
@@ -243,22 +241,6 @@ class FakeRuntime:
             **kwargs,
         )
 
-    def maybe_create_mission_from_request(
-        self, giver_name, giver_profile, player_message, **kwargs
-    ):
-        return maybe_create_mission_from_request(
-            lambda: self.campaign_dir,
-            giver_name,
-            giver_profile,
-            player_message,
-            player_context=self.PLAYER_CONTEXT,
-            canon_characters=self.CANON_CHARACTERS,
-            **kwargs,
-        )
-
-    def list_missions(self, status=None):
-        return list_missions(lambda: self.campaign_dir, status=status)
-
     def apply_mission_actions(
         self, primary_npc, primary_data, actions, player_message=None, request_id=None
     ):
@@ -272,16 +254,6 @@ class FakeRuntime:
             canon_characters=self.CANON_CHARACTERS,
             live_contexts=self.LIVE_CONTEXTS,
             request_id=request_id,
-        )
-
-    def reconcile_pending_mission_transfers(self):
-        from services.mission_runtime_action_service import reconcile_pending_mission_transfers
-
-        return reconcile_pending_mission_transfers(
-            lambda: self.campaign_dir,
-            self.PLAYER_CONTEXT,
-            live_contexts=self.LIVE_CONTEXTS,
-            canon_characters=self.CANON_CHARACTERS,
         )
 
     def robust_json_parse(self, text):
@@ -321,21 +293,6 @@ class RouteSmokeTests(unittest.TestCase):
         payload = response.get_json()
         self.assertIn("text", payload)
         self.assertIn("actions", payload)
-
-    def test_chat_route_can_create_mission_from_work_request(self):
-        response = self.client.post(
-            "/chat",
-            json={
-                "npc": "Ruka",
-                "player": "Drifter",
-                "message": "Do you have any work for me?",
-                "context": json.dumps(
-                    {"id": "Ruka", "race": "Shek", "faction": "Shek Kingdom", "job": "Guard"}
-                ),
-            },
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(self.runtime.list_missions()), 1)
 
     def test_ambient_route_smoke(self):
         response = self.client.post(

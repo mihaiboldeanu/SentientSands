@@ -48,7 +48,7 @@ def write_llm_debug_log(
                             continue
                         role = str(message.get("role", "unknown")).upper()
                         content_text = str(message.get("content", ""))
-                        handle.write(f"- MESSAGE {index}: role={role}\n")
+                        handle.write(f"- MESSAGE {index} [{role}]\n")
                         handle.write(f"{content_text}\n")
                 else:
                     handle.write(f"PROMPT:\n{rich_prompt}\n")
@@ -177,7 +177,7 @@ def write_llm_debug_short_log(
     inventory_summary,
     mission_summary,
     prompt_summary,
-    recent_exchange_count,
+    history_message_count,
     player_message,
     content=None,
     mission_result=None,
@@ -203,7 +203,7 @@ def write_llm_debug_short_log(
                 handle.write(f"{inventory_summary}\n")
                 handle.write(f"{mission_summary}\n")
                 handle.write(f"{prompt_summary}\n")
-                handle.write(f"RECENT EXCHANGES: {int(recent_exchange_count or 0)}\n")
+                handle.write(f"HISTORY MESSAGES: {int(history_message_count or 0)}\n")
                 handle.write(f"USER MESSAGE: {player_message}\n")
                 handle.write(f"{'-' * 30}\n")
             elif failed:
@@ -227,47 +227,22 @@ def format_mission_debug_block(mission_result):
         if key in mission_result:
             lines.append(f"- {key}: {mission_result.get(key)}")
 
-    transfer_debug = (
-        mission_result.get("transfer_debug") if isinstance(mission_result, dict) else None
-    )
-    if isinstance(transfer_debug, dict):
-        lines.append(f"- pending_transfer_count: {transfer_debug.get('pending_transfer_count', 0)}")
-        pending = transfer_debug.get("pending_transfers", []) or []
-        if pending:
-            lines.append("- planned_transfers:")
-            for entry in pending:
-                bits = [entry.get("kind", "unknown")]
-                if entry.get("item"):
-                    bits.append(str(entry.get("item")))
-                if entry.get("count") not in (None, ""):
-                    bits.append(f"x{entry.get('count')}")
-                if entry.get("cats"):
-                    bits.append(f"{entry.get('cats')} cats")
-                lines.append(f"  - {' | '.join(bits)}")
-        confirmed = transfer_debug.get("confirmed_rows", []) or []
-        if confirmed:
-            lines.append("- confirmed_rows:")
-            for row in confirmed:
-                bits = [str(row.get("kind", "unknown"))]
-                if row.get("item"):
-                    bits.append(str(row.get("item")))
-                if row.get("planned") not in (None, ""):
-                    bits.append(f"planned={row.get('planned')}")
-                if row.get("confirmed") not in (None, ""):
-                    bits.append(f"confirmed={row.get('confirmed')}")
-                if row.get("player_delta") not in (None, ""):
-                    bits.append(f"player_delta={row.get('player_delta')}")
-                if row.get("npc_delta") not in (None, ""):
-                    bits.append(f"npc_delta={row.get('npc_delta')}")
-                lines.append(f"  - {' | '.join(bits)}")
-
-    reconciliation = (
-        mission_result.get("reconciliation") if isinstance(mission_result, dict) else None
-    )
-    pending_transfer_count = reconciliation.get("pending_transfer_count", 0)
-    if isinstance(reconciliation, dict) and reconciliation:
-        lines.append(f"- reconciliation_status: {reconciliation.get('status')}")
-        lines.append(f"- reconciliation_pending_transfer_count: {pending_transfer_count}")
+    confirmed = mission_result.get("confirmed_rows", []) if isinstance(mission_result, dict) else []
+    if confirmed:
+        lines.append("- confirmed_rows:")
+        for row in confirmed:
+            bits = [str(row.get("kind", "unknown"))]
+            if row.get("item"):
+                bits.append(str(row.get("item")))
+            if row.get("planned") not in (None, ""):
+                bits.append(f"planned={row.get('planned')}")
+            if row.get("confirmed") not in (None, ""):
+                bits.append(f"confirmed={row.get('confirmed')}")
+            if row.get("player_delta") not in (None, ""):
+                bits.append(f"player_delta={row.get('player_delta')}")
+            if row.get("npc_delta") not in (None, ""):
+                bits.append(f"npc_delta={row.get('npc_delta')}")
+            lines.append(f"  - {' | '.join(bits)}")
     return "\n".join(lines)
 
 

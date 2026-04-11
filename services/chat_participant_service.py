@@ -1,16 +1,16 @@
 import logging
-import threading
-import time
+import json
 from dataclasses import dataclass
 from typing import Any
 
-from services.profile_identity_service import get_profile_file_status, resolve_effective_job
-from services.profile_runtime_service import (
-    build_local_context_getter,
+from services.chat_history_service import load_character_profile
+from services.profile_identity_service import (
+    can_join_group_interaction,
     prune_live_contexts,
     register_nearby_live_contexts,
     register_primary_live_context,
 )
+from services.profile_store import get_profile_file_status
 
 
 @dataclass
@@ -23,35 +23,32 @@ class ChatParticipants:
     char_datas: dict[str, dict[str, Any]]
 
 
-def merge_mission_giver_profile(data_obj, live_ctx, generic_config=None):
-    profile = dict(data_obj or {})
-    live_ctx = live_ctx or {}
-    for src_key, dst_key in (
-        ("faction", "Faction"),
-        ("origin_faction", "OriginFaction"),
-        ("role", "Role"),
-        ("title", "Title"),
-        ("original_generic_role", "OriginalGenericRole"),
-    ):
-        value = live_ctx.get(src_key)
-        if value not in (None, "", []):
-            profile[dst_key] = value
+def _build_local_context_getter(
+    *,
+    primary_npc: str,
+    context: Any,
+    primary_id: Any,
+    nearby_data: list[dict[str, Any]],
+    live_contexts: dict[str, dict[str, Any]],
+):
+    def get_local_context_and_id(target_name):
+        clean_target = target_name.split("|")[0] if "|" in target_name else target_name
+        if clean_target == primary_npc:
+            return context, primary_id
 
-    live_job = live_ctx.get("job")
-    effective_job = (
-        live_job
-        if str(live_job or "").strip() not in ("", "None", "Unknown")
-        else profile.get("Job", "None")
-    )
-    profile["Job"] = resolve_effective_job(
-        profile.get("Name", ""),
-        effective_job,
-        profile.get("OriginalGenericRole", live_ctx.get("original_generic_role", "")),
-        generic_config,
-    )
-    if isinstance(live_ctx.get("inventory"), list):
-        profile["inventory"] = live_ctx.get("inventory")
-    return profile
+        for npc in nearby_data:
+            npc_name = npc.get("name", "")
+            clean_name = npc_name.split("|")[0] if "|" in npc_name else npc_name
+            if clean_name == clean_target:
+                return json.dumps(npc), (npc.get("storage_id") or npc.get("id"))
+
+        if clean_target in live_contexts:
+            cached = live_contexts[clean_target]
+            return json.dumps(cached), (cached.get("storage_id") or cached.get("id"))
+
+        return "", None
+
+    return get_local_context_and_id
 
 
 def _build_listeners(server, primary_npc, player_name, mode, nearby_data):
@@ -60,6 +57,8 @@ def _build_listeners(server, primary_npc, player_name, mode, nearby_data):
     for npc in nearby_data:
         name = npc.get("name")
         if not name or name == player_name or name == primary_npc:
+            continue
+        if not can_join_group_interaction(name, npc.get("race", "")):
             continue
 
         dist = npc.get("dist", 999.0)
@@ -90,59 +89,30 @@ def _load_listener_profiles(
     request_id=None,
 ):
     char_datas = {}
-    threads = []
     rich_profile_names = set(rich_profile_names or [])
-
-    def fetch_npc_thread(name, cid, delay):
-        if delay > 0:
-            time.sleep(delay)
+    for name in listeners:
+        cid = primary_id if name == primary_npc else None
+        status = get_profile_file_status(server.CHARACTERS_DIR, name, cid)
         try:
-            npc_context, local_cid = get_local_context_and_id(name)
-            thread_cid = cid if cid else local_cid
-            char_datas[name] = server.get_character_data(
+            load_character_profile(
+                server,
+                char_datas,
                 name,
-                npc_context,
-                char_id=thread_cid,
-                skip_generate=name not in rich_profile_names,
+                get_local_context_and_id,
+                allow_generation=(name in rich_profile_names),
+                char_id=cid,
                 request_id=request_id,
             )
         except Exception as exc:
-            logging.error("[%s] Thread Error fetching %s: %s", request_id, name, exc)
-
-    delay_counter = 0
-    for name in listeners:
-        cid = primary_id if name == primary_npc else None
-        delay = 0
-        status = get_profile_file_status(server.CHARACTERS_DIR, name, cid)
-        if not status["exists"] or status["needs_generation"]:
-            delay = delay_counter
-            delay_counter += 1
-
-        thread = threading.Thread(target=fetch_npc_thread, args=(name, cid, delay), daemon=True)
-        thread.start()
-        threads.append(thread)
-
-    for thread in threads:
-        thread.join()
+            detail = "missing/stale profile" if (not status["exists"] or status["needs_generation"]) else "profile load"
+            logging.error("[%s] %s failed for %s: %s", request_id, detail, name, exc)
     return char_datas
 
 
 def _ensure_profile_defaults(primary_npc, npcs, char_datas):
-    for name in npcs:
-        if name not in char_datas or not char_datas[name]:
-            logging.error("Failed to retrieve data for %s, using fallback.", name)
-            char_datas[name] = {
-                "Name": name,
-                "Personality": "A generic NPC.",
-                "Backstory": "Unknown",
-                "ConversationHistory": [],
-                "Race": "Unknown",
-                "Faction": "Unknown",
-                "Job": "None",
-            }
-    if primary_npc not in char_datas:
-        char_datas[primary_npc] = {
-            "Name": primary_npc,
+    def _fallback_profile(name):
+        return {
+            "Name": name,
             "Personality": "A generic NPC.",
             "Backstory": "Unknown",
             "ConversationHistory": [],
@@ -150,6 +120,13 @@ def _ensure_profile_defaults(primary_npc, npcs, char_datas):
             "Faction": "Unknown",
             "Job": "None",
         }
+
+    for name in npcs:
+        if name not in char_datas or not char_datas[name]:
+            logging.error("Failed to retrieve data for %s, using fallback.", name)
+            char_datas[name] = _fallback_profile(name)
+    if primary_npc not in char_datas:
+        char_datas[primary_npc] = _fallback_profile(primary_npc)
 
 
 def prepare_chat_participants(server, request):
@@ -195,7 +172,7 @@ def prepare_chat_participants(server, request):
         request.mode,
         request.nearby_data,
     )
-    get_local_context_and_id = build_local_context_getter(
+    get_local_context_and_id = _build_local_context_getter(
         primary_npc=request.primary_npc,
         context=request.context,
         primary_id=primary_id,
@@ -230,4 +207,4 @@ def prepare_chat_participants(server, request):
     )
 
 
-__all__ = ["merge_mission_giver_profile", "prepare_chat_participants"]
+__all__ = ["prepare_chat_participants"]

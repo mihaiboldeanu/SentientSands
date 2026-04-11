@@ -1,9 +1,11 @@
 import re
+import threading
 
 from config import GEOGRAPHY_PATH
 from services.file_service import read_json_file
 
 _GEOGRAPHY_CACHE = None
+_GEOGRAPHY_LOCK = threading.Lock()
 
 
 def get_effective_faction_context(
@@ -30,13 +32,17 @@ def load_geography_data(path=GEOGRAPHY_PATH):
     if _GEOGRAPHY_CACHE is not None:
         return _GEOGRAPHY_CACHE
 
-    raw = read_json_file(path, default={"locations": []}, log_label="geography.json")
-    if isinstance(raw, dict):
-        _GEOGRAPHY_CACHE = raw
-    elif isinstance(raw, list):
-        _GEOGRAPHY_CACHE = {"locations": raw}
-    else:
-        _GEOGRAPHY_CACHE = {"locations": []}
+    with _GEOGRAPHY_LOCK:
+        if _GEOGRAPHY_CACHE is not None:
+            return _GEOGRAPHY_CACHE
+
+        raw = read_json_file(path, default={"locations": []}, log_label="geography.json")
+        if isinstance(raw, dict):
+            _GEOGRAPHY_CACHE = raw
+        elif isinstance(raw, list):
+            _GEOGRAPHY_CACHE = {"locations": raw}
+        else:
+            _GEOGRAPHY_CACHE = {"locations": []}
     return _GEOGRAPHY_CACHE
 
 

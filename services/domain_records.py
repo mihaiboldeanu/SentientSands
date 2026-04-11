@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from services.utils import clean_string, coerce_int, normalize_dict_value, normalize_list_value
+
 MISSION_STATE_VERSION = 1
 FACTION_STATE_VERSION = 1
 WORLD_STATE_VERSION = 1
@@ -14,24 +16,20 @@ DEFAULT_FACTION_SUPPLY_STATS = {
 }
 
 
-def _clean_text(value: Any, default: str = "") -> str:
-    text = str(value or "").strip()
-    return text or default
+def _normalize_mission_type(value: Any) -> str:
+    text = clean_string(value, "items").lower()
+    if text in {"cats", "payment"}:
+        return "cats"
+    return "items"
 
 
-def _coerce_int(value: Any, default: int = 0) -> int:
-    try:
-        return int(value if value not in (None, "") else default)
-    except Exception:
-        return default
-
-
-def _copy_dict(value: Any) -> dict[str, Any]:
-    return dict(value or {})
-
-
-def _copy_list(value: Any) -> list[Any]:
-    return list(value or [])
+def _normalize_mission_status(value: Any) -> str:
+    text = clean_string(value, "active").lower()
+    if text == "completed":
+        return "completed"
+    if text in {"cancelled", "failed"}:
+        return "cancelled"
+    return "active"
 
 
 @dataclass
@@ -43,7 +41,8 @@ class CharacterSnapshot:
     faction: str = "Unknown"
     origin_faction: str = "Unknown"
     job: str = "None"
-    previous_identity: str = ""
+    original_generic_role: str = ""
+    is_renamed_generic: bool = False
     is_animal: bool = False
     personality: str = "Unknown"
     backstory: str = "Unknown"
@@ -71,7 +70,7 @@ class CharacterSnapshot:
         if isinstance(value, cls):
             return value
 
-        raw = _copy_dict(value)
+        raw = normalize_dict_value(value)
         known_keys = {
             "ID",
             "Name",
@@ -80,7 +79,8 @@ class CharacterSnapshot:
             "Faction",
             "OriginFaction",
             "Job",
-            "PreviousIdentity",
+            "OriginalGenericRole",
+            "IsRenamedGeneric",
             "IsAnimal",
             "Personality",
             "Backstory",
@@ -104,35 +104,36 @@ class CharacterSnapshot:
         }
         extras = {key: raw[key] for key in raw if key not in known_keys}
         return cls(
-            id=_clean_text(raw.get("ID"), _clean_text(raw.get("id"))),
-            name=_clean_text(raw.get("Name"), _clean_text(raw.get("name"))),
-            race=_clean_text(raw.get("Race"), "Unknown"),
-            sex=_clean_text(raw.get("Sex"), "Unknown"),
-            faction=_clean_text(raw.get("Faction"), "Unknown"),
-            origin_faction=_clean_text(raw.get("OriginFaction"), "Unknown"),
-            job=_clean_text(raw.get("Job"), "None"),
-            previous_identity=_clean_text(
-                raw.get("PreviousIdentity"),
-                _clean_text(raw.get("OriginalGenericRole"), _clean_text(raw.get("OriginalName"))),
+            id=clean_string(raw.get("ID"), clean_string(raw.get("id"))),
+            name=clean_string(raw.get("Name"), clean_string(raw.get("name"))),
+            race=clean_string(raw.get("Race"), "Unknown"),
+            sex=clean_string(raw.get("Sex"), "Unknown"),
+            faction=clean_string(raw.get("Faction"), "Unknown"),
+            origin_faction=clean_string(raw.get("OriginFaction"), "Unknown"),
+            job=clean_string(
+                raw.get("Job"),
+                clean_string(raw.get("Role"), clean_string(raw.get("Title"), "None")),
             ),
+            original_generic_role=clean_string(raw.get("OriginalGenericRole")),
+            is_renamed_generic=bool(raw.get("IsRenamedGeneric")),
             is_animal=bool(raw.get("IsAnimal")),
-            personality=_clean_text(raw.get("Personality"), "Unknown"),
-            backstory=_clean_text(raw.get("Backstory"), "Unknown"),
-            speech_quirks=_clean_text(raw.get("SpeechQuirks")),
-            common_knowledge=_clean_text(raw.get("CommonKnowledge")),
-            regional_knowledge=_clean_text(raw.get("RegionalKnowledge")),
-            faction_knowledge=_clean_text(raw.get("FactionKnowledge")),
-            role_knowledge=_clean_text(raw.get("RoleKnowledge")),
-            knowledge=_clean_text(raw.get("Knowledge")),
-            faction_rules=_clean_text(raw.get("FactionRules")),
-            hidden_knowledge=_clean_text(raw.get("HiddenKnowledge")),
-            conversation_history=[str(item) for item in _copy_list(raw.get("ConversationHistory"))],
-            memory_summary=_clean_text(raw.get("MemorySummary")),
-            memories=_copy_dict(raw.get("memories")),
-            relation=_coerce_int(raw.get("Relation")),
+            personality=clean_string(raw.get("Personality"), "Unknown"),
+            backstory=clean_string(raw.get("Backstory"), "Unknown"),
+            speech_quirks=clean_string(raw.get("SpeechQuirks")),
+            common_knowledge=clean_string(raw.get("CommonKnowledge")),
+            regional_knowledge=clean_string(raw.get("RegionalKnowledge")),
+            faction_knowledge=clean_string(raw.get("FactionKnowledge")),
+            role_knowledge=clean_string(raw.get("RoleKnowledge")),
+            knowledge=clean_string(raw.get("Knowledge")),
+            faction_rules=clean_string(raw.get("FactionRules")),
+            hidden_knowledge=clean_string(raw.get("HiddenKnowledge")),
+            conversation_history=normalize_list_value(raw.get("ConversationHistory")),
+            memory_summary=clean_string(raw.get("MemorySummary")),
+            memories=normalize_dict_value(raw.get("memories")),
+            relation=coerce_int(raw.get("Relation")),
             needs_profile_generation=bool(raw.get("NeedsProfileGeneration")),
             has_llm_profile=bool(raw.get("HasLLMProfile")),
-            profile_tier=_clean_text(raw.get("ProfileTier")),
+            profile_tier=clean_string(raw.get("ProfileTier")),
             transient=bool(raw.get("_transient")),
             source_platoons=raw.get("SourcePlatoons"),
             extras=extras,
@@ -147,7 +148,8 @@ class CharacterSnapshot:
             "Faction": self.faction,
             "OriginFaction": self.origin_faction,
             "Job": self.job,
-            "PreviousIdentity": self.previous_identity,
+            "OriginalGenericRole": self.original_generic_role,
+            "IsRenamedGeneric": self.is_renamed_generic,
             "IsAnimal": self.is_animal,
             "Personality": self.personality,
             "Backstory": self.backstory,
@@ -182,8 +184,8 @@ class CharacterSnapshot:
 @dataclass
 class MissionRecord:
     id: str = ""
-    type: str = "delivery"
-    status: str = "offered"
+    type: str = "items"
+    status: str = "active"
     repeatable: bool = False
     giver_name: str = ""
     giver_storage_id: str = ""
@@ -201,8 +203,6 @@ class MissionRecord:
     completed_day: Any = None
     reward_claimed: bool = False
     reward_effects_applied: dict[str, bool] = field(default_factory=dict)
-    pending_transfers: list[dict[str, Any]] = field(default_factory=list)
-    last_transfer_debug: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     extras: dict[str, Any] = field(default_factory=dict)
 
@@ -211,7 +211,7 @@ class MissionRecord:
         if isinstance(value, cls):
             return value
 
-        raw = _copy_dict(value)
+        raw = normalize_dict_value(value)
         known_keys = {
             "id",
             "type",
@@ -233,37 +233,34 @@ class MissionRecord:
             "completed_day",
             "reward_claimed",
             "reward_effects_applied",
-            "pending_transfers",
-            "last_transfer_debug",
             "notes",
         }
         extras = {key: raw[key] for key in raw if key not in known_keys}
         return cls(
-            id=_clean_text(raw.get("id")),
-            type=_clean_text(raw.get("type"), "delivery"),
-            status=_clean_text(raw.get("status"), "offered"),
+            id=clean_string(raw.get("id")),
+            type=_normalize_mission_type(raw.get("type")),
+            status=_normalize_mission_status(raw.get("status")),
             repeatable=bool(raw.get("repeatable")),
-            giver_name=_clean_text(raw.get("giver_name")),
-            giver_storage_id=_clean_text(raw.get("giver_storage_id")),
-            giver_faction=_clean_text(raw.get("giver_faction"), "Unknown"),
-            giver_job=_clean_text(raw.get("giver_job"), "None"),
-            giver_importance=_coerce_int(raw.get("giver_importance"), 1),
-            title=_clean_text(raw.get("title")),
-            description=_clean_text(raw.get("description")),
-            requested_items=[_copy_dict(entry) for entry in _copy_list(raw.get("requested_items"))],
-            requested_cats=_coerce_int(raw.get("requested_cats")),
-            paid_cats=_coerce_int(raw.get("paid_cats")),
-            rewards=_copy_dict(raw.get("rewards")),
-            created_day=_coerce_int(raw.get("created_day")),
-            updated_day=_coerce_int(raw.get("updated_day")),
+            giver_name=clean_string(raw.get("giver_name")),
+            giver_storage_id=clean_string(raw.get("giver_storage_id")),
+            giver_faction=clean_string(raw.get("giver_faction"), "Unknown"),
+            giver_job=clean_string(raw.get("giver_job"), "None"),
+            giver_importance=coerce_int(raw.get("giver_importance"), 1),
+            title=clean_string(raw.get("title")),
+            description=clean_string(raw.get("description")),
+            requested_items=[
+                normalize_dict_value(entry)
+                for entry in normalize_list_value(raw.get("requested_items"))
+            ],
+            requested_cats=coerce_int(raw.get("requested_cats")),
+            paid_cats=coerce_int(raw.get("paid_cats")),
+            rewards=normalize_dict_value(raw.get("rewards")),
+            created_day=coerce_int(raw.get("created_day")),
+            updated_day=coerce_int(raw.get("updated_day")),
             completed_day=raw.get("completed_day"),
             reward_claimed=bool(raw.get("reward_claimed")),
-            reward_effects_applied=_copy_dict(raw.get("reward_effects_applied")),
-            pending_transfers=[
-                _copy_dict(entry) for entry in _copy_list(raw.get("pending_transfers"))
-            ],
-            last_transfer_debug=_copy_dict(raw.get("last_transfer_debug")),
-            notes=[_clean_text(note) for note in _copy_list(raw.get("notes"))],
+            reward_effects_applied=normalize_dict_value(raw.get("reward_effects_applied")),
+            notes=[clean_string(note) for note in normalize_list_value(raw.get("notes"))],
             extras=extras,
         )
 
@@ -289,8 +286,6 @@ class MissionRecord:
             "completed_day": self.completed_day,
             "reward_claimed": bool(self.reward_claimed),
             "reward_effects_applied": dict(self.reward_effects_applied),
-            "pending_transfers": [dict(entry) for entry in self.pending_transfers],
-            "last_transfer_debug": dict(self.last_transfer_debug),
             "notes": list(self.notes),
         }
         data.update(self.extras)
@@ -311,23 +306,25 @@ class FactionRecord:
         if isinstance(value, cls):
             return value
 
-        raw = _copy_dict(value)
+        raw = normalize_dict_value(value)
         known_keys = {"name", "supply_stats", "favor_flags", "completed_contracts", "player_favor"}
         extras = {key: raw[key] for key in raw if key not in known_keys}
-        stats = _copy_dict(raw.get("supply_stats"))
+        stats = normalize_dict_value(raw.get("supply_stats"))
         merged_stats = dict(DEFAULT_FACTION_SUPPLY_STATS)
         for key, default_value in DEFAULT_FACTION_SUPPLY_STATS.items():
-            merged_stats[key] = _coerce_int(stats.get(key, default_value), default_value)
+            merged_stats[key] = coerce_int(stats.get(key, default_value), default_value)
         return cls(
-            name=_clean_text(raw.get("name"), _clean_text(name, "Unknown")),
+            name=clean_string(raw.get("name"), clean_string(name, "Unknown")),
             supply_stats=merged_stats,
             favor_flags=[
                 cleaned
-                for cleaned in (_clean_text(flag) for flag in _copy_list(raw.get("favor_flags")))
+                for cleaned in (
+                    clean_string(flag) for flag in normalize_list_value(raw.get("favor_flags"))
+                )
                 if cleaned
             ],
-            completed_contracts=_coerce_int(raw.get("completed_contracts")),
-            player_favor=_coerce_int(raw.get("player_favor")),
+            completed_contracts=coerce_int(raw.get("completed_contracts")),
+            player_favor=coerce_int(raw.get("player_favor")),
             extras=extras,
         )
 
@@ -356,7 +353,7 @@ class WorldStateRecord:
         if isinstance(value, cls):
             return value
 
-        raw = _copy_dict(value)
+        raw = normalize_dict_value(value)
         known_keys = {
             "version",
             "important_characters",
@@ -366,11 +363,14 @@ class WorldStateRecord:
         }
         extras = {key: raw[key] for key in raw if key not in known_keys}
         return cls(
-            version=_coerce_int(raw.get("version"), WORLD_STATE_VERSION),
-            important_characters=_copy_dict(raw.get("important_characters")),
-            faction_leaders=_copy_dict(raw.get("faction_leaders")),
-            character_lifecycles=_copy_dict(raw.get("character_lifecycles")),
-            observations=[_copy_dict(entry) for entry in _copy_list(raw.get("observations"))],
+            version=coerce_int(raw.get("version"), WORLD_STATE_VERSION),
+            important_characters=normalize_dict_value(raw.get("important_characters")),
+            faction_leaders=normalize_dict_value(raw.get("faction_leaders")),
+            character_lifecycles=normalize_dict_value(raw.get("character_lifecycles")),
+            observations=[
+                normalize_dict_value(entry)
+                for entry in normalize_list_value(raw.get("observations"))
+            ],
             extras=extras,
         )
 
@@ -390,7 +390,7 @@ def normalize_character_record(value: Any) -> CharacterSnapshot:
     return CharacterSnapshot.from_dict(value)
 
 
-def normalize_mission_record(value: Any) -> MissionRecord:
+def _normalize_mission_record(value: Any) -> MissionRecord:
     return MissionRecord.from_dict(value)
 
 
@@ -403,20 +403,30 @@ def normalize_world_state_record(value: Any) -> WorldStateRecord:
 
 
 def normalize_mission_state(state: Any) -> dict[str, Any]:
-    payload = _copy_dict(state)
-    payload["version"] = _coerce_int(payload.get("version"), MISSION_STATE_VERSION)
+    payload = normalize_dict_value(state)
+    payload["version"] = coerce_int(payload.get("version"), MISSION_STATE_VERSION)
     payload["missions"] = [
-        normalize_mission_record(entry).to_dict() for entry in _copy_list(payload.get("missions"))
+        _normalize_mission_record(entry).to_dict()
+        for entry in normalize_list_value(payload.get("missions"))
     ]
     return payload
 
 
 def normalize_faction_state(state: Any) -> dict[str, Any]:
-    payload = _copy_dict(state)
-    payload["version"] = _coerce_int(payload.get("version"), FACTION_STATE_VERSION)
-    factions = _copy_dict(payload.get("factions"))
+    payload = normalize_dict_value(state)
+    payload["version"] = coerce_int(payload.get("version"), FACTION_STATE_VERSION)
+    factions = normalize_dict_value(payload.get("factions"))
     payload["factions"] = {
         faction_name: normalize_faction_record(entry, name=faction_name).to_dict()
         for faction_name, entry in factions.items()
     }
     return payload
+
+
+__all__ = [
+    "normalize_character_record",
+    "normalize_faction_record",
+    "normalize_faction_state",
+    "normalize_mission_state",
+    "normalize_world_state_record",
+]

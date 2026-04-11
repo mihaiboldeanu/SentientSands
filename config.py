@@ -143,6 +143,7 @@ LIVE_CONTEXT_CONFIG = {
 CHARACTER_PROFILE_CONFIG = {
     "max_conversation_history": 250,
     "max_batch_profile_npcs": 5,
+    "profile_generation_timeout_seconds": 60,
     "placeholder_personalities": {
         "",
         "a quiet traveler.",
@@ -251,9 +252,17 @@ INI_KEY_MAP = {
 }
 
 
-ANIMAL_RACES = fs.read_json_file(GENERIC_NAMES_PATH)["ANIMAL_RACES"]
-GENERIC_NAMES = fs.read_json_file(GENERIC_NAMES_PATH)["GENERIC_NAMES"]
-KENSHI_NAME_POOL = fs.read_json_file(GENERIC_NAMES_PATH)["KENSHI_NAME_POOL"]
+_GENERIC_NAME_DATA = fs.read_json_file(
+    GENERIC_NAMES_PATH, default={}, log_label="generic_names.json"
+) or {}
+_NAME_DATA = fs.read_json_file(NAMES_PATH, default={}, log_label="names.json") or {}
+ANIMAL_RACES = _GENERIC_NAME_DATA.get("ANIMAL_RACES", [])
+GENERIC_NAMES = _GENERIC_NAME_DATA.get("GENERIC_NAMES", [])
+GENERIC_PREFIXES = _GENERIC_NAME_DATA.get("prefixes", [])
+GENERIC_KEYWORDS = _GENERIC_NAME_DATA.get("keywords", [])
+KENSHI_NAME_POOL = _GENERIC_NAME_DATA.get("KENSHI_NAME_POOL", [])
+NAME_PREFIX_TEMPLATES = _NAME_DATA.get("Prefixes", {})
+NAME_SUFFIX_TEMPLATES = _NAME_DATA.get("Suffixes", {})
 
 SHORT_TERM_MEM = {
     1: "INTRUDER",
@@ -277,4 +286,425 @@ LONG_TERM_MEM = {
     8: "SQUAD_LOST_TO_ME_ONCE",
     14: "KILLED_MY_FRIEND",
     15: "I_SCREWED_THIS_GUY",
+}
+
+# ============================================================================
+# UNIFIED ROLE DETECTION TOKENS (consolidated from all sources)
+# ============================================================================
+
+ROLE_TOKENS = {
+    "leader": frozenset(
+        [
+            "emperor",
+            "phoenix",
+            "queen",
+            "king",
+            "lord",
+            "lady",
+            "noble",
+            "commander",
+            "captain",
+            "general",
+            "inquisitor",
+            "paladin",
+            "priest",
+            "boss",
+            "leader",
+            "warden",
+            "chief",
+            "archon",
+            "head",
+            "high paladin",
+        ]
+    ),
+    "guard": frozenset(
+        [
+            "guard",
+            "sentinel",
+            "watch",
+            "patrol",
+            "militia",
+            "soldier",
+            "trooper",
+            "samurai",
+            "police",
+            "high paladin",
+            "hundred guardians",
+            "shek warrior",
+            "shek scout",
+            "kamikaze",
+            "officer",
+        ]
+    ),
+    "trader": frozenset(
+        [
+            "trader",
+            "merchant",
+            "shopkeeper",
+            "vendor",
+            "seller",
+            "dealer",
+            "market",
+            "caravan",
+            "smuggler",
+            "guild",
+            "quartermaster",
+        ]
+    ),
+    "barkeep": frozenset(
+        [
+            "barkeep",
+            "bartender",
+            "barman",
+            "tender",
+            "pub",
+            "innkeeper",
+            "host",
+            "bar keep",
+            "bar-keep",
+            "tavern",
+        ]
+    ),
+    "medic": frozenset(["medic", "doctor", "surgeon"]),
+    "specialist": frozenset(["tech hunter", "machinist", "scholar", "engineer", "samurai"]),
+    "labor": frozenset(
+        [
+            "slave",
+            "worker",
+            "laborer",
+            "peasant",
+            "serf",
+            "drone",
+            "convict",
+            "servant",
+            "labor",
+            "farmer",
+        ]
+    ),
+    "combat": frozenset(
+        [
+            "guard",
+            "soldier",
+            "captain",
+            "mercenary",
+            "hunter",
+            "scout",
+            "warrior",
+            "fighter",
+            "ranger",
+            "assassin",
+        ]
+    ),
+    "wanderer": frozenset(["hunter", "mercenary", "scout", "drifter", "wanderer"]),
+}
+
+IMPORTANT_BACKSTORY_KEYWORDS = tuple(
+    {"unique", "leader", "leaders", "leading", "commands", "commander"} | ROLE_TOKENS["leader"]
+)
+
+# ============================================================================
+# MISSION SYSTEM (from mission_rules)
+# ============================================================================
+
+MISSION_GIVER_DISALLOWED_KEYWORDS = frozenset(
+    [
+        "bandit",
+        "citizen",
+        "peasant",
+        "drifter",
+        "wanderer",
+        "vagrant",
+        "slave",
+        "worker",
+        "farmer",
+        "thug",
+        "outlaw",
+        "cannibal",
+        "fogman",
+        "animal",
+    ]
+)
+
+MISSION_GIVER_ALLOWED_KEYWORDS = frozenset(
+    ROLE_TOKENS["guard"]
+    | ROLE_TOKENS["trader"]
+    | ROLE_TOKENS["barkeep"]
+    | ROLE_TOKENS["medic"]
+    | ROLE_TOKENS["leader"]
+)
+
+MISSION_TYPES = frozenset(["delivery", "purchase_order", "information", "elimination", "rescue"])
+
+MISSION_TRIGGER_ACTIONS = frozenset(
+    [
+        "GRANT_MISSION",
+        "UPDATE_MISSION",
+    ]
+)
+
+# ============================================================================
+# RELATIONS & THRESHOLDS (from context_render)
+# ============================================================================
+
+FACTION_RELATION_THRESHOLDS = {
+    "allied": 50,
+    "friendly": 0,
+    "neutral": 0,
+    "unfriendly": -30,
+    "hostile": -30,
+}
+
+PERSONAL_RELATION_THRESHOLDS = {
+    "warm": 60,
+    "cooperative": 20,
+    "guarded": -10,
+    "cold": -40,
+    "hostile": -40,
+}
+
+# ============================================================================
+# COMBAT SKILLS (from context_render)
+# ============================================================================
+
+NOTABLE_COMBAT_SKILLS = (
+    "melee_attack",
+    "melee_defence",
+    "dodge",
+    "katanas",
+    "sabres",
+    "hackers",
+    "heavy_weapons",
+    "blunt",
+    "polearms",
+    "martial_arts",
+    "crossbows",
+    "turrets",
+    "stealth",
+    "athletics",
+)
+
+# ============================================================================
+# EVENT SYSTEM (from event_service, world_state)
+# ============================================================================
+
+EVENT_CONFIG = {
+    "max_history": 500,
+    "max_state_log": 2000,
+    "max_throttle_entries": 1000,
+    "throttle_seconds": 30,
+    "min_events_for_synthesis": 5,
+    "min_rumor_length": 10,
+    "ignored_event_types": frozenset(["looting"]),
+}
+
+EVENT_TYPES = frozenset(["combat", "death", "imprisonment", "looting", "rumor", "banter", "chat"])
+
+EVENT_KEYWORDS = {
+    "dead": (
+        "died",
+        "was killed",
+        "was slain",
+        "was executed",
+        "murdered",
+        "dead",
+        "death",
+        "killing",
+    ),
+    "imprisoned": (
+        "imprison",
+        "captured",
+        "arrested",
+        "jailed",
+        "prison",
+        "captive",
+        "detained",
+        "cell",
+        "cage",
+        "imprisonment",
+    ),
+    "enslaved": (
+        "enslav",
+        "slavery",
+        "slave",
+        "shackled",
+        "bondage",
+        "forced into slavery",
+    ),
+    "missing": ("missing", "disappeared", "fled", "flee", "escaped"),
+    "unconscious": ("unconscious", "knocked out", "incapacitated", "knocked unconscious"),
+}
+
+EVENT_STATE_RULES = [
+    ("dead", EVENT_KEYWORDS["dead"]),
+    ("unconscious", EVENT_KEYWORDS["unconscious"]),
+    ("imprisoned", EVENT_KEYWORDS["imprisoned"]),
+    ("enslaved", EVENT_KEYWORDS["enslaved"]),
+]
+
+STATE_NOTE_TEMPLATES = {
+    "dead": "{name}{faction} is recorded as dead.",
+    "missing": "{name}{faction} is recorded as missing.",
+    "unconscious": "{name}{faction} is currently unconscious.",
+    "imprisoned": "{name}{faction} is currently imprisoned.",
+    "enslaved": "{name}{faction} is currently enslaved.",
+    "escaped-slave": "{name}{faction} is an escaped slave.",
+    "observed": "{name}{faction} was recently observed.",
+}
+
+# ============================================================================
+# AMBIENT SYSTEM (from ambient_service)
+# ============================================================================
+
+AMBIENT_EVENT_TYPES = frozenset(["BANTER", "CHAT"])
+
+# ============================================================================
+# PROMPT SYSTEM (from prompt_service)
+# ============================================================================
+
+PROMPT_MODES = frozenset(["talk", "whisper", "yell"])
+
+MODE_CONFIG = {
+    "talk": {"include_concealed": True, "compact": True, "max_sentences": 3},
+    "whisper": {"include_concealed": True, "compact": True, "max_sentences": 2},
+    "yell": {"include_concealed": False, "compact": False, "max_sentences": 10},
+}
+
+# ============================================================================
+# PROFILE SYSTEM (from profile_persistence, profile_identity)
+# ============================================================================
+
+PROFILE_FIELDS = {
+    "REQUIRED": ["Name", "Race", "Faction", "Job"],
+    "KNOWLEDGE": [
+        "Knowledge",
+        "CommonKnowledge",
+        "RegionalKnowledge",
+        "FactionKnowledge",
+        "RoleKnowledge",
+        "HiddenKnowledge",
+    ],
+    "METADATA": ["ConversationHistory", "MemorySummary", "Relation", "ProfileTier"],
+    "RESERVED": ["ConversationHistory", "MemorySummary", "_profile_source"],
+}
+
+PROFILE_SOURCES = frozenset(["fallback", "llm", "deterministic"])
+
+PROFILE_GENERATION_FLAGS = frozenset(["NeedsProfileGeneration"])
+
+NONE_VALUE = "None"
+
+UNKNOWN = "Unknown"
+
+# ============================================================================
+# STATE & LIFECYCLE (from world_state, context_render)
+# ============================================================================
+
+LIFECYCLE_STATES = frozenset(["alive", "dead", "missing", "imprisoned", "enslaved", "unconscious"])
+
+WORLD_STATE_BLOCKED_LIFECYCLES = frozenset(["dead", "missing", "imprisoned", "enslaved"])
+
+STATE_LABELS = {
+    "imprisoned": "CRITICAL: {npc_name} is currently IMPRISONED. They are locked up and cannot move freely. They should speak with desperation, resignation, or defiance.",
+    "enslaved": "CRITICAL: {npc_name} is ENSLAVED and wearing shackles. They are bound to a master. They should speak with fear, exhaustion, or suppressed rage.",
+    "escaped-slave": "CRITICAL: {npc_name} is an ESCAPED SLAVE - no longer chained but hunted. They should be paranoid, guarded, and desperate.",
+    "unconscious": "CRITICAL: {npc_name} is UNCONSCIOUS and cannot speak.",
+    "dead": "CRITICAL: {npc_name} is DEAD.",
+}
+
+# ============================================================================
+# MEMORY & HISTORY LIMITS (from context_render, prompt_service)
+# ============================================================================
+
+MEMORY_LIMITS = {
+    "max_history_points": 40,
+    "max_conversation_lines": 20,
+    "max_memory_summary_chars": 700,
+    "max_conversation_history": 250,
+}
+
+# ============================================================================
+# DISTANCE & RADIUS CONFIG (extends CHAT_CONFIG)
+# ============================================================================
+
+DISTANCE_CONFIG = {
+    "safe_handoff_distance": 10.0,
+    "ambient_range": 100,
+    "talk_radius": 100,
+    "yell_radius": 200,
+    "immediate_handoff_threshold": 2.5,
+    "close_handoff_threshold": 6.0,
+}
+
+# ============================================================================
+# LORE & FACTION SYSTEM (from lore_knowledge_service)
+# ============================================================================
+
+FACTION_KEY_MAP = {
+    "holy nation": "holy_nation",
+    "united cities": "united_cities",
+    "traders guild": "traders_guild",
+    "shek kingdom": "shek_kingdom",
+    "hive": "hive",
+    "skeletons": "skeletons",
+}
+
+FACTION_OPPOSITION_MAP = {
+    "holy_nation": ["skeletons", "hive", "shek_kingdom", "flotsam_ninjas"],
+    "united_cities": ["holy_nation", "bandits", "rebels"],
+    "shek_kingdom": ["holy_nation"],
+    "hive": ["holy_nation", "southern_hive"],
+    "skeletons": ["holy_nation"],
+    "traders_guild": ["bandits", "raiders"],
+}
+
+FACTION_OPPOSITION_MAP_DISPLAY = {
+    "holy nation": ["United Cities", "Shek Kingdom", "The Hive", "Flotsam Ninjas"],
+    "united cities": ["Holy Nation", "Dust Bandits", "Red Sabre"],
+    "shek kingdom": ["Holy Nation"],
+    "hive": ["Holy Nation"],
+    "skeletons": ["Holy Nation"],
+    "traders guild": ["Dust Bandits", "Stone Rats"],
+}
+
+# ============================================================================
+# CONTEXT RENDER OPTIONS (from context_render)
+# ============================================================================
+
+CONTEXT_RENDER_OPTIONS = {
+    "talk": {
+        "include_stats": False,
+        "include_memories": True,
+        "include_inventory": False,
+        "include_nearby": False,
+        "inventory_limit": 12,
+        "nearby_limit": 8,
+        "skill_limit": 0,
+    },
+    "whisper": {
+        "include_stats": False,
+        "include_memories": True,
+        "include_inventory": False,
+        "include_nearby": False,
+        "inventory_limit": 12,
+        "nearby_limit": 8,
+        "skill_limit": 0,
+    },
+    "yell": {
+        "include_stats": False,
+        "include_memories": True,
+        "include_inventory": False,
+        "include_nearby": True,
+        "inventory_limit": 12,
+        "nearby_limit": 3,
+        "skill_limit": 0,
+    },
+    "default": {
+        "include_stats": True,
+        "include_memories": True,
+        "include_inventory": True,
+        "include_nearby": True,
+        "inventory_limit": 12,
+        "nearby_limit": 8,
+        "skill_limit": 12,
+    },
 }

@@ -1,0 +1,16 @@
+Rewrite the Personality and Backstory for the Kenshi NPC "{name}" based on their conversation history.
+
+CURRENT PROFILE:
+Personality: {personality}
+Backstory: {backstory}
+Race: {race} | Faction: {faction} | Job: {job}
+
+CONVERSATION HISTORY:
+{history_text}
+
+Instructions:
+- EVOLVE the profile to reflect their experiences with the player.
+- Maintain the Kenshi world's grounded, cynical tone.
+- Preserve core identity facts like race, faction, and job/role unless the history explicitly proves a real change.
+- If they've bonded with the player, reflect that. If there was conflict, reflect that too.
+- Response MUST be ONLY a JSON object with keys: "Personality", "Backstory", "SpeechQuirks".

@@ -1,8 +1,9 @@
 import logging
 import os
 
+from services.action_intent_service import _extract_speaker_and_text
 from services.file_service import read_json_file, write_text_file
-from services.profile_regen_service import regenerate_profile
+from services.profile_generation_service import regenerate_profile
 
 
 def list_characters_payload(server, data):
@@ -80,14 +81,15 @@ def _has_direct_conversation(char_data, player_name="Drifter"):
     for line in history:
         if not isinstance(line, str):
             continue
-        line_lower = line.lower()
-        if "(overheard)" in line_lower:
+        speaker, _ = _extract_speaker_and_text(line)
+        if not speaker:
             continue
-        if player_lower in line_lower:
-            return True
-
-    memory_summary = str(char_data.get("MemorySummary", "")).strip()
-    return bool(memory_summary)
+        if speaker.lower() != player_lower:
+            continue
+        if "(overheard)" in line.lower():
+            continue
+        return True
+    return False
 
 
 def toggle_favorite_payload(server, data):

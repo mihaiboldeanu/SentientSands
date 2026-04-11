@@ -27,15 +27,42 @@ ACTION_GUIDANCE_LINES = {
     "RAID_TOWN": "- [ACTION: RAID_TOWN] only if you are explicitly committing to raid a town or settlement.",
     "ATTACK_TOWN": "- [ACTION: ATTACK_TOWN] only if you are explicitly ordering or joining a direct town assault.",
     "GIVE_ITEM": "- [ACTION: GIVE_ITEM:Item Name:Count] only after you clearly agree to hand over, reward, gift, or sell an item.",
-    "TAKE_ITEM": "- [ACTION: TAKE_ITEM:Item Name:Count] only if the player explicitly agreed to give or sell the item, if mission goods are being handed in, or if you are openly robbing them.",
+    "TAKE_ITEM": "- [ACTION: TAKE_ITEM:Item Name:Count] only if the player explicitly agreed to give or sell the item, or if you are openly robbing them.",
     "GIVE_CATS": "- [ACTION: GIVE_CATS:Amount] only when you are paying the player after a clear agreement.",
-    "TAKE_CATS": "- [ACTION: TAKE_CATS:Amount] only when the player explicitly agreed to the price or mission payment.",
+    "TAKE_CATS": "- [ACTION: TAKE_CATS:Amount] only when the player explicitly agreed to the price.",
     "DROP_ITEM": "- [ACTION: DROP_ITEM:Item Name] only if you are discarding, throwing away, or dropping something on purpose.",
     "SPAWN_ITEM": "- [ACTION: SPAWN_ITEM:Item Name:Count] only for explicit quest rewards, gifts, or scripted items you do not physically carry.",
-    "MISSION_UPDATE": "- [ACTION: MISSION_UPDATE] only to let the server resolve mission progress and mission rewards deterministically.",
+    "GRANT_MISSION": "- [ACTION: GRANT_MISSION] only when you are personally offering a concrete mission right now.",
+    "UPDATE_MISSION": "- [ACTION: UPDATE_MISSION] only when an active mission is being handed in, checked, or advanced right now.",
     "FACTION_RELATIONS": "- [ACTION: FACTION_RELATIONS:Faction:Delta] only if the conversation is explicitly about changing faction standing, diplomacy, favor, or political consequences.",
     "STAND_AT_SHOPKEEPER_NODE": "- [ACTION: STAND_AT_SHOPKEEPER_NODE] only if you are returning to shopkeeper duty.",
 }
+
+COMPACT_SIGNAL_KEYS = (
+    "trade_intent",
+    "is_trader",
+    "in_shop",
+    "recruit_intent",
+    "movement_intent",
+    "violent_intent",
+    "raid_intent",
+    "aid_intent",
+    "rescue_intent",
+    "diplomacy_intent",
+)
+
+INTENT_FLAG_KEYS = (
+    "trade_intent",
+    "recruit_intent",
+    "violent_intent",
+    "rescue_intent",
+    "aid_intent",
+    "movement_intent",
+    "raid_intent",
+    "notify_intent",
+    "diplomacy_intent",
+    "theft_intent",
+)
 
 
 def _build_action_catalog_lines(selected_actions):
@@ -43,7 +70,7 @@ def _build_action_catalog_lines(selected_actions):
         "AVAILABLE ACTIONS (optional):",
         "- Use action tags only for concrete acts happening now. If nothing actually happens, use no action tag.",
         "- You may use multiple action tags at the end of one reply only when they describe one coherent, completed interaction.",
-        "- Valid chains: agreed sale -> [ACTION: GIVE_ITEM:...] [ACTION: TAKE_CATS:...], agreed purchase -> [ACTION: TAKE_ITEM:...] [ACTION: GIVE_CATS:...], mission resolution -> [ACTION: MISSION_UPDATE].",
+        "- Valid chains: agreed sale -> [ACTION: GIVE_ITEM:...] [ACTION: TAKE_CATS:...], agreed purchase -> [ACTION: TAKE_ITEM:...] [ACTION: GIVE_CATS:...], mission offer -> [ACTION: GRANT_MISSION], mission hand-in -> [ACTION: UPDATE_MISSION].",
         "- Do not chain unrelated actions together, and do not invent payment, rewards, or transfers that were not agreed or justified by the current situation.",
     ]
     seen = set()
@@ -64,28 +91,14 @@ def _build_compact_action_guidance_lines(intent_context, mission=None):
         "- For ordinary conversation, prefer no action tag.",
     ]
 
-    if mission:
-        lines.append(
-            "- If a current mission is shown, prefer [ACTION: MISSION_UPDATE] so the server can resolve any valid hand-in and rewards deterministically."
+    lines.extend(
+        _build_mission_guidance_lines(
+            mission=mission,
+            can_offer_mission=bool(intent_context.get("can_offer_mission")),
         )
-        lines.append(
-            "- Do not use TAKE_ITEM, TAKE_CATS, GIVE_ITEM, GIVE_CATS, SPAWN_ITEM, or FACTION_RELATIONS directly for mission progress or mission rewards."
-        )
+    )
 
-    if any(
-        [
-            intent_context.get("trade_intent"),
-            intent_context.get("is_trader"),
-            intent_context.get("in_shop"),
-            intent_context.get("recruit_intent"),
-            intent_context.get("movement_intent"),
-            intent_context.get("violent_intent"),
-            intent_context.get("raid_intent"),
-            intent_context.get("aid_intent"),
-            intent_context.get("rescue_intent"),
-            intent_context.get("diplomacy_intent"),
-        ]
-    ):
+    if any(intent_context.get(key) for key in COMPACT_SIGNAL_KEYS):
         lines.append(
             "- If the exchange clearly becomes trade, travel, combat, aid, recruitment, "
             "or diplomacy, use only the obvious matching tag after "
@@ -94,50 +107,61 @@ def _build_compact_action_guidance_lines(intent_context, mission=None):
     return lines
 
 
-def _build_active_mission_core_guidance(mission, player_message=""):
-    del mission, player_message
-    lines = [
-        "- ACTIVE MISSION: Use [ACTION: MISSION_UPDATE] to let the server inspect the player's "
-        "inventory and money and resolve mission progress deterministically.",
-        "- ACTIVE MISSION: Do not emit TAKE_ITEM, TAKE_CATS, GIVE_ITEM, GIVE_CATS, SPAWN_ITEM, "
-        "or FACTION_RELATIONS for mission hand-ins or mission rewards.",
-        "- ACTIVE MISSION: Explain the mission naturally in character, "
-        "but let the server handle the actual mission transfers and rewards.",
-    ]
+def _build_mission_guidance_lines(
+    *,
+    mission=None,
+    can_offer_mission=False,
+    runtime_notes=False,
+    mission_created_this_turn=False,
+):
+    lines = []
+    if mission:
+        prefix = "MISSION NOTE: " if runtime_notes else ""
+        lines.extend(
+            [
+                prefix + "ACTIVE MISSION: Follow the shown requirements exactly.",
+                prefix
+                + "Use [ACTION: UPDATE_MISSION] to let the server inspect the player's inventory and money and resolve mission progress deterministically.",
+                prefix
+                + "Do not emit TAKE_ITEM, TAKE_CATS, GIVE_ITEM, GIVE_CATS, SPAWN_ITEM, or FACTION_RELATIONS for mission hand-ins or mission rewards.",
+                prefix
+                + "Explain the mission naturally in character, but let the server handle the actual mission transfers and rewards.",
+            ]
+        )
+        if runtime_notes and mission_created_this_turn:
+            lines.append(
+                "NEW MISSION OFFERED THIS TURN: Present this mission clearly in your own voice. "
+                "State the listed requirements and reward in character, "
+                "but do not alter the required goods, counts, or reward. "
+                "Do not emit [ACTION: UPDATE_MISSION] unless you are actually "
+                "checking mission progress in this reply."
+            )
+    elif can_offer_mission:
+        lines.append(
+            "- If no mission is active and you genuinely want to offer one, use [ACTION: GRANT_MISSION]."
+        )
     return lines
 
 
-def build_active_mission_action_guidance_lines(mission, player_message=""):
-    if not mission or mission.get("status") not in {"offered", "active", "partial"}:
-        return []
-    return _build_active_mission_core_guidance(mission, player_message=player_message)
-
-
-def build_active_mission_runtime_notes(mission, player_message="", mission_created_this_turn=False):
+def build_active_mission_runtime_notes(mission, mission_created_this_turn=False):
     if not mission:
         return ""
-    del player_message
 
     notes = [
         "MISSION STATE IS AUTHORITATIVE: If a current mission is shown in the character profile,"
         " you must follow those requirements exactly. "
-        "When mission progress should be checked, emit [ACTION: MISSION_UPDATE] and "
+        "When mission progress should be checked, emit [ACTION: UPDATE_MISSION] and "
         "let the server resolve the real transfer and reward actions. "
         "Do not invent extra requirements, and do not claim the mission is "
         "complete unless the provided mission state supports it."
     ]
     notes.extend(
-        line.replace("- ACTIVE MISSION: ", "MISSION NOTE: ")
-        for line in _build_active_mission_core_guidance(mission, player_message="")
-    )
-    if mission_created_this_turn:
-        notes.append(
-            "NEW MISSION OFFERED THIS TURN: Present this mission clearly in your own voice. "
-            "State the listed requirements and reward in character, "
-            "but do not alter the required goods, counts, or reward. "
-            "Do not emit [ACTION: MISSION_UPDATE] unless you are actually "
-            "checking mission progress in this reply."
+        _build_mission_guidance_lines(
+            mission=mission,
+            runtime_notes=True,
+            mission_created_this_turn=mission_created_this_turn,
         )
+    )
     return "".join(f"\n{note}" for note in notes)
 
 
@@ -163,24 +187,10 @@ def _resolve_recent_conversation_lines(
 
 
 def _intent_flags_present(intent_context):
-    return any(
-        intent_context.get(key)
-        for key in (
-            "trade_intent",
-            "recruit_intent",
-            "violent_intent",
-            "rescue_intent",
-            "aid_intent",
-            "movement_intent",
-            "raid_intent",
-            "notify_intent",
-            "diplomacy_intent",
-            "theft_intent",
-        )
-    )
+    return any(intent_context.get(key) for key in INTENT_FLAG_KEYS)
 
 
-def _extend_full_action_guidance(lines, intent_context, mission=None, player_message=""):
+def _extend_full_action_guidance(lines, intent_context, mission=None):
     if any(intent_context["recent_conversation_lines"]):
         lines.append(
             "- Recent direct agreements or requests from the last few in-game hours matter more than stale old conversation."
@@ -191,7 +201,7 @@ def _extend_full_action_guidance(lines, intent_context, mission=None, player_mes
     ):
         lines.extend(
             [
-                "- Transaction and transfer tags must follow a clear spoken agreement, explicit mission hand-in, robbery, or another concrete act happening now.",
+                "- Transaction and transfer tags must follow a clear spoken agreement, robbery, or another concrete act happening now.",
                 "- You may take items from CONCEALED inventory only when the player explicitly offers, sells, gifts, or turns in those items, or when you are openly robbing them.",
             ]
         )
@@ -224,9 +234,7 @@ def _extend_full_action_guidance(lines, intent_context, mission=None, player_mes
             "- If you are suspicious, hostile, or not close to the player, avoid freebies and prefer payment, refusal, or distance."
         )
     if mission:
-        lines.extend(
-            build_active_mission_action_guidance_lines(mission, player_message=player_message)
-        )
+        lines.extend(_build_mission_guidance_lines(mission=mission))
     if intent_context["faction_name"]:
         lines.append(
             f"- Let faction loyalty and obligations to {intent_context['faction_name']} shape whether you help, join, refuse, or demand payment."
@@ -253,6 +261,7 @@ def build_action_guidance(
     personality_text="",
     faction_name="",
     mission=None,
+    can_offer_mission=False,
     compact=False,
 ):
     recent_lines = _resolve_recent_conversation_lines(
@@ -274,6 +283,7 @@ def build_action_guidance(
         faction_name=faction_name,
         is_trader=is_trader,
         in_shop=in_shop,
+        can_offer_mission=can_offer_mission,
     )
     selected_actions = get_actions_for_categories(intent_context["categories"])
 
@@ -284,7 +294,6 @@ def build_action_guidance(
             _build_action_catalog_lines(selected_actions),
             intent_context,
             mission=mission,
-            player_message=player_message,
         )
     return "\n".join(lines)
 

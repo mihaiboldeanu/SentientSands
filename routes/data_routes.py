@@ -71,51 +71,6 @@ def handle_web_command(server, data):
     server.send_to_pipe(cmd)
     logging.info("WEB_CMD: Relayed command: %s", cmd)
     return {"status": "ok"}, 200
-
-
-def list_missions_payload(server, data=None):
-    status = data.get("status") if isinstance(data, dict) else None
-    missions = server.list_missions(status=status)
-    return {"status": "ok", "missions": missions, "count": len(missions)}, 200
-
-
-def create_mission_payload(server, data):
-    payload = data or {}
-    giver_name = payload.get("giver_name") or payload.get("giver")
-    giver_profile = payload.get("giver_profile") or {}
-    kwargs = {
-        key: value
-        for key, value in payload.items()
-        if key not in {"giver_name", "giver", "giver_profile"}
-    }
-
-    if not giver_name:
-        return {"status": "error", "message": "Missing giver_name"}, 400
-
-    try:
-        mission = server.create_mission(giver_name, giver_profile, **kwargs)
-    except ValueError as exc:
-        return {"status": "error", "message": str(exc)}, 400
-    except Exception as exc:
-        return {"status": "error", "message": str(exc)}, 500
-
-    return {"status": "ok", "mission": mission}, 200
-
-
-def cancel_mission_payload(server, data):
-    payload = data or {}
-    mission_id = payload.get("mission_id") or payload.get("id")
-    reason = payload.get("reason", "cancelled")
-
-    if not mission_id:
-        return {"status": "error", "message": "Missing mission_id"}, 400
-
-    mission = server.cancel_mission(mission_id, reason=reason)
-    if not mission:
-        return {"status": "error", "message": "Mission not found"}, 404
-    return {"status": "ok", "mission": mission}, 200
-
-
 def register_data_routes(app, server):
     @app.route("/synthesize", methods=["POST"])
     def manual_synthesize_route():
@@ -219,21 +174,6 @@ def register_data_routes(app, server):
     @app.route("/favorite", methods=["POST"])
     def toggle_favorite():
         payload, status = toggle_favorite_payload(server, request.json or {})
-        return jsonify(payload), status
-
-    @app.route("/missions", methods=["GET"])
-    def list_missions():
-        payload, status = list_missions_payload(server)
-        return jsonify(payload), status
-
-    @app.route("/missions/create", methods=["POST"])
-    def create_mission():
-        payload, status = create_mission_payload(server, request.json or {})
-        return jsonify(payload), status
-
-    @app.route("/missions/cancel", methods=["POST"])
-    def cancel_mission():
-        payload, status = cancel_mission_payload(server, request.json or {})
         return jsonify(payload), status
 
     @app.route("/player_profile", methods=["GET", "POST"])

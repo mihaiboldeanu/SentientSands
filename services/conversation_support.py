@@ -7,7 +7,6 @@ from services.action_registry import (
     dedupe_actions,
     format_action_tag,
     judgment_to_faction_delta,
-    resolve_command_alias,
     resolve_parse_alias,
 )
 
@@ -38,77 +37,19 @@ IGNORED_RESPONSE_PREFIXES = [
 ]
 
 
-def trim_history(data_obj, limit=250):
-    if len(data_obj.get("ConversationHistory", [])) > limit:
-        data_obj["ConversationHistory"] = data_obj["ConversationHistory"][-limit:]
+def extract_action_keyword(action):
+    text = str(action or "").strip()
+    if not (text.startswith("[") and text.endswith("]")):
+        return ""
+    keyword, _ = _parse_bracket_tag(text)
+    return keyword
 
 
-def append_history_line(data_obj, line, limit=250):
-    data_obj.setdefault("ConversationHistory", []).append(line)
-    trim_history(data_obj, limit=limit)
-
-
-def build_debug_command_response(player_message, player_context):
-    cmd_parts = player_message[1:].split(" ", 1)
-    cmd = cmd_parts[0].lower()
-    args = cmd_parts[1].strip() if len(cmd_parts) > 1 else ""
-
-    if cmd in {"help", "commands"}:
-        help_text = (
-            "[DEBUG] Available test commands:\n"
-            + "/take, /attack, /follow, /idle, /patrol, /join, /leave, /free, /breakout,\n"
-            + "/move, /movefast, /home, /shop, /raid [Town], "
-            + "/travel [Town], /medic, /rescue, /repair,\n"
-            + "/notify [msg], /give_cats [n], /take_cats [n], /drop [item],\n"
-            + "/take_item [item], /spawn [Templ|Name|Desc], /relations [Fact] [n], /task [TASK]"
-        )
-        return {"text": help_text, "actions": []}, 200
-
-    if cmd == "take":
-        inventory = player_context.get("inventory", [])
-        if inventory:
-            item_name = inventory[0].get("name", "Unknown Item")
-            action = format_action_tag("TAKE_ITEM", item_name, prefer_command_format=True)
-            return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
-        return {
-            "text": "[DEBUG] Error: Player inventory is empty or unknown. "
-            + "Call /context to refresh.",
-            "actions": [],
-        }, 200
-
-    if cmd == "relations":
-        relation_parts = args.rsplit(" ", 1)
-        if len(relation_parts) == 2:
-            action = format_action_tag(
-                "FACTION_RELATIONS",
-                f"{relation_parts[0].strip()}: {relation_parts[1].strip()}",
-                prefer_command_format=True,
-            )
-            return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
-        return None
-
-    if cmd == "task":
-        action = f"[TASK: {args.upper()}]"
-        logging.info(f"TEST COMMAND: {cmd} -> {action}")
-        return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
-
-    canonical = resolve_command_alias(cmd)
-    if not canonical:
-        return None
-
-    action = format_action_tag(canonical, args, prefer_command_format=True)
-    logging.info(f"TEST COMMAND: {cmd} -> {action}")
-    return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
-
-
-def build_mode_action(mode, primary_npc, history_str):
-    if mode == "whisper":
-        return f" [ACTION: WHISPERS TO {primary_npc}]"
-    if mode == "yell":
-        return " [ACTION: ADDRESSES GROUP]"
-    if "[ACTION: ADDRESSES GROUP]" in history_str:
-        return " [ACTION: TALKS NORMALLY]"
-    return ""
+def split_speaker_line(line):
+    match = re.match(r"^([^:]+):\s*(.*)$", str(line or "").strip())
+    if not match:
+        return None, str(line or "").strip()
+    return match.group(1).strip(), match.group(2).strip()
 
 
 def _normalize_item_action_args(args):
@@ -138,11 +79,9 @@ def _extract_yell_speaker_tags(content):
         raw_line = raw_line.strip()
         if not raw_line:
             continue
-        match = re.match(r"^([^:]+):\s*(.*)$", raw_line)
-        if not match:
+        speaker, payload = split_speaker_line(raw_line)
+        if not speaker:
             continue
-        speaker = match.group(1).strip()
-        payload = match.group(2).strip()
         for speaker_tag in re.findall(r"\[\s*[^\]]+\s*\]", payload):
             per_speaker_actions.append(f"{speaker}: {speaker_tag}")
             logging.info(f"YELL ATTRIBUTION: {speaker} took action {speaker_tag}")
@@ -224,7 +163,7 @@ def _extract_global_actions_and_judgment(content, mode, primary_data):
     return dedupe_actions(actions), global_judgment
 
 
-def extract_actions_and_judgments(content, mode, primary_data, char_datas, primary_npc):
+def extract_actions_and_judgments(content, mode, primary_data, primary_npc):
     per_speaker_actions = []
     speaker_judgments = {}
     if mode == "yell":
@@ -233,6 +172,107 @@ def extract_actions_and_judgments(content, mode, primary_data, char_datas, prima
     actions, global_judgment = _extract_global_actions_and_judgment(content, mode, primary_data)
     judges = speaker_judgments if speaker_judgments else {primary_npc: global_judgment}
     return actions, judges, per_speaker_actions
+
+
+def _filter_yell_line(line, player_name, name_to_id):
+    actor_name, actor_speech = split_speaker_line(line)
+    if not actor_name:
+        return None
+    if actor_name.lower() == player_name.lower():
+        logging.info("Hallucination Filter: Discarded LLM attempt to speak as %s", player_name)
+        return []
+    full_actor = name_to_id.get(actor_name, actor_name)
+    return [f"{full_actor}: {actor_speech}"]
+
+
+def _strip_known_single_speaker_prefix(line, npcs, primary_npc):
+    actor_name, actor_speech = split_speaker_line(line)
+    if not actor_name:
+        return line
+    known_names = {name.lower() for name in (npcs or [])}
+    known_names.add(str(primary_npc or "").lower())
+    if actor_name.lower() in known_names:
+        return actor_speech
+    return line
+
+
+def _should_skip_visible_line(line, player_name):
+    lower_line = line.lower()
+    if any(lower_line.startswith(prefix) for prefix in IGNORED_RESPONSE_PREFIXES):
+        return True
+    if line.startswith("=") or line.startswith("-") or len(set(line)) <= 2:
+        return True
+    prefix_match = re.match(r"^([A-Za-z0-9 _\-.]+):\s*", line)
+    if prefix_match and prefix_match.group(1).strip().lower() == player_name.lower():
+        logging.info("Hallucination Filter: Discarded player entry %s", line)
+        return True
+    return False
+
+
+def _filter_single_speaker_line(line, player_name, primary_npc):
+    prefix_match = re.match(r"^([A-Za-z0-9 _\-.]+):\s*", line)
+    if prefix_match:
+        persona = prefix_match.group(1).strip().lower()
+        if persona == player_name.lower():
+            logging.info("Hallucination Filter: Discarded player entry %s", line)
+            return None
+        if persona != primary_npc.lower():
+            logging.info(
+                "Hallucination Filter: Discarded line from %s (expected %s)",
+                persona,
+                primary_npc,
+            )
+            return None
+    return re.sub(r"^[A-Za-z0-9 _\-.]+:\s*", "", line)
+
+
+def _extract_multi_speaker_submatches(line, player_name, name_to_id):
+    pattern = r"([A-Z][a-z0-9 \-.]+):\s*([^:]+?)(?=\s+[A-Z][a-z0-9 \-.]+:\s*|$)"
+    sub_matches = re.findall(pattern, line)
+    if not sub_matches:
+        return None
+
+    filtered = []
+    for actor, speech in sub_matches:
+        actor_clean = actor.strip()
+        if actor_clean.lower() == player_name.lower():
+            continue
+        full_actor = name_to_id.get(actor_clean, actor_clean)
+        filtered.append(f"{full_actor}: {speech.strip()}")
+    return filtered
+
+
+def _sanitize_visible_content(content):
+    clean_content = re.sub(r"\[\s*(?:[^\[\]]|\[[^\[\]]*\])+\s*\]", "", content).strip()
+    return clean_content.replace('"', "").strip()
+
+
+def _filter_visible_line(line, mode, npcs, player_name, primary_npc, name_to_id):
+    if not line:
+        return []
+
+    if mode == "yell":
+        yell_lines = _filter_yell_line(line, player_name, name_to_id)
+        if yell_lines is not None:
+            return yell_lines
+
+    if mode != "yell":
+        line = _strip_known_single_speaker_prefix(line, npcs, primary_npc)
+
+    if _should_skip_visible_line(line, player_name):
+        return []
+
+    if len(npcs) <= 1:
+        filtered = _filter_single_speaker_line(line, player_name, primary_npc)
+        if filtered is None:
+            return []
+        return [filtered]
+
+    sub_lines = _extract_multi_speaker_submatches(line, player_name, name_to_id)
+    if sub_lines is not None:
+        return sub_lines
+
+    return [line]
 
 
 def apply_judgment_effects(actions, judges, char_datas):
@@ -273,73 +313,14 @@ def apply_judgment_effects(actions, judges, char_datas):
 
 
 def filter_visible_response(content, mode, npcs, player_name, primary_npc, name_to_id):
-    clean_content = re.sub(r"\[\s*(?:[^\[\]]|\[[^\[\]]*\])+\s*\]", "", content).strip()
-    clean_content = clean_content.replace('"', "").strip()
+    clean_content = _sanitize_visible_content(content)
 
     filtered_lines = []
     for line in clean_content.split("\n"):
         line = re.sub(r"\[\s*[^\]]+\s*\]", "", line.strip()).strip()
-        if not line:
-            continue
-
-        if mode == "yell":
-            match = re.match(r"^([^:]+):\s*(.*)$", line)
-            if match:
-                actor_name = match.group(1).strip()
-                actor_speech = match.group(2).strip()
-                if actor_name.lower() != player_name.lower():
-                    full_actor = name_to_id.get(actor_name, actor_name)
-                    filtered_lines.append(f"{full_actor}: {actor_speech}")
-                    continue
-                logging.info(
-                    f"Hallucination Filter: Discarded LLM attempt to speak as {player_name}"
-                )
-                continue
-
-        if mode != "yell":
-            match = re.match(r"^([^:]+):\s*(.*)$", line)
-            if match:
-                actor_name = match.group(1).strip()
-                actor_speech = match.group(2).strip()
-                known_names = {name.lower() for name in (npcs or [])}
-                known_names.add(str(primary_npc or "").lower())
-                if actor_name.lower() in known_names:
-                    line = actor_speech
-
-        lower_line = line.lower()
-        if any(lower_line.startswith(prefix) for prefix in IGNORED_RESPONSE_PREFIXES):
-            continue
-
-        if line.startswith("=") or line.startswith("-") or len(set(line)) <= 2:
-            continue
-
-        if len(npcs) <= 1:
-            prefix_match = re.match(r"^([A-Za-z0-9 _\-.]+):\s*", line)
-            if prefix_match:
-                persona = prefix_match.group(1).strip().lower()
-                if persona == player_name.lower():
-                    logging.info(f"Hallucination Filter: Discarded player entry {line}")
-                    continue
-                if persona != primary_npc.lower():
-                    logging.info(
-                        f"Hallucination Filter: Discarded line from {persona} "
-                        f"(expected {primary_npc})"
-                    )
-                    continue
-            line = re.sub(r"^[A-Za-z0-9 _\-.]+:\s*", "", line)
-
-        if len(npcs) > 1:
-            pattern = r"([A-Z][a-z0-9 \-.]+):\s*([^:]+?)(?=\s+[A-Z][a-z0-9 \-.]+:\s*|$)"
-            sub_matches = re.findall(pattern, line)
-            if sub_matches:
-                for actor, speech in sub_matches:
-                    actor_clean = actor.strip()
-                    if actor_clean.lower() != player_name.lower():
-                        full_actor = name_to_id.get(actor_clean, actor_clean)
-                        filtered_lines.append(f"{full_actor}: {speech.strip()}")
-                continue
-
-        filtered_lines.append(line)
+        filtered_lines.extend(
+            _filter_visible_line(line, mode, npcs, player_name, primary_npc, name_to_id)
+        )
 
     if not filtered_lines:
         return "..."
@@ -348,3 +329,12 @@ def filter_visible_response(content, mode, npcs, player_name, primary_npc, name_
     if len(visible) > 500:
         visible = visible[:497] + "..."
     return visible
+
+
+__all__ = [
+    "apply_judgment_effects",
+    "extract_action_keyword",
+    "extract_actions_and_judgments",
+    "filter_visible_response",
+    "split_speaker_line",
+]

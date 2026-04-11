@@ -2,20 +2,22 @@ import logging
 
 from flask import jsonify, request
 
-from services.conversation_support import append_history_line
-from services.profile_access_service import (
-    rename_character_profile,
-    seed_renamed_generic_profile,
-)
+from config import UNKNOWN
+from services.chat_history_service import append_history_line
 from services.profile_identity_service import (
+    apply_rename_affixes,
+    extract_id_from_context,
     generate_unique_lore_name,
     is_animal_entity,
     is_canon_character_name,
+    is_generated_affix_name,
     is_npc_name_generic,
+    is_renamed_generic_profile,
+    rename_character_profile,
+    resolve_generic_identity_source,
+    seed_renamed_generic_profile,
 )
-from services.profile_persistence_service import (
-    extract_id_from_context,
-)
+from services.profile_store import get_profile_file_status
 
 
 def register_identity_routes(app, server):
@@ -57,11 +59,20 @@ def register_identity_routes(app, server):
 
         current_name = data.get("name", "Someone")
         gender = data.get("gender", "Neutral")
-        race = data.get("race", "Unknown")
-        job = data.get("job", None)
+        race = data.get("race", UNKNOWN)
         if is_animal_entity(current_name, race):
             return jsonify({"status": "ok", "name": current_name})
-        is_generic = is_npc_name_generic(current_name, server.GENERIC_CONFIG)
+        existing = get_profile_file_status(server.CHARACTERS_DIR, current_name)
+        if is_renamed_generic_profile(existing.get("data")):
+            return jsonify({"status": "ok", "name": current_name})
+        canonical_source = resolve_generic_identity_source(
+            current_name,
+            data,
+            generic_config=server.GENERIC_CONFIG,
+            names_config=server.NAMES_CONFIG,
+        )
+        already_affixed = is_generated_affix_name(current_name, names_config=server.NAMES_CONFIG)
+        is_generic = bool(canonical_source) or is_npc_name_generic(current_name, server.GENERIC_CONFIG)
 
         if is_generic:
             if is_canon_character_name(current_name, server.CANON_CHARACTERS):
@@ -71,21 +82,41 @@ def register_identity_routes(app, server):
                     current_name,
                 )
                 return jsonify({"status": "ok", "name": current_name})
-            new_name = generate_unique_lore_name(
-                gender,
-                server.NAMES_CONFIG,
-                server.CHARACTERS_DIR,
-                server.CANON_CHARACTERS,
-                race=race,
-            )
+            source_name = canonical_source or current_name
+            new_name = current_name
+            if not already_affixed:
+                new_name = generate_unique_lore_name(
+                    gender,
+                    server.NAMES_CONFIG,
+                    server.CHARACTERS_DIR,
+                    server.CANON_CHARACTERS,
+                    race=race,
+                )
+                new_name = apply_rename_affixes(
+                    new_name,
+                    source_name,
+                    names_config=server.NAMES_CONFIG,
+                    generic_config=server.GENERIC_CONFIG,
+                    race=race,
+                    gender=gender,
+                    canon_characters=server.CANON_CHARACTERS,
+                )
             seed_renamed_generic_profile(
                 new_name,
-                current_name,
-                profile_context=data,
+                source_name,
+                profile_context={**data, "original_generic_role": source_name},
                 save_character_data_fn=server.save_character_data,
                 generic_config=server.GENERIC_CONFIG,
+                names_config=server.NAMES_CONFIG,
                 canon_characters=server.CANON_CHARACTERS,
             )
+            if already_affixed:
+                logging.info(
+                    "IDENTITY: Seeding already-renamed generic NPC '%s' with canonical role '%s'",
+                    current_name,
+                    source_name,
+                )
+                return jsonify({"status": "ok", "name": current_name})
             logging.info(
                 f"IDENTITY: Assigning unique {gender} name '{new_name}' to"
                 f" generic NPC '{current_name}'"
@@ -106,15 +137,27 @@ def register_identity_routes(app, server):
             serial = item.get("serial")
             current_name = str(item.get("name", "Someone")).strip()
             gender = item.get("gender", "Neutral")
-            race = item.get("race", "Unknown")
-            job = item.get("job", None)
+            race = item.get("race", UNKNOWN)
             is_generic_client = item.get("is_generic", False)
             if is_animal_entity(current_name, race):
                 results.append({"serial": serial, "status": "ok"})
                 continue
+            existing = get_profile_file_status(server.CHARACTERS_DIR, current_name)
+            if is_renamed_generic_profile(existing.get("data")):
+                results.append({"serial": serial, "status": "ok", "name": current_name})
+                continue
+            canonical_source = resolve_generic_identity_source(
+                current_name,
+                item,
+                generic_config=server.GENERIC_CONFIG,
+                names_config=server.NAMES_CONFIG,
+            )
+            already_affixed = is_generated_affix_name(current_name, names_config=server.NAMES_CONFIG)
             is_generic = is_generic_client or is_npc_name_generic(
                 current_name, server.GENERIC_CONFIG
             )
+            if canonical_source:
+                is_generic = True
 
             if is_generic:
                 if is_canon_character_name(current_name, server.CANON_CHARACTERS):
@@ -125,21 +168,37 @@ def register_identity_routes(app, server):
                         serial,
                     )
                     continue
-                new_name = generate_unique_lore_name(
-                    gender,
-                    server.NAMES_CONFIG,
-                    server.CHARACTERS_DIR,
-                    server.CANON_CHARACTERS,
-                    race=race,
-                )
+                source_name = canonical_source or current_name
+                new_name = current_name
+                if not already_affixed:
+                    new_name = generate_unique_lore_name(
+                        gender,
+                        server.NAMES_CONFIG,
+                        server.CHARACTERS_DIR,
+                        server.CANON_CHARACTERS,
+                        race=race,
+                    )
+                    new_name = apply_rename_affixes(
+                        new_name,
+                        source_name,
+                        names_config=server.NAMES_CONFIG,
+                        generic_config=server.GENERIC_CONFIG,
+                        race=race,
+                        gender=gender,
+                        canon_characters=server.CANON_CHARACTERS,
+                    )
                 seed_renamed_generic_profile(
                     new_name,
-                    current_name,
-                    profile_context=item,
+                    source_name,
+                    profile_context={**item, "original_generic_role": source_name},
                     save_character_data_fn=server.save_character_data,
                     generic_config=server.GENERIC_CONFIG,
+                    names_config=server.NAMES_CONFIG,
                     canon_characters=server.CANON_CHARACTERS,
                 )
+                if already_affixed:
+                    results.append({"serial": serial, "status": "ok", "name": current_name})
+                    continue
                 results.append({"serial": serial, "status": "rename", "new_name": new_name})
                 logging.info(
                     f"IDENTITY-BATCH: Assigning unique name '{new_name}' to"
@@ -162,7 +221,7 @@ def register_identity_routes(app, server):
         payload, status = rename_character_profile(
             data.get("old_name"),
             data.get("new_name"),
-            race=data.get("race", "Unknown"),
+            race=data.get("race", UNKNOWN),
             context=data.get("context", ""),
             get_character_data_fn=server.get_character_data,
             save_character_data_fn=server.save_character_data,

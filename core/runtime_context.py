@@ -21,32 +21,16 @@ from services.event_service import save_campaign_history as save_campaign_histor
 from services.faction_service import get_faction_info
 from services.file_service import load_canon_characters as load_canon_characters_file
 from services.lore_geography_service import load_geography_data
-from services.mission_rules import cancel_mission as cancel_mission_service
-from services.mission_rules import create_mission as create_mission_service
-from services.mission_rules import format_mission_brief as format_mission_brief_service
-from services.mission_rules import get_active_mission_for_npc as get_active_mission_for_npc_service
-from services.mission_rules import list_missions as list_missions_service
-from services.mission_rules import (
-    maybe_create_mission_from_request as maybe_create_mission_from_request_service,
-)
-from services.mission_runtime_action_service import (
-    apply_mission_actions as apply_mission_actions_service,
-)
-from services.mission_runtime_action_service import (
-    apply_mission_personal_relation as apply_mission_personal_relation_service,
-)
-from services.mission_runtime_action_service import (
-    reconcile_pending_mission_transfers as reconcile_pending_mission_transfers_service,
-)
-from services.profile_access_service import (
+from services.mission_service import apply_mission_actions as apply_mission_actions_service
+from services.mission_service import format_mission_brief as format_mission_brief_service
+from services.mission_service import get_active_mission_for_npc as get_active_mission_for_npc_service
+from services.profile_generation_service import (
     generate_character_profile as generate_character_profile_service,
 )
-from services.profile_access_service import get_character_data as get_character_data_service
-from services.profile_persistence_service import save_character_data as save_character_data_service
-from services.profile_persistence_service import should_save_profile as should_save_profile_service
-from services.prompt_context_service import (
-    load_prompt_component as load_prompt_component_service,
-)
+from services.profile_generation_service import get_character_data as get_character_data_service
+from services.profile_store import save_character_data as save_character_data_service
+from services.profile_store import should_save_profile as should_save_profile_service
+from services.prompt_service import load_prompt_component as load_prompt_component_service
 from services.world_state_service import (
     classify_world_observation as classify_world_observation_service,
 )
@@ -89,7 +73,7 @@ class RuntimeState:
     ACTIVE_CAMPAIGN: str = "Default"
     CHARACTERS_DIR: str = ""
     EVENT_HISTORY: list = field(default_factory=list)
-    PROFILES_IN_PROGRESS: set = field(default_factory=set)
+    PROFILES_IN_PROGRESS: dict = field(default_factory=dict)
     LIVE_CONTEXTS: dict = field(default_factory=dict)
     PLAYER_CONTEXT: dict = field(default_factory=dict)
     LAST_NPC_NAME: str = None
@@ -225,63 +209,11 @@ class ServerRuntime:
 
         return f"RELATION: [{label}] [{bar_str}] ({relation:+} pts)"
 
-    def list_missions(self, status=None):
-        return list_missions_service(self.get_campaign_dir, status=status)
-
     def get_active_mission_for_npc(self, giver_name):
         return get_active_mission_for_npc_service(self.get_campaign_dir, giver_name)
 
     def format_mission_brief(self, mission, heading="CURRENT MISSION STATE"):
         return format_mission_brief_service(mission, heading=heading)
-
-    def create_mission(self, giver_name, giver_profile, **kwargs):
-        return create_mission_service(
-            self.get_campaign_dir,
-            giver_name,
-            giver_profile,
-            player_context=self.PLAYER_CONTEXT,
-            canon_characters=self.CANON_CHARACTERS,
-            world_state=self.WORLD_STATE,
-            **kwargs,
-        )
-
-    def maybe_create_mission_from_request(
-        self, giver_name, giver_profile, player_message, **kwargs
-    ):
-        return maybe_create_mission_from_request_service(
-            self.get_campaign_dir,
-            giver_name,
-            giver_profile,
-            player_message,
-            player_context=self.PLAYER_CONTEXT,
-            canon_characters=self.CANON_CHARACTERS,
-            world_state=self.WORLD_STATE,
-            **kwargs,
-        )
-
-    def cancel_mission(self, mission_id, reason="cancelled"):
-        return cancel_mission_service(self.get_campaign_dir, mission_id, reason=reason)
-
-    def apply_mission_personal_relation(self, giver_name, giver_storage_id, delta, _mission=None):
-        return apply_mission_personal_relation_service(
-            self.get_character_data,
-            self.save_character_data,
-            self.LIVE_CONTEXTS,
-            giver_name,
-            giver_storage_id,
-            delta,
-            self.GENERIC_CONFIG,
-            _mission,
-        )
-
-    def reconcile_pending_mission_transfers(self):
-        return reconcile_pending_mission_transfers_service(
-            self.get_campaign_dir,
-            self.PLAYER_CONTEXT,
-            live_contexts=self.LIVE_CONTEXTS,
-            canon_characters=self.CANON_CHARACTERS,
-            apply_personal_relation_fn=self.apply_mission_personal_relation,
-        )
 
     def update_world_index(self):
         self.WORLD_INDEX = refresh_world_index_core(self)
@@ -415,7 +347,6 @@ class ServerRuntime:
             self.generate_character_profile,
             self.save_character_data,
             self.should_save_profile,
-            self.load_prompt_component,
             request_id=request_id,
         )
 

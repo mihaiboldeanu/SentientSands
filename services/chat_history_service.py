@@ -1,8 +1,42 @@
 import logging
 import traceback
 
-from services.conversation_support import append_history_line, trim_history
+from services.conversation_support import split_speaker_line
 from services.memory_service import maybe_rollup_character_memory
+
+
+def trim_history(data_obj, limit=250):
+    if len(data_obj.get("ConversationHistory", [])) > limit:
+        data_obj["ConversationHistory"] = data_obj["ConversationHistory"][-limit:]
+
+
+def append_history_line(data_obj, line, limit=250):
+    data_obj.setdefault("ConversationHistory", []).append(line)
+    trim_history(data_obj, limit=limit)
+
+
+def load_character_profile(
+    server,
+    char_datas,
+    name,
+    get_local_context_and_id,
+    *,
+    allow_generation,
+    char_id=None,
+    request_id=None,
+):
+    if name in char_datas:
+        return char_datas[name]
+    ctx, local_id = get_local_context_and_id(name)
+    resolved_id = char_id if char_id else local_id
+    char_datas[name] = server.get_character_data(
+        name,
+        ctx,
+        char_id=resolved_id,
+        skip_generate=not allow_generation,
+        request_id=request_id,
+    )
+    return char_datas[name]
 
 
 def _ensure_listener_profile(
@@ -13,14 +47,12 @@ def _ensure_listener_profile(
     allow_generation,
     request_id=None,
 ):
-    if name in char_datas:
-        return
-    ctx, sid = get_local_context_and_id(name)
-    char_datas[name] = server.get_character_data(
+    load_character_profile(
+        server,
+        char_datas,
         name,
-        ctx,
-        char_id=sid,
-        skip_generate=not allow_generation,
+        get_local_context_and_id,
+        allow_generation=allow_generation,
         request_id=request_id,
     )
 
@@ -55,15 +87,14 @@ def _record_response_event(
     player_faction,
     request_id=None,
 ):
-    if ":" in history_line:
-        header, msg = history_line.split(":", 1)
-        speaker_name = header.strip()
+    speaker_name, msg = split_speaker_line(history_line)
+    if speaker_name:
         speaker_faction = char_datas.get(speaker_name, {}).get("Faction", "None")
         server.record_event_to_history(
             "CHAT",
             speaker_name,
             player_name,
-            msg.strip(),
+            msg,
             actor_faction=speaker_faction,
             target_faction=player_faction,
             request_id=request_id,
@@ -79,6 +110,56 @@ def _record_response_event(
         target_faction=player_faction,
         request_id=request_id,
     )
+
+
+def _build_listener_prefix(time_prefix, name, npcs, player_name, mode_action):
+    overheard_tag = "(Overheard) " if name not in npcs else ""
+    return f"{time_prefix}{overheard_tag}{player_name}{mode_action}: "
+
+
+def _append_listener_history(char_data, player_line, history_lines, time_prefix, name, npcs):
+    append_history_line(char_data, player_line)
+    overheard_tag = "(Overheard) " if name not in npcs else ""
+    for history_line in history_lines:
+        append_history_line(char_data, f"{time_prefix}{overheard_tag}{history_line}")
+
+
+def _record_chat_events(
+    server,
+    history_lines,
+    primary_npc,
+    player_name,
+    char_datas,
+    primary_faction,
+    player_faction,
+    request_id=None,
+):
+    for history_line in history_lines:
+        _record_response_event(
+            server,
+            history_line,
+            primary_npc,
+            player_name,
+            char_datas,
+            primary_faction,
+            player_faction,
+            request_id=request_id,
+        )
+
+
+def _save_listener_profile(server, name, char_data, request_id=None):
+    storage_id = char_data.get("ID", name)
+    has_history = len(char_data.get("ConversationHistory", [])) > 0
+    if char_data.get("_transient") and not has_history:
+        logging.warning(
+            "[%s] SKIP SAVE: %s is using a transient fallback profile with no history."
+            + " Blocking disk override.",
+            request_id,
+            name,
+        )
+        return
+    if server.should_save_profile(name, storage_id, char_data):
+        server.save_character_data(storage_id, char_data)
 
 
 def persist_chat_history(
@@ -110,10 +191,18 @@ def persist_chat_history(
     )
 
     history_lines = _build_history_lines(primary_npc, content, actions)
+    _record_chat_events(
+        server,
+        history_lines,
+        primary_npc,
+        player_name,
+        char_datas,
+        primary_faction,
+        player_faction,
+        request_id=request_id,
+    )
     for name in listeners:
         try:
-            is_overhearing = name not in npcs
-            overheard_tag = "(Overheard) " if is_overhearing else ""
             allow_generation = name in (rich_profile_names or set())
             _ensure_listener_profile(
                 server,
@@ -123,26 +212,15 @@ def persist_chat_history(
                 allow_generation,
                 request_id=request_id,
             )
-            append_history_line(
+            _append_listener_history(
                 char_datas[name],
-                f"{time_prefix}{overheard_tag}{player_name}{mode_action}: {player_message}",
+                _build_listener_prefix(time_prefix, name, npcs, player_name, mode_action)
+                + player_message,
+                history_lines,
+                time_prefix,
+                name,
+                npcs,
             )
-
-            for history_line in history_lines:
-                append_history_line(
-                    char_datas[name],
-                    f"{time_prefix}{overheard_tag}{history_line}",
-                )
-                _record_response_event(
-                    server,
-                    history_line,
-                    primary_npc,
-                    player_name,
-                    char_datas,
-                    primary_faction,
-                    player_faction,
-                    request_id=request_id,
-                )
 
             if name == primary_npc:
                 maybe_rollup_character_memory(
@@ -152,18 +230,7 @@ def persist_chat_history(
                     request_id=request_id,
                 )
             trim_history(char_datas[name])
-
-            storage_id = char_datas[name].get("ID", name)
-            has_history = len(char_datas[name].get("ConversationHistory", [])) > 0
-            if char_datas[name].get("_transient") and not has_history:
-                logging.warning(
-                    "[%s] SKIP SAVE: %s is using a transient fallback profile with no history."
-                    + " Blocking disk override.",
-                    request_id,
-                    name,
-                )
-            elif server.should_save_profile(name, storage_id, char_datas[name]):
-                server.save_character_data(storage_id, char_datas[name])
+            _save_listener_profile(server, name, char_datas[name], request_id=request_id)
         except Exception as exc:
             logging.error(
                 "[%s] CHAT HISTORY PERSIST FAILED for listener %s: %s",
@@ -174,4 +241,4 @@ def persist_chat_history(
             logging.debug(traceback.format_exc())
 
 
-__all__ = ["persist_chat_history"]
+__all__ = ["append_history_line", "load_character_profile", "persist_chat_history", "trim_history"]

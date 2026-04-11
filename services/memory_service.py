@@ -1,31 +1,15 @@
 import logging
-import re
 
 from config import LONG_TERM_MEM, MEMORY_CONFIG, SHORT_TERM_MEM
 from services.llm_service import robust_json_parse
+from services.utils import clean_memory_line, clip_text
 
 
-def _clean_memory_line(line):
-    text = re.sub(r"\[Day \d+(?:, \d+:\d+)?\]\s*", "", str(line or "")).strip()
-    text = re.sub(r"\[\s*(?:ACTION|TASK):[^\]]+\]", "", text).strip()
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
-
-
-def _clip_text(text, max_chars=140):
-    text = re.sub(r"\s+", " ", str(text or "").strip())
-    if len(text) <= max_chars:
-        return text
-
-    for marker in [". ", "! ", "? ", "; ", ", "]:
-        idx = text.rfind(marker, 0, max_chars)
-        if idx > 35:
-            return text[: idx + 1].strip()
-
-    idx = text.rfind(" ", 0, max_chars - 3)
-    if idx > 20:
-        return text[:idx].strip() + "..."
-    return text[: max_chars - 3].strip() + "..."
+def _load_prompt_component(server, filename, default_text=""):
+    loader = getattr(server, "load_prompt_component", None)
+    if callable(loader):
+        return loader(filename, default_text)
+    return default_text
 
 
 def _normalize_memory_codes(values, code_map):
@@ -52,14 +36,14 @@ def _normalize_memory_codes(values, code_map):
 
 
 def _render_summary_bullets(bullets):
-    cleaned = [_clip_text(bullet, 220) for bullet in bullets or []]
+    cleaned = [clip_text(bullet, 220) for bullet in bullets or []]
     cleaned = [bullet for bullet in cleaned if bullet]
     if not cleaned:
         return ""
     return "Remembered interaction beats:\n" + "\n".join(f"- {bullet}" for bullet in cleaned)
 
 
-def _build_memory_prompt(name, char_data, chunk_lines, existing_summary="", compact=False):
+def _build_memory_prompt(server, name, char_data, chunk_lines, existing_summary="", compact=False):
     race = char_data.get("Race", "Unknown")
     faction = char_data.get("Faction", "Unknown")
     job = char_data.get("Job", "None")
@@ -67,46 +51,25 @@ def _build_memory_prompt(name, char_data, chunk_lines, existing_summary="", comp
     memory_mode = "compress" if compact else "summarize"
     lines_text = "\n".join(chunk_lines)
     summary_text = existing_summary.strip() or "(none)"
+    system_template = _load_prompt_component(server, "prompt_memory_system.txt", "")
+    user_template = _load_prompt_component(server, "prompt_memory_user.txt", "")
     return [
         {
             "role": "system",
-            "content": (
-                "You are a Kenshi memory archivist. "
-                "Return ONLY valid JSON. "
-                "Summaries must be short, grounded, and emotionally useful for future dialogue. "
-                "When compressing, preserve the important relationship thread, "
-                "agreements, threats, missions, debts, and shifts in trust. "
-                "Drop repetitive trade chatter, repeated lines, "
-                "and minor filler."
-            ),
+            "content": system_template,
         },
         {
             "role": "user",
-            "content": f"""Task: {memory_mode} this NPC memory chunk for "{name}".
-
-NPC CONTEXT:
-- Race: {race}
-- Faction: {faction}
-- Job: {job}
-- Relation to player: {relation}
-
-EXISTING MEMORY SUMMARY:
-{summary_text}
-
-CONVERSATION LINES:
-{lines_text}
-
-Return JSON only with keys:
-- "SummaryBullet": one concise bullet point, no leading dash
-
-Rules:
-- Do not invent facts not supported by the lines.
-- Prefer concrete relationship changes, agreements, "
-"mission progress, threats, favors, and betrayals.
-- Avoid repeating item-by-item trade listings unless "
-"they change the relationship or mission state.
-- Keep the summary grounded and specific.
-""",
+            "content": user_template.format(
+                memory_mode=memory_mode,
+                name=name,
+                race=race,
+                faction=faction,
+                job=job,
+                relation=relation,
+                summary_text=summary_text,
+                lines_text=lines_text,
+            ),
         },
     ]
 
@@ -126,7 +89,7 @@ def _merge_memory_state(char_data):
     memories["summary_cursor"] = max(0, int(memories.get("summary_cursor", 0) or 0))
     memories["summary_bullets"] = [
         bullet
-        for bullet in (_clip_text(item, 240) for item in memories.get("summary_bullets", []))
+        for bullet in (clip_text(item, 240) for item in memories.get("summary_bullets", []))
         if bullet
     ]
     char_data["memories"] = memories
@@ -134,7 +97,7 @@ def _merge_memory_state(char_data):
 
 
 def _store_memory_result(memories, result):
-    bullet = _clip_text(result.get("SummaryBullet", ""), 240)
+    bullet = clip_text(result.get("SummaryBullet", ""), 240)
     if bullet:
         memories.setdefault("summary_bullets", []).append(bullet)
 
@@ -155,6 +118,7 @@ def _compress_summary_bullets(server, name, char_data, memories, request_id=None
         return False
 
     prompt = _build_memory_prompt(
+        server,
         name,
         char_data,
         summary_bullets,
@@ -172,9 +136,9 @@ def _compress_summary_bullets(server, name, char_data, memories, request_id=None
         parsed = None
 
     if not parsed:
-        compressed = _clip_text(response, 220)
+        compressed = clip_text(response, 220)
     else:
-        compressed = _clip_text(parsed.get("SummaryBullet", ""), 220)
+        compressed = clip_text(parsed.get("SummaryBullet", ""), 220)
     if not compressed:
         return False
 
@@ -202,7 +166,7 @@ def maybe_rollup_character_memory(server, name, char_data, request_id=None):
 
     while summary_cursor + chunk_lines <= target_end:
         chunk = [
-            _clean_memory_line(line)
+            clean_memory_line(line)
             for line in history[summary_cursor : summary_cursor + chunk_lines]
         ]
         chunk = [line for line in chunk if line]
@@ -218,6 +182,7 @@ def maybe_rollup_character_memory(server, name, char_data, request_id=None):
             summary_cursor + len(chunk),
         )
         prompt = _build_memory_prompt(
+            server,
             name,
             char_data,
             chunk,
@@ -234,7 +199,7 @@ def maybe_rollup_character_memory(server, name, char_data, request_id=None):
 
         if not result:
             result = {
-                "SummaryBullet": _clip_text(" ".join(chunk), 240),
+                "SummaryBullet": clip_text(" ".join(chunk), 240),
             }
 
         _store_memory_result(memories, result)

@@ -41,7 +41,8 @@ ACTION_SPECS = (
     ActionSpec("TAKE_ITEM", command_aliases=("take_item", "take")),
     ActionSpec("DROP_ITEM", command_aliases=("drop",)),
     ActionSpec("SPAWN_ITEM", command_aliases=("spawn",)),
-    ActionSpec("MISSION_UPDATE"),
+    ActionSpec("GRANT_MISSION"),
+    ActionSpec("UPDATE_MISSION", parse_aliases=("MISSION_UPDATE",)),
     ActionSpec("GIVE_ITEM"),
     ActionSpec("FACTION_RELATIONS", command_aliases=("relations",)),
     ActionSpec("ATTACK_TOWN"),
@@ -70,6 +71,7 @@ ACTION_CATEGORY_MEMBERS = {
             "GIVE_CATS",
             "TAKE_CATS",
             "DROP_ITEM",
+            "SPAWN_ITEM",
             "STAND_AT_SHOPKEEPER_NODE",
         }
     ),
@@ -130,13 +132,8 @@ ACTION_CATEGORY_MEMBERS = {
     ),
     "mission": frozenset(
         {
-            "TAKE_ITEM",
-            "TAKE_CATS",
-            "GIVE_ITEM",
-            "GIVE_CATS",
-            "SPAWN_ITEM",
-            "FACTION_RELATIONS",
-            "MISSION_UPDATE",
+            "GRANT_MISSION",
+            "UPDATE_MISSION",
         }
     ),
     "meta": frozenset(

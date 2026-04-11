@@ -1,0 +1,22 @@
+Task: {memory_mode} this NPC memory chunk for "{name}".
+
+NPC CONTEXT:
+- Race: {race}
+- Faction: {faction}
+- Job: {job}
+- Relation to player: {relation}
+
+EXISTING MEMORY SUMMARY:
+{summary_text}
+
+CONVERSATION LINES:
+{lines_text}
+
+Return JSON only with keys:
+- "SummaryBullet": one concise bullet point, no leading dash
+
+Rules:
+- Do not invent facts not supported by the lines.
+- Prefer concrete relationship changes, agreements, mission progress, threats, favors, and betrayals.
+- Avoid repeating item-by-item trade listings unless they change the relationship or mission state.
+- Keep the summary grounded and specific.

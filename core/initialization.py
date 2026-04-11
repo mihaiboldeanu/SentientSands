@@ -64,9 +64,11 @@ def ensure_campaign_seeded(server, campaign_dir):
                 "# Dynamic rumors generated for this campaign\n",
                 log_label="world_events.txt",
             )
+        from services.faction_service import ensure_faction_state_file
         from services.mission_store import ensure_mission_files
 
         ensure_mission_files(campaign_dir)
+        ensure_faction_state_file(campaign_dir)
     except Exception as exc:
         logging.error(f"Failed to seed campaign directory {campaign_dir}: {exc}")
 

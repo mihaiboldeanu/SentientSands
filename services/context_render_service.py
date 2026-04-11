@@ -1,42 +1,31 @@
+import logging
 import re
 
-from config import CHAT_CONFIG, LONG_TERM_MEM, SHORT_TERM_MEM
+from config import CHAT_CONFIG, CONTEXT_RENDER_OPTIONS, LONG_TERM_MEM, SHORT_TERM_MEM, STATE_LABELS
+from services.conversation_support import split_speaker_line
+from services.faction_service import get_faction_info
 from services.file_service import read_json_file
+from services.lore_geography_service import (
+    build_geography_summary,
+    find_geography_mentions,
+    get_geography_entry,
+    load_geography_data,
+)
+from services.lore_knowledge_service import build_faction_lore_summary
+from services.utils import clean_memory_line, clip_text, extract_environment_fields, format_distance
 
 _MAJOR_FACTIONS = None
+_HISTORY_TIMESTAMP_RE = re.compile(r"^\[Day \d+(?:, \d+:\d+)?\]\s*")
 
 
 def get_context_render_options(mode="talk", participant_count=1):
     mode = (mode or "talk").lower()
-    options = {
-        "include_stats": True,
-        "include_memories": True,
-        "include_inventory": True,
-        "include_nearby": True,
-        "inventory_limit": 12,
-        "nearby_limit": 8,
-        "skill_limit": 12,
-    }
+    options = dict(CONTEXT_RENDER_OPTIONS.get("default", {}))
 
-    if mode in {"whisper", "talk"}:
-        options.update(
-            {
-                "include_stats": False,
-                "include_inventory": False,
-                "include_nearby": False,
-                "skill_limit": 0,
-            }
-        )
-    elif mode == "yell":
-        options.update(
-            {
-                "include_stats": False,
-                "include_inventory": False,
-                "include_nearby": True,
-                "nearby_limit": 5 if participant_count > 1 else 3,
-                "skill_limit": 0,
-            }
-        )
+    if mode in CONTEXT_RENDER_OPTIONS:
+        options.update(CONTEXT_RENDER_OPTIONS[mode])
+        if mode == "yell":
+            options["nearby_limit"] = 5 if participant_count > 1 else 3
 
     return options
 
@@ -55,20 +44,340 @@ def _major_factions():
     return _MAJOR_FACTIONS
 
 
-def _render_state_lines(npc_name, ctx):
-    state_labels = {
-        "imprisoned": f"CRITICAL: {npc_name} is currently IMPRISONED."
-        + " They are locked up and cannot move freely. "
-        + "They should speak with desperation, resignation, or defiance.",
-        "enslaved": f"CRITICAL: {npc_name} is ENSLAVED and wearing shackles. "
-        + "They are bound to a master. "
-        + "They should speak with fear, exhaustion, or suppressed rage.",
-        "escaped-slave": f"CRITICAL: {npc_name} is an ESCAPED SLAVE - "
-        + "no longer chained but hunted. They should be paranoid, guarded, and desperate.",
-        "unconscious": f"CRITICAL: {npc_name} is UNCONSCIOUS and cannot speak.",
-        "dead": f"CRITICAL: {npc_name} is DEAD.",
+def format_player_status(player_ctx):
+    if not player_ctx:
+        return "No status data."
+
+    result = "PLAYER STATUS:\n"
+    result += f"- Race: {player_ctx.get('race', 'Unknown')}\n"
+    result += f"- Gender: {player_ctx.get('gender', 'male')}\n"
+
+    med = player_ctx.get("medical", {})
+    if med:
+        hunger = med.get("hunger", 300)
+        blood = med.get("blood", 100)
+        max_blood = med.get("max_blood", 100)
+        blood_pct = blood / max_blood if max_blood > 0 else 1.0
+        blood_rate = med.get("blood_rate", 0.0)
+        status = []
+
+        if hunger < 80:
+            status.append("STARVING")
+        elif hunger < 200:
+            status.append("VERY HUNGRY")
+        elif hunger < 250:
+            status.append("HUNGRY")
+
+        if blood_rate > 0.01:
+            status.append("BLEEDING")
+        elif blood_pct < 0.5:
+            status.append("CRITICAL BLOODLOSS")
+        elif blood_pct < 0.85:
+            status.append("INJURED")
+
+        result += f"- Condition: {', '.join(status) if status else 'Healthy/Fed'}\n"
+
+    result += f"- Money: {player_ctx.get('money', 0)} cats\n"
+    result += f"- Faction: {player_ctx.get('faction', 'Nameless')}\n"
+    return result
+
+
+def format_player_inventory(player_ctx, include_concealed=True, normalize_item_name_fn=None):
+    if not player_ctx:
+        return "No inventory data."
+
+    inventory = player_ctx.get("inventory", [])
+    if not inventory:
+        return "Inventory: Empty or not visible."
+
+    normalize_item_name_fn = normalize_item_name_fn or (lambda value: str(value or "").strip())
+    visible = {}
+    bag = {}
+    for item in inventory:
+        name = item.get("name", "Unknown Item")
+        count = item.get("count", 1)
+        equipped = item.get("equipped", False)
+        slot = item.get("slot", "none")
+        if equipped:
+            key = f"{name}|{slot.upper()}"
+            visible[key] = {
+                "name": name,
+                "slot": slot.upper(),
+                "count": int(visible.get(key, {}).get("count", 0)) + int(count or 1),
+            }
+        else:
+            key = normalize_item_name_fn(name)
+            bag[key] = {
+                "name": name,
+                "count": int(bag.get(key, {}).get("count", 0)) + int(count or 1),
+            }
+
+    visible_lines = [
+        f"- {entry['name']} (x{entry['count']}) [{entry['slot']}]" for entry in visible.values()
+    ]
+    bag_lines = [f"- {entry['name']} (x{entry['count']})" for entry in bag.values()]
+
+    result = "PLAYER EQUIPMENT & INVENTORY:\n"
+    result += (
+        "VISIBLE (Worn/Held):\n"
+        + ("\n".join(visible_lines) if visible_lines else "- Nothing visible.")
+        + "\n"
+    )
+    if include_concealed:
+        result += "CONCEALED (In Bag/Pack):\n" + (
+            "\n".join(bag_lines[:15]) if bag_lines else "- Bag appears empty."
+        )
+        if len(bag_lines) > 15:
+            result += f"\n- ... and {len(bag_lines) - 15} more items."
+    return result
+
+
+def collect_relevant_factions(player_context, participants):
+    factions = []
+    player_faction = (player_context or {}).get("faction")
+    if player_faction:
+        factions.append(player_faction)
+
+    for participant in participants:
+        if not participant:
+            continue
+        faction = participant.get("Faction") or participant.get("faction")
+        origin_faction = participant.get("OriginFaction") or participant.get("origin_faction")
+        if faction:
+            factions.append(faction)
+        if origin_faction and origin_faction != faction:
+            factions.append(origin_faction)
+
+    return factions
+
+
+def build_location_paragraph(player_context, geography_data=None):
+    if not player_context:
+        return (
+            "You are somewhere in the wasteland. "
+            "Public order is fragile and danger is always close."
+        )
+
+    env = player_context.get("environment", {})
+    if not isinstance(env, dict):
+        env = {}
+
+    town = env.get("town_name", "")
+    biome = env.get("biome", "")
+    building_name = env.get("building_name", "")
+    indoors = bool(env.get("indoors"))
+    geography_data = geography_data or load_geography_data()
+    entry = get_geography_entry(town, geography_data) if town else {}
+
+    details = []
+    if town:
+        details.append(f"in {town}")
+    elif biome:
+        details.append(f"in the {biome}")
+    else:
+        details.append("somewhere in the wasteland")
+
+    if indoors and building_name:
+        details.append(f"inside {building_name}")
+    elif indoors:
+        details.append("indoors")
+    elif town:
+        details.append("within town limits")
+
+    state_bits = []
+    if entry.get("controlling_faction"):
+        state_bits.append(f"under {entry['controlling_faction']} control")
+    if entry.get("status"):
+        state_bits.append(f"currently {entry['status']}")
+    if entry.get("law_level"):
+        state_bits.append(f"with {entry['law_level']} law")
+    hazards = entry.get("hazards", [])[:2]
+    hazard_note = f" Local hazards include {', '.join(hazards)}." if hazards else ""
+    biome_note = f" The surrounding region is {biome}." if biome and town else ""
+    state_note = f" This settlement is {' and '.join(state_bits)}." if state_bits else ""
+
+    return (
+        "You are currently "
+        + ", ".join(details)
+        + ". Let the immediate social setting, local law, and "
+        + "public danger shape your tone before distant world history."
+        + state_note
+        + biome_note
+        + hazard_note
+    )
+
+
+def build_geography_intel_block(player_context, current_topic="", geography_data=None):
+    geography_data = geography_data or load_geography_data()
+    mentions = find_geography_mentions(current_topic, geography_data, limit=2)
+    if not mentions:
+        return ""
+
+    env = (player_context or {}).get("environment", {})
+    current_town = env.get("town_name", "") if isinstance(env, dict) else ""
+    lines = []
+    for entry in mentions:
+        if current_town and entry.get("name", "").lower() == current_town.lower():
+            continue
+        lines.append(f"- {build_geography_summary(entry, detail='regional')}")
+    if not lines:
+        return ""
+    return "SETTLEMENT INTEL:\n" + "\n".join(lines[:2])
+
+
+def build_relevant_faction_lore(
+    relevant_factions,
+    player_faction_desc="",
+    get_faction_info_fn=get_faction_info,
+    max_factions=4,
+):
+    if not relevant_factions:
+        return ""
+
+    ordered = []
+    seen = set()
+    for faction in relevant_factions:
+        clean = (faction or "").strip()
+        if not clean or clean == "Unknown":
+            continue
+        key = clean.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        ordered.append(clean)
+
+    if not ordered:
+        return ""
+
+    if player_faction_desc.strip():
+        ordered = [f for f in ordered if f.lower() not in {"nameless", "player", "player's squad"}]
+
+    if not ordered:
+        return ""
+
+    ordered.sort(key=lambda faction: 0 if build_faction_lore_summary(faction, max_chars=0) else 1)
+
+    lore_lines = []
+    for faction in ordered[:max_factions]:
+        summary = build_faction_lore_summary(faction, max_chars=260)
+        if summary:
+            lore_lines.append(f"- {faction}: {summary}")
+        else:
+            lore_lines.append(f"- {get_faction_info_fn(faction)}")
+
+    return "RELEVANT FACTION LORE:\n" + "\n".join(lore_lines)
+
+
+def _extract_topic_keywords(current_topic):
+    words = re.findall(r"[A-Za-z']+", (current_topic or "").lower())
+    stop_words = {
+        "the",
+        "and",
+        "that",
+        "this",
+        "with",
+        "from",
+        "what",
+        "about",
+        "would",
+        "could",
+        "should",
+        "have",
+        "your",
+        "you",
+        "they",
+        "them",
+        "their",
+        "then",
+        "than",
+        "just",
+        "into",
+        "dont",
+        "can't",
+        "cant",
+        "will",
+        "shall",
+        "does",
+        "doesnt",
+        "is",
+        "are",
+        "was",
+        "were",
+        "for",
+        "not",
+        "but",
+        "how",
+        "why",
+        "who",
+        "where",
+        "when",
+        "tell",
+        "like",
+        "am",
+        "ama",
+        "going",
+        "answer",
     }
-    label = state_labels.get(ctx.get("character_state", "normal"))
+    seen = []
+    for word in words:
+        if len(word) < 4 or word in stop_words:
+            continue
+        if word not in seen:
+            seen.append(word)
+    return seen[:6]
+
+
+def build_relevant_events_block(
+    events_list,
+    mode,
+    current_topic="",
+    npc_names=None,
+    relevant_factions=None,
+    player_faction="",
+    location_terms=None,
+):
+    if not events_list:
+        return ""
+
+    mode = (mode or "talk").lower()
+    topic_keywords = _extract_topic_keywords(current_topic)
+    npc_names = [name.lower() for name in (npc_names or []) if name]
+    location_terms = [term.lower() for term in (location_terms or []) if term]
+    relevant_factions = [f.lower() for f in (relevant_factions or []) if f]
+    player_faction = (player_faction or "").lower()
+    non_player_factions = [f for f in relevant_factions if f != player_faction]
+
+    filtered = []
+    for event in events_list:
+        event_lower = event.lower()
+        topic_match = any(keyword in event_lower for keyword in topic_keywords)
+        npc_match = any(name in event_lower for name in npc_names)
+        faction_match = any(faction in event_lower for faction in non_player_factions)
+        location_match = any(term in event_lower for term in location_terms)
+
+        include = topic_match or npc_match or faction_match
+        if mode in ("ambient", "yell"):
+            include = include or location_match
+
+        if include:
+            filtered.append(clip_text(event, 180))
+
+    if not filtered:
+        return ""
+
+    max_items = 1 if mode in ("talk", "whisper") else 3
+    block = "WORLD STATUS & RUMORS (Hearsay):\n"
+    block += "The following are bits of gossip and recent news circulating in the wasteland. "
+    block += "Do NOT prioritize these over your core identity or immediate situation."
+    block += "Mention them only if relevant to the conversation.\n"
+    block += "\n".join(filtered[-max_items:])
+    return block
+
+
+def _render_state_lines(npc_name, ctx):
+    label = STATE_LABELS.get(ctx.get("character_state", "normal"))
+    if label:
+        label = label.format(npc_name=npc_name)
     return [label] if label else []
 
 
@@ -216,14 +525,15 @@ def _render_medical_lines(ctx):
 
 
 def _render_location_lines(ctx):
+    town, biome = extract_environment_fields(ctx)
     env = ctx.get("environment", {})
-    if not env:
+    if not town and not biome and not env:
         return []
     loc = []
     if env.get("indoors"):
         loc.append("Indoors")
-    if env.get("in_town"):
-        loc.append(f"In town ({env.get('town_name', 'Unknown')})")
+    if env.get("in_town") and town:
+        loc.append(f"In town ({town})")
     loc_str = ", ".join(str(x) for x in loc) if loc else ""
     return [f"- LOCATION: {loc_str}"] if loc_str else []
 
@@ -235,12 +545,7 @@ def _render_distance_lines(ctx):
         player_dist = None
     if player_dist is None:
         return []
-    if player_dist < 2.5:
-        dist_note = "Immediate handoff range"
-    elif player_dist <= 6.0:
-        dist_note = f"Close ({player_dist:.1f}m)"
-    else:
-        dist_note = f"Not in handoff range ({player_dist:.1f}m)"
+    dist_note = format_distance(player_dist)
     return [f"- PLAYER DISTANCE: {dist_note}"]
 
 
@@ -369,13 +674,7 @@ def _render_nearby_lines(ctx, player_context, nearby_limit):
     return lines
 
 
-def build_detailed_context_string(
-    npc_name, live_contexts, player_context, char_data=None, render_options=None
-):
-    ctx = _resolve_context_source(npc_name, live_contexts, char_data=char_data)
-    if not ctx:
-        return ""
-    render_options = render_options or get_context_render_options()
+def _parse_render_limits(render_options):
     try:
         inventory_limit = max(1, int(render_options.get("inventory_limit", 12)))
     except (TypeError, ValueError):
@@ -388,6 +687,10 @@ def build_detailed_context_string(
         skill_limit = max(0, int(render_options.get("skill_limit", 12)))
     except (TypeError, ValueError):
         skill_limit = 12
+    return inventory_limit, nearby_limit, skill_limit
+
+
+def _build_context_header(npc_name, ctx, char_data):
     lines = [f"CURRENT SITUATION of {npc_name}:"]
     identity = _resolve_identity_fields(ctx, char_data=char_data)
     lines.extend(_render_state_lines(npc_name, ctx))
@@ -402,6 +705,10 @@ def build_detailed_context_string(
             identity["money"],
         )
     )
+    return lines, identity
+
+
+def _build_stance_section(npc_name, ctx, player_context, identity):
     stance_notes = _build_stance_notes(
         npc_name,
         ctx,
@@ -411,10 +718,18 @@ def build_detailed_context_string(
         identity["faction_relation"],
         identity["personal_relation"],
     )
-    if stance_notes:
-        lines.append("STANCE TOWARD PLAYER:")
-        for note in stance_notes:
-            lines.append(f"- {note}")
+    if not stance_notes:
+        return []
+    lines = ["STANCE TOWARD PLAYER:"]
+    for note in stance_notes:
+        lines.append(f"- {note}")
+    return lines
+
+
+def _build_remaining_sections(
+    ctx, player_context, npc_name, render_options, inventory_limit, nearby_limit, skill_limit
+):
+    lines = []
     lines.extend(_render_medical_lines(ctx))
     lines.extend(_render_location_lines(ctx))
     lines.extend(_render_distance_lines(ctx))
@@ -426,33 +741,33 @@ def build_detailed_context_string(
         lines.extend(_render_inventory_lines(npc_name, ctx, inventory_limit))
     if render_options.get("include_nearby", True):
         lines.extend(_render_nearby_lines(ctx, player_context, nearby_limit))
-    return "\n".join(lines)
+    return lines
 
 
-def _clean_memory_line(line):
-    if not line:
+def build_detailed_context_string(
+    npc_name, live_contexts, player_context, char_data=None, render_options=None
+):
+    ctx = _resolve_context_source(npc_name, live_contexts, char_data=char_data)
+    if not ctx:
         return ""
-    cleaned = re.sub(r"\[Day \d+(?:, \d+:\d+)?\]\s*", "", str(line)).strip()
-    cleaned = cleaned.replace("(Overheard) ", "")
-    cleaned = re.sub(r"\[\s*(?:ACTION|TASK):[^\]]+\]", "", cleaned).strip()
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    return cleaned
 
+    render_options = render_options or get_context_render_options()
+    inventory_limit, nearby_limit, skill_limit = _parse_render_limits(render_options)
 
-def _clip_memory_text(text, max_chars=120):
-    text = re.sub(r"\s+", " ", (text or "").strip())
-    if len(text) <= max_chars:
-        return text
-
-    for marker in [". ", "! ", "? ", "; ", ", "]:
-        idx = text.rfind(marker, 0, max_chars)
-        if idx > 35:
-            return text[: idx + 1].strip()
-
-    idx = text.rfind(" ", 0, max_chars - 3)
-    if idx > 20:
-        return text[:idx].strip() + "..."
-    return text[: max_chars - 3].strip() + "..."
+    lines, identity = _build_context_header(npc_name, ctx, char_data)
+    lines.extend(_build_stance_section(npc_name, ctx, player_context, identity))
+    lines.extend(
+        _build_remaining_sections(
+            ctx,
+            player_context,
+            npc_name,
+            render_options,
+            inventory_limit,
+            nearby_limit,
+            skill_limit,
+        )
+    )
+    return "\n".join(lines)
 
 
 def summarize_conversation_history(history, max_points=4):
@@ -462,7 +777,7 @@ def summarize_conversation_history(history, max_points=4):
     cleaned_lines = []
     seen = set()
     for raw_line in history[-40:]:
-        cleaned = _clean_memory_line(raw_line)
+        cleaned = clean_memory_line(raw_line)
         if not cleaned or cleaned in seen:
             continue
         seen.add(cleaned)
@@ -476,12 +791,55 @@ def summarize_conversation_history(history, max_points=4):
     for line in selected:
         if ":" in line:
             speaker, message = line.split(":", 1)
-            summary_points.append(
-                f"- {speaker.strip()} said: {_clip_memory_text(message.strip(), 110)}"
-            )
+            summary_points.append(f"- {speaker.strip()} said: {clip_text(message.strip(), 110)}")
         else:
-            summary_points.append(f"- {_clip_memory_text(line, 120)}")
+            summary_points.append(f"- {clip_text(line, 120)}")
     return "Remembered interaction beats:\n" + "\n".join(summary_points)
+
+
+def _clean_history_prompt_line(line):
+    cleaned = _HISTORY_TIMESTAMP_RE.sub("", str(line or "").strip())
+    return re.sub(r"^\(Overheard\)\s*", "", cleaned).strip()
+
+
+def _is_player_history_line(line, player_name):
+    if not player_name:
+        return False
+    pattern = rf"^{re.escape(str(player_name).strip())}(?:\s+\[[^\]]+\])?:\s*"
+    return bool(re.match(pattern, str(line or "").strip()))
+
+
+def build_recent_history_messages(data, player_name, raw_line_limit=None):
+    if raw_line_limit is None:
+        raw_line_limit = int(CHAT_CONFIG.get("npc_profile_history_lines", 8))
+
+    history = data.get("ConversationHistory", [])
+    if not isinstance(history, list) or not history:
+        return []
+
+    messages = []
+    current_role = None
+    current_lines = []
+    for raw_line in history[-raw_line_limit:]:
+        cleaned = _clean_history_prompt_line(raw_line)
+        if not cleaned:
+            continue
+
+        role = "user" if _is_player_history_line(cleaned, player_name) else "assistant"
+        speaker, text = split_speaker_line(cleaned)
+        content = cleaned if speaker else text
+        if not content:
+            continue
+
+        if role != current_role and current_lines:
+            messages.append({"role": current_role, "content": "\n".join(current_lines)})
+            current_lines = []
+        current_role = role
+        current_lines.append(content)
+
+    if current_role and current_lines:
+        messages.append({"role": current_role, "content": "\n".join(current_lines)})
+    return messages
 
 
 def build_memory_prompt_sections(data, raw_line_limit=None):
@@ -497,8 +855,6 @@ def build_memory_prompt_sections(data, raw_line_limit=None):
     if history:
         recent_lines = history[-raw_line_limit:]
         sections["recent"] = "[RECENT EXCHANGES]\n" + "\n".join(recent_lines)
-    else:
-        sections["recent"] = "[RECENT EXCHANGES]\n(No prior conversation recorded)"
 
     return sections
 
@@ -513,8 +869,16 @@ def build_memory_prompt_block(data, raw_line_limit=None):
 
 __all__ = [
     "build_detailed_context_string",
+    "build_geography_intel_block",
+    "build_location_paragraph",
+    "build_recent_history_messages",
     "build_memory_prompt_block",
     "build_memory_prompt_sections",
+    "build_relevant_events_block",
+    "build_relevant_faction_lore",
+    "collect_relevant_factions",
+    "format_player_inventory",
+    "format_player_status",
     "get_context_render_options",
     "summarize_conversation_history",
 ]

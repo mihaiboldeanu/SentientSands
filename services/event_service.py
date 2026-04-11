@@ -3,12 +3,14 @@ import os
 import re
 import time
 
+from config import EVENT_CONFIG
 from services.file_service import (
     append_text_file,
     read_text_lines,
     write_json_file,
     write_text_file,
 )
+from services.utils import display_faction
 
 
 def save_campaign_history(event_history, get_campaign_dir):
@@ -51,12 +53,6 @@ def _request_prefix(request_id=None):
     return f"[{request_id}] " if request_id else ""
 
 
-def _display_faction(faction, player_faction):
-    if faction == "Nameless" or faction == player_faction:
-        return f"Player's Squad: {player_faction}"
-    return faction
-
-
 def _display_actor_target(actor, target, actor_faction, target_faction):
     actor_part = (
         f"{actor} ({actor_faction})" if actor_faction and actor_faction != "None" else actor
@@ -86,8 +82,8 @@ def _build_event_record(
     get_current_time_prefix,
 ):
     player_faction = player_context.get("faction", "Nameless")
-    actor_display = _display_faction(actor_faction, player_faction)
-    target_display = _display_faction(target_faction, player_faction)
+    actor_display = display_faction(actor_faction, player_faction)
+    target_display = display_faction(target_faction, player_faction)
     actor_part, target_part = _display_actor_target(actor, target, actor_display, target_display)
     location = _resolve_event_location(player_context)
     time_str = get_current_time_prefix().strip()
@@ -117,7 +113,7 @@ def _record_duplicate_state(last_state_log, state_lock, state_key, msg):
         if last_state_log.get(state_key) == msg:
             return True
         last_state_log[state_key] = msg
-        if len(last_state_log) > 2000:
+        if len(last_state_log) > EVENT_CONFIG["max_state_log"]:
             last_state_log.clear()
     return False
 
@@ -126,12 +122,15 @@ def _record_event_throttle(event_throttle, throttle_lock, throttle_key):
     now = time.time()
     with throttle_lock:
         last_time = event_throttle.get(throttle_key, 0)
-        if now - last_time < 30.0:
+        if now - last_time < EVENT_CONFIG["throttle_seconds"]:
             return True
         event_throttle[throttle_key] = now
-        if len(event_throttle) > 1000:
+        if len(event_throttle) > EVENT_CONFIG["max_throttle_entries"]:
             old_keys = [
-                key for key, _ in sorted(event_throttle.items(), key=lambda item: item[1])[:500]
+                key
+                for key, _ in sorted(event_throttle.items(), key=lambda item: item[1])[
+                    : EVENT_CONFIG["max_throttle_entries"] // 2
+                ]
             ]
             for key in old_keys:
                 event_throttle.pop(key, None)
@@ -218,8 +217,8 @@ def _store_event_history_entry(
         target_faction,
         request_id=request_id,
     )
-    if len(event_history) > 500:
-        del event_history[:-500]
+    if len(event_history) > EVENT_CONFIG["max_history"]:
+        del event_history[: -EVENT_CONFIG["max_history"]]
     return global_event_counter
 
 
@@ -254,14 +253,17 @@ def _load_recent_rumors_block(world_events_path):
         return ""
     try:
         rumor_lines = []
+        recent_count = 2 * EVENT_CONFIG["min_events_for_synthesis"]
         for line in read_text_lines(world_events_path, default=[], log_label="world_events.txt")[
-            -20:
+            -recent_count:
         ]:
             match = re.search(r"\[RUMOR:\s*(.*?)\]", line)
             if match:
                 rumor_lines.append(f"- {match.group(1).strip()}")
         if rumor_lines:
-            return "\nPREVIOUS RUMORS (Do NOT repeat these):\n" + "\n".join(rumor_lines[-5:])
+            return "\nPREVIOUS RUMORS (Do NOT repeat these):\n" + "\n".join(
+                rumor_lines[-EVENT_CONFIG["min_events_for_synthesis"] :]
+            )
     except Exception:
         return ""
     return ""
@@ -321,6 +323,81 @@ def _persist_world_rumor(
     return None
 
 
+def _check_event_preconditions(msg):
+    if not msg:
+        return False
+    return True
+
+
+def _check_event_filters(
+    event_record,
+    last_state_log,
+    state_lock,
+    event_throttle,
+    throttle_lock,
+    etype,
+    msg,
+    request_id=None,
+):
+    state_key = f"{event_record['target_part']}|{etype}"
+    if _record_duplicate_state(last_state_log, state_lock, state_key, msg):
+        _log_event_status(event_record["capture_summary"], "duplicate_state", request_id=request_id)
+        return False
+
+    throttle_key = f"{etype}|{event_record['actor_part']}|{event_record['target_part']}|{msg}"
+    if _record_event_throttle(event_throttle, throttle_lock, throttle_key):
+        _log_event_status(event_record["capture_summary"], "throttled", request_id=request_id)
+        return False
+
+    return True
+
+
+def _should_skip_event_type(etype, event_record, request_id=None):
+    if etype in EVENT_CONFIG["ignored_event_types"]:
+        _log_event_status(event_record["capture_summary"], "ignored", request_id=request_id)
+        return True
+    return False
+
+
+def _log_and_store_event(
+    event_record,
+    get_campaign_dir,
+    event_history,
+    save_campaign_history_fn,
+    world_state_update_fn,
+    etype,
+    actor,
+    target,
+    msg,
+    actor_faction,
+    target_faction,
+    global_event_counter,
+    request_id=None,
+):
+    _append_global_event_log(
+        get_campaign_dir,
+        event_record["event_text"],
+        event_record["capture_summary"],
+        request_id=request_id,
+    )
+
+    return _store_event_history_entry(
+        event_history,
+        event_record["event_text"],
+        global_event_counter=global_event_counter,
+        save_campaign_history_fn=save_campaign_history_fn,
+        world_state_update_fn=world_state_update_fn,
+        etype=etype,
+        actor=actor,
+        target=target,
+        msg=msg,
+        actor_faction=actor_faction,
+        target_faction=target_faction,
+        capture_summary=event_record["capture_summary"],
+        request_id=request_id,
+    )
+
+
 def record_event_to_history(
     etype,
     actor,
@@ -342,7 +419,7 @@ def record_event_to_history(
     request_id=None,
 ):
     """Centralized helper to record events for both the log and narrative synthesis."""
-    if not msg:
+    if not _check_event_preconditions(msg):
         return global_event_counter
 
     event_record = _build_event_record(
@@ -355,40 +432,35 @@ def record_event_to_history(
         player_context,
         get_current_time_prefix,
     )
-    state_key = f"{event_record['target_part']}|{etype}"
-    if _record_duplicate_state(last_state_log, state_lock, state_key, msg):
-        _log_event_status(event_record["capture_summary"], "duplicate_state", request_id=request_id)
+
+    if not _check_event_filters(
+        event_record,
+        last_state_log,
+        state_lock,
+        event_throttle,
+        throttle_lock,
+        etype,
+        msg,
+        request_id,
+    ):
         return global_event_counter
 
-    throttle_key = f"{etype}|{event_record['actor_part']}|{event_record['target_part']}|{msg}"
-    if _record_event_throttle(event_throttle, throttle_lock, throttle_key):
-        _log_event_status(event_record["capture_summary"], "throttled", request_id=request_id)
+    if _should_skip_event_type(etype, event_record, request_id):
         return global_event_counter
 
-    _append_global_event_log(
+    return _log_and_store_event(
+        event_record,
         get_campaign_dir,
-        event_record["event_text"],
-        event_record["capture_summary"],
-        request_id=request_id,
-    )
-
-    if etype == "looting":
-        _log_event_status(event_record["capture_summary"], "ignored_looting", request_id=request_id)
-        return global_event_counter
-
-    return _store_event_history_entry(
         event_history,
-        event_record["event_text"],
-        global_event_counter=global_event_counter,
-        save_campaign_history_fn=save_campaign_history_fn,
-        world_state_update_fn=world_state_update_fn,
-        etype=etype,
-        actor=actor,
-        target=target,
-        msg=msg,
-        actor_faction=actor_faction,
-        target_faction=target_faction,
-        capture_summary=event_record["capture_summary"],
+        save_campaign_history_fn,
+        world_state_update_fn,
+        etype,
+        actor,
+        target,
+        msg,
+        actor_faction,
+        target_faction,
+        global_event_counter,
         request_id=request_id,
     )
 
@@ -404,7 +476,7 @@ def generate_global_narrative_thread(
     send_to_pipe,
     request_id=None,
 ):
-    min_needed = 5
+    min_needed = EVENT_CONFIG["min_events_for_synthesis"]
     if len(event_history) < min_needed:
         logging.warning(
             f"NARRATIVE: Not enough events to synthesize (have {len(event_history)},"
@@ -445,7 +517,7 @@ def generate_global_narrative_thread(
         return None
 
     rumor_text = _normalize_rumor_text(rumor_text)
-    if len(rumor_text) <= 10:
+    if len(rumor_text) <= EVENT_CONFIG["min_rumor_length"]:
         return None
 
     return _persist_world_rumor(

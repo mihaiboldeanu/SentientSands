@@ -1,17 +1,20 @@
 import logging
-import re
 import traceback
 from dataclasses import dataclass
 from typing import Any
 
 from config import CHAT_CONFIG
-from services.action_registry import TRANSFER_ACTION_CANONICALS, dedupe_actions
+from services.action_registry import (
+    TRANSFER_ACTION_CANONICALS,
+    dedupe_actions,
+    format_action_tag,
+    resolve_command_alias,
+)
 from services.chat_history_service import persist_chat_history
 from services.chat_participant_service import prepare_chat_participants
-from services.chat_prompt_service import build_chat_prompt_bundle
 from services.conversation_support import (
     apply_judgment_effects,
-    build_debug_command_response,
+    extract_action_keyword,
     extract_actions_and_judgments,
     filter_visible_response,
 )
@@ -21,7 +24,9 @@ from services.debug_log_service import (
     write_llm_debug_log,
     write_llm_debug_short_log,
 )
-from services.profile_persistence_service import extract_id_from_context
+from services.profile_identity_service import extract_id_from_context
+from services.prompt_service import build_chat_prompt_bundle
+from services.utils import is_within_distance
 
 SAFE_HANDOFF_DISTANCE = CHAT_CONFIG["safe_handoff_distance"]
 
@@ -42,15 +47,18 @@ class ChatRequest:
     primary_id: Any
 
 
-def _parse_action_keyword(action):
-    text = str(action or "").strip()
-    if not (text.startswith("[") and text.endswith("]")):
-        return ""
-    inner = text[1:-1].strip()
-    inner = re.sub(r"^(ACTION|TASK|TAG):\s*", "", inner, flags=re.IGNORECASE).strip()
-    if ":" in inner:
-        inner = inner.split(":", 1)[0].strip()
-    return inner.upper()
+@dataclass
+class ChatDebugContext:
+    primary_npc: str
+    mode: str
+    npcs: list[str]
+    listeners: list[str]
+    primary_mission: dict | None
+    prompt_summary: str
+    history_message_count: int
+    player_message: str
+    debug_short_log: str
+    debug_enabled: bool
 
 
 def _filter_distance_unsafe_actions(actions, player_dist):
@@ -59,13 +67,13 @@ def _filter_distance_unsafe_actions(actions, player_dist):
     except Exception:
         return actions, False
 
-    if distance <= SAFE_HANDOFF_DISTANCE:
+    if is_within_distance(distance, SAFE_HANDOFF_DISTANCE):
         return actions, False
 
     filtered = []
     blocked = False
     for action in actions or []:
-        keyword = _parse_action_keyword(action)
+        keyword = extract_action_keyword(action)
         if keyword in TRANSFER_ACTION_CANONICALS:
             blocked = True
             continue
@@ -73,52 +81,108 @@ def _filter_distance_unsafe_actions(actions, player_dist):
     return filtered, blocked
 
 
+def _build_debug_command_response(player_message, player_context):
+    cmd_parts = player_message[1:].split(" ", 1)
+    cmd = cmd_parts[0].lower()
+    args = cmd_parts[1].strip() if len(cmd_parts) > 1 else ""
+
+    if cmd in {"help", "commands"}:
+        help_text = (
+            "[DEBUG] Available test commands:\n"
+            + "/take, /attack, /follow, /idle, /patrol, /join, /leave, /free, /breakout,\n"
+            + "/move, /movefast, /home, /shop, /raid [Town], "
+            + "/travel [Town], /medic, /rescue, /repair,\n"
+            + "/notify [msg], /give_cats [n], /take_cats [n], /drop [item],\n"
+            + "/take_item [item], /spawn [Templ|Name|Desc], /relations [Fact] [n], /task [TASK]"
+        )
+        return {"text": help_text, "actions": []}, 200
+
+    if cmd == "take":
+        inventory = player_context.get("inventory", [])
+        if inventory:
+            item_name = inventory[0].get("name", "Unknown Item")
+            action = format_action_tag("TAKE_ITEM", item_name, prefer_command_format=True)
+            return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
+        return {
+            "text": "[DEBUG] Error: Player inventory is empty or unknown. "
+            + "Call /context to refresh.",
+            "actions": [],
+        }, 200
+
+    if cmd == "relations":
+        relation_parts = args.rsplit(" ", 1)
+        if len(relation_parts) == 2:
+            action = format_action_tag(
+                "FACTION_RELATIONS",
+                f"{relation_parts[0].strip()}: {relation_parts[1].strip()}",
+                prefer_command_format=True,
+            )
+            return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
+        return None
+
+    if cmd == "task":
+        action = f"[TASK: {args.upper()}]"
+        logging.info("TEST COMMAND: %s -> %s", cmd, action)
+        return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
+
+    canonical = resolve_command_alias(cmd)
+    if not canonical:
+        return None
+
+    action = format_action_tag(canonical, args, prefer_command_format=True)
+    logging.info("TEST COMMAND: %s -> %s", cmd, action)
+    return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
+
+
+def _build_debug_context(request, participants, prompt_bundle):
+    return ChatDebugContext(
+        primary_npc=request.primary_npc,
+        mode=request.mode,
+        npcs=participants.npcs,
+        listeners=participants.listeners,
+        primary_mission=prompt_bundle.primary_mission,
+        prompt_summary=prompt_bundle.prompt_summary,
+        history_message_count=prompt_bundle.history_message_count,
+        player_message=request.player_message,
+        debug_short_log=prompt_bundle.debug_short_log,
+        debug_enabled=prompt_bundle.debug_enabled,
+    )
+
+
 def _write_short_debug_snapshot(
     server,
-    debug_short_log,
-    primary_npc,
-    mode,
-    npcs,
-    listeners,
-    primary_mission,
-    prompt_summary,
-    recent_exchanges,
-    player_message,
+    debug_ctx,
+    *,
     content=None,
     mission_result=None,
     failed=False,
     request_id=None,
-    debug_enabled=True,
 ):
     write_llm_debug_short_log(
-        debug_short_log,
-        primary_npc,
-        mode,
-        npcs,
-        listeners,
+        debug_ctx.debug_short_log,
+        debug_ctx.primary_npc,
+        debug_ctx.mode,
+        debug_ctx.npcs,
+        debug_ctx.listeners,
         build_compact_player_summary(server.PLAYER_CONTEXT),
         build_compact_inventory_summary(server.PLAYER_CONTEXT),
-        server.format_mission_brief(primary_mission)
-        if primary_mission
+        server.format_mission_brief(debug_ctx.primary_mission)
+        if debug_ctx.primary_mission
         else "[CURRENT MISSION STATE]\nNone",
-        prompt_summary,
-        len([line for line in str(recent_exchanges or "").splitlines() if line.strip()]),
-        player_message,
+        debug_ctx.prompt_summary,
+        debug_ctx.history_message_count,
+        debug_ctx.player_message,
         content=content,
         mission_result=mission_result,
         failed=failed,
         request_id=request_id,
-        enabled=debug_enabled,
+        enabled=debug_ctx.debug_enabled,
     )
 
 
-def _build_postprocess_fallback_payload(server, request, participants, prompt_bundle, content, exc):
-    logging.error(
-        "[%s] CHAT POSTPROCESS FAILED for %s: %s", request.request_id, request.primary_npc, exc
-    )
-    logging.debug(traceback.format_exc())
+def _safe_visible_response(content, request, participants):
     try:
-        visible_content = filter_visible_response(
+        return filter_visible_response(
             content or "...",
             request.mode,
             participants.npcs,
@@ -128,23 +192,23 @@ def _build_postprocess_fallback_payload(server, request, participants, prompt_bu
         )
     except Exception:
         visible_content = str(content or "...").strip() or "..."
-        visible_content = visible_content[:500]
+        return visible_content[:500]
+
+
+def _build_postprocess_fallback_payload(server, request, participants, prompt_bundle, content, exc):
+    logging.error(
+        "[%s] CHAT POSTPROCESS FAILED for %s: %s", request.request_id, request.primary_npc, exc
+    )
+    logging.debug(traceback.format_exc())
+    visible_content = _safe_visible_response(content, request, participants)
+    debug_ctx = _build_debug_context(request, participants, prompt_bundle)
 
     try:
         _write_short_debug_snapshot(
             server,
-            prompt_bundle.debug_short_log,
-            request.primary_npc,
-            request.mode,
-            participants.npcs,
-            participants.listeners,
-            prompt_bundle.primary_mission,
-            prompt_bundle.prompt_summary,
-            prompt_bundle.memory_sections.get("recent", ""),
-            request.player_message,
+            debug_ctx,
             content=f"{content}\n\n[POSTPROCESS ERROR] {exc}",
             request_id=request.request_id,
-            debug_enabled=prompt_bundle.debug_enabled,
         )
     except Exception:
         pass
@@ -176,6 +240,50 @@ def test_llm_payload(server):
         return {"status": "error", "message": str(exc)}, 200
 
 
+def _split_npc_token(token):
+    text = str(token or "").strip()
+    if not text:
+        return "", ""
+    return text.split("|")[0], text
+
+
+def _normalize_npc_targets(raw_npc, raw_npcs, player_name):
+    name_to_id = {}
+    primary_npc, primary_token = _split_npc_token(raw_npc)
+    if primary_npc:
+        name_to_id[primary_npc] = primary_token
+
+    npcs = []
+    for npc in raw_npcs or []:
+        clean_npc, raw_token = _split_npc_token(npc)
+        if clean_npc:
+            name_to_id[clean_npc] = raw_token
+            npcs.append(clean_npc)
+
+    npcs = [npc for npc in npcs if npc != player_name]
+    if primary_npc == player_name and npcs:
+        primary_npc = npcs[0]
+    return primary_npc, npcs, name_to_id
+
+
+def _resolve_message_and_event(server, player_message, event):
+    if player_message.startswith("/"):
+        command_result = _build_debug_command_response(player_message, server.PLAYER_CONTEXT)
+        if command_result is not None:
+            return None, None, None, command_result
+
+    if event == "selection_clear":
+        return None, None, None, ({"status": "ignored"}, 200)
+
+    if not player_message and event != "ambient_flavor":
+        return None, None, None, ({"text": "...", "actions": []}, 200)
+
+    is_ambient = event == "ambient_flavor"
+    if is_ambient:
+        player_message = "[AMBIENT CONVERSATION TRIGGERED]"
+    return player_message, event, is_ambient, None
+
+
 def _parse_chat_request(server, data):
     if not data:
         return None, ({"text": "Error: No JSON data provided"}, 400)
@@ -183,40 +291,18 @@ def _parse_chat_request(server, data):
     request_id = server.new_request_id("chat")
     raw_npc = data.get("npc", "Someone")
     raw_npcs = data.get("npcs", [])
-    name_to_id = {}
-    primary_npc = raw_npc.split("|")[0] if raw_npc else ""
-    if primary_npc:
-        name_to_id[primary_npc] = raw_npc
-    npcs = []
-    for npc in raw_npcs:
-        clean_npc = npc.split("|")[0] if npc else ""
-        if clean_npc:
-            name_to_id[clean_npc] = npc
-        npcs.append(clean_npc)
     player_name = data.get("player", "Drifter")
     mode = data.get("mode", "talk")
     nearby_data = data.get("nearby", [])
-
-    npcs = [npc for npc in npcs if npc != player_name]
-    if primary_npc == player_name and len(npcs) > 0:
-        primary_npc = npcs[0]
+    primary_npc, npcs, name_to_id = _normalize_npc_targets(raw_npc, raw_npcs, player_name)
 
     player_message = data.get("message", "")
-    if player_message.startswith("/"):
-        command_result = build_debug_command_response(player_message, server.PLAYER_CONTEXT)
-        if command_result is not None:
-            return None, command_result
-
     event = data.get("event")
-    if event == "selection_clear":
-        return None, ({"status": "ignored"}, 200)
-
-    if not player_message and event != "ambient_flavor":
-        return None, ({"text": "...", "actions": []}, 200)
-
-    is_ambient = event == "ambient_flavor"
-    if is_ambient:
-        player_message = "[AMBIENT CONVERSATION TRIGGERED]"
+    player_message, event, is_ambient, early_response = _resolve_message_and_event(
+        server, player_message, event
+    )
+    if early_response is not None:
+        return None, early_response
 
     context = data.get("context", "")
     primary_id = extract_id_from_context(context)
@@ -237,6 +323,7 @@ def _parse_chat_request(server, data):
 
 
 def _log_chat_prompt(server, request, participants, prompt_bundle):
+    debug_ctx = _build_debug_context(request, participants, prompt_bundle)
     write_llm_debug_log(
         prompt_bundle.debug_log,
         request.primary_npc,
@@ -249,21 +336,13 @@ def _log_chat_prompt(server, request, participants, prompt_bundle):
     )
     _write_short_debug_snapshot(
         server,
-        prompt_bundle.debug_short_log,
-        request.primary_npc,
-        request.mode,
-        participants.npcs,
-        participants.listeners,
-        prompt_bundle.primary_mission,
-        prompt_bundle.prompt_summary,
-        prompt_bundle.memory_sections.get("recent", ""),
-        request.player_message,
+        debug_ctx,
         request_id=request.request_id,
-        debug_enabled=prompt_bundle.debug_enabled,
     )
 
 
 def _call_chat_llm(server, request, participants, prompt_bundle):
+    debug_ctx = _build_debug_context(request, participants, prompt_bundle)
     logging.info("[%s] Calling main chat LLM...", request.request_id)
     content = server.call_llm(prompt_bundle.messages, request_type="npc_chat")
 
@@ -295,19 +374,10 @@ def _call_chat_llm(server, request, participants, prompt_bundle):
         )
         _write_short_debug_snapshot(
             server,
-            prompt_bundle.debug_short_log,
-            request.primary_npc,
-            request.mode,
-            participants.npcs,
-            participants.listeners,
-            prompt_bundle.primary_mission,
-            prompt_bundle.prompt_summary,
-            prompt_bundle.memory_sections.get("recent", ""),
-            request.player_message,
+            debug_ctx,
             content="LLM RESPONSE FAILED (None)",
             failed=True,
             request_id=request.request_id,
-            debug_enabled=prompt_bundle.debug_enabled,
         )
     return content
 
@@ -317,12 +387,9 @@ def _process_chat_response(server, request, participants, prompt_bundle, content
         return {"text": "...", "actions": []}, 200
 
     actions, judges, per_speaker_actions = extract_actions_and_judgments(
-        content,
-        request.mode,
-        prompt_bundle.primary_data,
-        participants.char_datas,
-        request.primary_npc,
+        content, request.mode, prompt_bundle.primary_data, request.primary_npc
     )
+    debug_ctx = _build_debug_context(request, participants, prompt_bundle)
     mission_result = None
     if not request.is_ambient:
         apply_judgment_effects(actions, judges, participants.char_datas)
@@ -352,19 +419,10 @@ def _process_chat_response(server, request, participants, prompt_bundle, content
             )
     _write_short_debug_snapshot(
         server,
-        prompt_bundle.debug_short_log,
-        request.primary_npc,
-        request.mode,
-        participants.npcs,
-        participants.listeners,
-        prompt_bundle.primary_mission,
-        prompt_bundle.prompt_summary,
-        prompt_bundle.memory_sections.get("recent", ""),
-        request.player_message,
+        debug_ctx,
         content=content,
         mission_result=mission_result,
         request_id=request.request_id,
-        debug_enabled=prompt_bundle.debug_enabled,
     )
 
     if request.mode == "yell" and per_speaker_actions:
@@ -372,14 +430,7 @@ def _process_chat_response(server, request, participants, prompt_bundle, content
         actions = per_speaker_actions + actions
     actions = dedupe_actions(actions)
 
-    visible_content = filter_visible_response(
-        content,
-        request.mode,
-        participants.npcs,
-        request.player_name,
-        request.primary_npc,
-        request.name_to_id,
-    )
+    visible_content = _safe_visible_response(content, request, participants)
     persist_chat_history(
         server,
         participants.listeners,
@@ -418,7 +469,6 @@ def handle_chat_request(server, data):
 
 __all__ = [
     "SAFE_HANDOFF_DISTANCE",
-    "_filter_distance_unsafe_actions",
     "handle_chat_request",
     "test_llm_payload",
 ]

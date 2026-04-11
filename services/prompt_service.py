@@ -1,23 +1,126 @@
+import logging
 import os
+from dataclasses import dataclass
 
+from config import CHAT_CONFIG
+from services.context_render_service import (
+    build_detailed_context_string,
+    build_geography_intel_block,
+    build_location_paragraph,
+    build_memory_prompt_sections,
+    build_recent_history_messages,
+    build_relevant_events_block,
+    build_relevant_faction_lore,
+    collect_relevant_factions,
+    format_player_inventory,
+    format_player_status,
+    get_context_render_options,
+)
+from services.debug_log_service import build_prompt_budget_summary, debug_logs_enabled
 from services.faction_service import get_faction_info
-from services.file_service import read_text_lines
+from services.file_service import read_text_file, read_text_lines
 from services.lore_geography_service import load_geography_data
-from services.mission_catalog_service import normalize_item_name
+from services.mission_service import can_npc_offer_missions
 from services.prompt_action_service import (
     build_action_guidance,
     build_active_mission_runtime_notes,
 )
-from services.prompt_context_service import (
-    _collect_relevant_factions,
-    build_geography_intel_block,
-    build_location_paragraph,
-    build_relevant_events_block,
-    build_relevant_faction_lore,
-    format_player_inventory,
-    format_player_status,
-)
+from services.utils import normalize_key
 from services.world_state_service import build_world_state_prompt_block
+
+SAFE_HANDOFF_DISTANCE = CHAT_CONFIG["safe_handoff_distance"]
+PROMPT_BUDGET_TALK = CHAT_CONFIG["prompt_budget_talk"]
+PROMPT_BUDGET_YELL = CHAT_CONFIG["prompt_budget_yell"]
+PROMPT_BUDGET_ANIMAL = CHAT_CONFIG["prompt_budget_animal"]
+NPC_PROFILE_HISTORY_LINES = CHAT_CONFIG["npc_profile_history_lines"]
+SYSTEM_PROMPT_MAX_CHARS = CHAT_CONFIG["system_prompt_max_chars"]
+SYSTEM_PROMPT_MIN_CHARS = CHAT_CONFIG["system_prompt_min_chars"]
+NPC_PROFILES_MAX_CHARS_SINGLE = CHAT_CONFIG["npc_profiles_max_chars_single"]
+NPC_PROFILES_MAX_CHARS_MULTI = CHAT_CONFIG["npc_profiles_max_chars_multi"]
+NPC_PROFILES_MIN_CHARS_SINGLE = CHAT_CONFIG["npc_profiles_min_chars_single"]
+NPC_PROFILES_MIN_CHARS_MULTI = CHAT_CONFIG["npc_profiles_min_chars_multi"]
+MEMORY_SUMMARY_MAX_CHARS = CHAT_CONFIG["memory_summary_max_chars"]
+MEMORY_SUMMARY_MIN_CHARS = CHAT_CONFIG["memory_summary_min_chars"]
+
+
+@dataclass
+class PromptBundle:
+    primary_data: dict
+    primary_mission: dict | None
+    mission_created_this_turn: bool
+    memory_sections: dict[str, str]
+    npc_profiles: str
+    action_guidance: str
+    prompt_summary: str
+    rich_prompt: str
+    mode_action: str
+    history_message_count: int
+    messages: list[dict[str, str]]
+    debug_log: str
+    debug_short_log: str
+    debug_enabled: bool
+
+
+def _merge_mission_giver_profile(data_obj, live_ctx, generic_config=None):
+    from services.profile_identity_service import resolve_effective_job, resolve_job_source
+
+    profile = dict(data_obj or {})
+    live_ctx = live_ctx or {}
+    for src_key, dst_key in (
+        ("faction", "Faction"),
+        ("origin_faction", "OriginFaction"),
+        ("original_generic_role", "OriginalGenericRole"),
+        ("is_renamed_generic", "IsRenamedGeneric"),
+    ):
+        value = live_ctx.get(src_key)
+        if value not in (None, "", []):
+            profile[dst_key] = value
+
+    live_job = resolve_job_source(
+        live_ctx.get("job", "None"),
+        live_ctx.get("role", "None"),
+        live_ctx.get("title", "None"),
+    )
+    effective_job = (
+        live_job
+        if str(live_job or "").strip() not in ("", "None", "Unknown")
+        else profile.get("Job", "None")
+    )
+    profile["Job"] = resolve_effective_job(
+        profile.get("Name", ""),
+        explicit_job=effective_job,
+        original_generic_role=profile.get(
+            "OriginalGenericRole", live_ctx.get("original_generic_role", "")
+        ),
+        generic_config=generic_config,
+        is_renamed_generic=bool(
+            profile.get("IsRenamedGeneric", live_ctx.get("is_renamed_generic"))
+        ),
+    )
+    if isinstance(live_ctx.get("inventory"), list):
+        profile["inventory"] = live_ctx.get("inventory")
+    return profile
+
+
+def load_prompt_component(filename, default_text, get_campaign_dir, active_campaign, templates_dir):
+    path = os.path.join(get_campaign_dir(), filename)
+    source = f"campaign:{active_campaign}"
+
+    content = read_text_file(path, default="", strip=True, log_label=f"{source}:{filename}")
+    if content:
+        logging.info("PROMPT: Loaded %s from %s", filename, source)
+        return content
+
+    template_path = os.path.join(templates_dir, filename)
+    content = read_text_file(
+        template_path, default="", strip=True, log_label=f"templates:{filename}"
+    )
+    if content:
+        logging.info("PROMPT: Loaded %s from templates (read-only)", filename)
+        return content
+
+    logging.warning("PROMPT: Template %s not found in campaign or templates", filename)
+    return default_text or ""
 
 
 def _truncate_text(text, max_chars, keep="start"):
@@ -76,13 +179,10 @@ def budget_prompt_sections(sections, total_budget):
 def _load_system_prompt_assets(
     load_prompt_component_fn, include_action_tags, action_tags_override=None
 ):
-    from services.lore_knowledge_service import get_world_lore_overview
-
     assets = {
         "player_bio": load_prompt_component_fn("character_bio.txt", ""),
         "player_faction_desc": load_prompt_component_fn("player_faction_description.txt", ""),
         "npc_base": load_prompt_component_fn("npc_base.txt", ""),
-        "world_lore": get_world_lore_overview(),
         "rules": load_prompt_component_fn("response_rules.txt", ""),
         "action_tags": "",
     }
@@ -123,6 +223,16 @@ def _build_player_location_tag(player_context):
     return town or biome or "The Wasteland"
 
 
+def _build_mode_action(mode, primary_npc, conversation_history):
+    if mode == "whisper":
+        return f" [ACTION: WHISPERS TO {primary_npc}]"
+    if mode == "yell":
+        return " [ACTION: ADDRESSES GROUP]"
+    if any("[ACTION: ADDRESSES GROUP]" in str(line or "") for line in (conversation_history or [])):
+        return " [ACTION: TALKS NORMALLY]"
+    return ""
+
+
 def _build_language_instruction(settings):
     language = settings.get("language", "English")
     if language and language.lower() != "english":
@@ -155,7 +265,9 @@ CURRENT LOCATION: {location_tag}
 RACE: {player_race}
 GENDER: {player_gender}
 {player_bio}
-{faction_block}CRITICAL ROLEPLAY RULE: 
+{faction_block}
+
+CRITICAL ROLEPLAY RULE: 
 - If the player is heavily armed (swords, crossbows WORN), comment on it if appropriate.
 - If they are starving or injured, reflect that in your tone.
 You can SEE the player's VISIBLE equipment, but you CANNOT see what is inside their BAG/PACK.
@@ -225,7 +337,7 @@ def build_system_prompt(
     player_inventory_block = format_player_inventory(
         player_context,
         include_concealed=(mode != "yell"),
-        normalize_item_name_fn=normalize_item_name,
+        normalize_item_name_fn=normalize_key,
     )
     system_intro_block = f"""{assets["npc_base"]}
 
@@ -294,6 +406,10 @@ def _build_mode_specific_chat_rules(mode, primary_npc, npcs, memory_sections):
             "place the [ACTION: TAG] at the END of THAT CHARACTER'S OWN LINE,"
             " not at the end of the whole response. "
             "Example: 'Hobbs: I'm with you! [ACTION: JOIN_PARTY]'"
+            "\nCONTEXT: You are facilitating a group conversation. "
+            "YOU SHOULD RESPOND AS SEVERAL DIFFERENT "
+            "CHARACTERS to create a lively atmosphere. "
+            "Each speaker MUST use the format: 'Name: Dialogue'."
         )
     if mode == "whisper":
         return (
@@ -319,7 +435,6 @@ def _build_non_ambient_chat_rules(
     live_ctx,
     safe_handoff_distance,
     primary_mission,
-    player_message,
     mission_created_this_turn,
 ):
     notes = [
@@ -337,14 +452,13 @@ def _build_non_ambient_chat_rules(
         notes.append(
             f"\nDISTANCE LIMIT: The player is about {current_player_dist:.1f}m away, "
             "which is too far for a direct handoff. "
-            "Do not use TAKE_ITEM, GIVE_ITEM, TAKE_CATS, or GIVE_CATS right now. "
+            "Do not use TAKE_ITEM, GIVE_ITEM, TAKE_CATS, GIVE_CATS, or UPDATE_MISSION right now. "
             "If the player tries to hand something over, "
             "tell them to come closer or confirm when they are nearby."
         )
     notes.append(
         build_active_mission_runtime_notes(
             primary_mission,
-            player_message=player_message,
             mission_created_this_turn=mission_created_this_turn,
         )
     )
@@ -379,6 +493,24 @@ def _build_chat_final_instruction(mode, primary_npc, npcs):
     )
 
 
+def _can_offer_mission(mode, npc_name, primary_data, primary_live_ctx, primary_mission, server):
+    mission_profile = _merge_mission_giver_profile(
+        primary_data,
+        primary_live_ctx,
+        getattr(server, "GENERIC_CONFIG", None),
+    )
+    return (
+        mode in ("talk", "whisper")
+        and not primary_mission
+        and can_npc_offer_missions(
+            npc_name,
+            mission_profile,
+            canon_characters=getattr(server, "CANON_CHARACTERS", None),
+            world_state=getattr(server, "WORLD_STATE", None),
+        )
+    )
+
+
 def build_chat_prompt_policy(
     server,
     mode,
@@ -401,8 +533,16 @@ def build_chat_prompt_policy(
     if is_animal:
         return _build_animal_chat_policy(primary_npc, primary_race)
 
-    action_guidance = build_action_guidance(
+    can_offer_mission = _can_offer_mission(
         mode,
+        primary_npc,
+        primary_data,
+        primary_live_ctx,
+        primary_mission,
+        server,
+    )
+    action_guidance = build_action_guidance(
+        mode=mode,
         player_message=player_message,
         player_name=player_name,
         npc_name=primary_npc,
@@ -416,25 +556,27 @@ def build_chat_prompt_policy(
         personality_text=primary_data.get("Personality", ""),
         faction_name=primary_data.get("Faction", ""),
         mission=primary_mission,
-        compact=(mode in ("talk", "whisper")),
+        can_offer_mission=can_offer_mission,
+        compact=mode in ("talk", "whisper"),
     )
     dynamic_system_prompt = build_system_prompt(
-        player_name,
-        server.load_prompt_component,
-        server.load_settings,
-        server.get_campaign_dir,
-        server.EVENT_HISTORY,
-        server.PLAYER_CONTEXT,
+        player_name=player_name,
+        load_prompt_component_fn=server.load_prompt_component,
+        load_settings_fn=server.load_settings,
+        get_campaign_dir_fn=server.get_campaign_dir,
+        event_history=server.EVENT_HISTORY,
+        player_context=server.PLAYER_CONTEXT,
         geography_data=server.GEOGRAPHY_DATA,
         world_state=server.WORLD_STATE,
         mode=mode,
         current_topic=player_message,
         current_npc_names=npcs,
-        relevant_factions=_collect_relevant_factions(
+        relevant_factions=collect_relevant_factions(
             server.PLAYER_CONTEXT, [char_datas.get(name) for name in npcs]
         ),
         action_tags_override=action_guidance,
     )
+
     dynamic_system_prompt += _build_mode_specific_chat_rules(
         mode, primary_npc, npcs, memory_sections
     )
@@ -443,18 +585,262 @@ def build_chat_prompt_policy(
             live_ctx,
             safe_handoff_distance,
             primary_mission,
-            player_message,
             mission_created_this_turn,
         )
-    if len(npcs) > 1 and mode == "yell":
-        dynamic_system_prompt += (
-            "\nCONTEXT: You are facilitating a group conversation. "
-            "YOU SHOULD RESPOND AS SEVERAL DIFFERENT "
-            "CHARACTERS to create a lively atmosphere. "
-            "Each speaker MUST use the format: 'Name: Dialogue'."
-        )
+
     return (
         dynamic_system_prompt,
         _build_chat_final_instruction(mode, primary_npc, npcs),
         action_guidance,
+    )
+
+
+def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
+    npc_profiles = ""
+    for name in npcs:
+        data_obj = char_datas[name] if name in char_datas else {}
+        mission = server.get_active_mission_for_npc(name)
+        npc_profiles += f"\nCHARACTER: {name}\n"
+        npc_profiles += f"RACE: {str(data_obj.get('Race', 'Unknown'))}\n"
+        origin_faction = str(data_obj.get("OriginFaction") or data_obj.get("Faction") or "Unknown")
+        current_faction = str(data_obj.get("Faction") or "Unknown")
+        if origin_faction == current_faction:
+            npc_profiles += f"FACTION: {current_faction}\n"
+        else:
+            npc_profiles += f"ORIGIN FACTION: {origin_faction}\n"
+            npc_profiles += f"CURRENT FACTION: {current_faction}\n"
+        npc_profiles += f"JOB: {str(data_obj.get('Job', 'None'))}\n"
+        npc_profiles += f"PERSONALITY: {str(data_obj.get('Personality') or 'A generic NPC.')}\n"
+        npc_profiles += f"BACKSTORY: {str(data_obj.get('Backstory') or 'Unknown')}\n"
+        if data_obj.get("SpeechQuirks"):
+            npc_profiles += f"SPEECH QUIRKS: {data_obj.get('SpeechQuirks')}\n"
+        if mission:
+            npc_profiles += server.format_mission_brief(mission) + "\n"
+        if data_obj.get("Knowledge"):
+            npc_profiles += f"OPEN KNOWLEDGE: {data_obj.get('Knowledge')}\n"
+        if data_obj.get("FactionRules"):
+            npc_profiles += f"FACTION RULES YOU KNOW: {data_obj.get('FactionRules')}\n"
+        hidden_knowledge = data_obj.get("HiddenKnowledge")
+        relation_score = 0
+        try:
+            relation_score = int(float(data_obj.get("Relation", 0) or 0))
+        except (TypeError, ValueError):
+            relation_score = 0
+        if hidden_knowledge:
+            if relation_score >= 35:
+                npc_profiles += f"PRIVATE KNOWLEDGE YOU MAY SHARE IF IT FITS: {hidden_knowledge}\n"
+            else:
+                npc_profiles += (
+                    "PRIVATE KNOWLEDGE YOU KEEP GUARDED UNLESS DEEP TRUST IS EARNED: "
+                    f"{hidden_knowledge}\n"
+                )
+        relation_str = str(data_obj.get("Relation", 0))
+        npc_profiles += f"PERSONAL RELATION TO PLAYER: {relation_str} (Scale: -100 to 100)\n"
+        live_context = build_detailed_context_string(
+            name,
+            server.LIVE_CONTEXTS,
+            server.PLAYER_CONTEXT,
+            char_data=data_obj,
+            render_options=context_render_options,
+        )
+        if live_context:
+            npc_profiles += f"{live_context}\n"
+    return npc_profiles
+
+
+def _prepare_primary_prompt_context(server, request, participants):
+    primary_data = participants.char_datas[request.primary_npc]
+    primary_live_ctx = server.LIVE_CONTEXTS.get(request.primary_npc, {})
+    primary_race = primary_data.get("Race", "Unknown")
+    is_animal = any(keyword.lower() in primary_race.lower() for keyword in server.ANIMAL_RACES)
+    mission_giver_profile = _merge_mission_giver_profile(
+        primary_data,
+        primary_live_ctx,
+        getattr(server, "GENERIC_CONFIG", None),
+    )
+    if mission_giver_profile.get("Job") not in ("None", "Unknown") and primary_data.get("Job") in (
+        "None",
+        "Unknown",
+    ):
+        primary_data["Job"] = mission_giver_profile["Job"]
+
+    mission_created_this_turn = False
+    primary_mission = server.get_active_mission_for_npc(request.primary_npc)
+    return primary_data, primary_live_ctx, primary_mission, mission_created_this_turn, is_animal
+
+
+def _build_budgeted_sections(
+    dynamic_system_prompt,
+    npc_profiles,
+    memory_sections,
+    total_budget,
+    participant_count,
+):
+    section_defs = [
+        {
+            "name": "system_prompt",
+            "text": dynamic_system_prompt,
+            "max_chars": SYSTEM_PROMPT_MAX_CHARS,
+            "min_chars": SYSTEM_PROMPT_MIN_CHARS,
+            "trim_priority": 4,
+            "keep": "start",
+        },
+        {
+            "name": "npc_profiles",
+            "text": npc_profiles,
+            "max_chars": (
+                NPC_PROFILES_MAX_CHARS_SINGLE
+                if participant_count <= 1
+                else NPC_PROFILES_MAX_CHARS_MULTI
+            ),
+            "min_chars": (
+                NPC_PROFILES_MIN_CHARS_SINGLE
+                if participant_count <= 1
+                else NPC_PROFILES_MIN_CHARS_MULTI
+            ),
+            "trim_priority": 3,
+            "keep": "start",
+        },
+        {
+            "name": "memory_summary",
+            "text": memory_sections.get("summary", ""),
+            "max_chars": MEMORY_SUMMARY_MAX_CHARS,
+            "min_chars": MEMORY_SUMMARY_MIN_CHARS,
+            "trim_priority": 3,
+            "keep": "start",
+        },
+    ]
+    budgeted_sections = budget_prompt_sections(section_defs, total_budget=total_budget)
+    prompt_summary = build_prompt_budget_summary(section_defs, budgeted_sections, total_budget)
+    return budgeted_sections, prompt_summary
+
+
+def _render_chat_prompt(server, request, budgeted_sections, final_instruction, user_lang):
+    template = server.load_prompt_component("prompt_chat_template.txt", "")
+
+    rich_prompt = template.format(
+        system_prompt=budgeted_sections["system_prompt"],
+        primary_npc=request.primary_npc,
+        npc_profiles=budgeted_sections["npc_profiles"],
+        memory_summary=budgeted_sections.get("memory_summary", ""),
+        history_str=budgeted_sections.get("memory_summary", ""),
+        final_instruction=final_instruction,
+        language_str=user_lang,
+    )
+
+    action_guidance_block = budgeted_sections.get("action_guidance", "").strip()
+    if action_guidance_block:
+        marker = "\n[FINAL INSTRUCTION]\n"
+        if marker in rich_prompt:
+            rich_prompt = rich_prompt.replace(marker, f"\n\n{action_guidance_block}{marker}", 1)
+        else:
+            rich_prompt = f"{rich_prompt}\n\n{action_guidance_block}"
+    return rich_prompt
+
+
+def _build_chat_messages(rich_prompt, history_messages, full_player_entry):
+    messages = [{"role": "system", "content": rich_prompt}]
+    messages.extend(message for message in (history_messages or []) if isinstance(message, dict))
+    messages.append({"role": "user", "content": full_player_entry})
+    return messages
+
+
+def _resolve_prompt_budget(mode, is_animal):
+    if is_animal:
+        return PROMPT_BUDGET_ANIMAL
+    return PROMPT_BUDGET_YELL if mode == "yell" else PROMPT_BUDGET_TALK
+
+
+def build_chat_prompt_bundle(server, request, participants):
+    logging.info(
+        "[%s] Prompting LLM for %s communication with %s (Total participants: %s)...",
+        request.request_id,
+        request.mode,
+        request.primary_npc,
+        len(participants.npcs),
+    )
+    (
+        primary_data,
+        primary_live_ctx,
+        primary_mission,
+        mission_created_this_turn,
+        is_animal,
+    ) = _prepare_primary_prompt_context(server, request, participants)
+    memory_sections = build_memory_prompt_sections(
+        primary_data,
+        raw_line_limit=NPC_PROFILE_HISTORY_LINES,
+    )
+    context_render_options = get_context_render_options(
+        request.mode,
+        participant_count=len(participants.npcs),
+    )
+    npc_profiles = _build_npc_profiles_block(
+        server,
+        participants.npcs,
+        participants.char_datas,
+        context_render_options,
+    )
+    dynamic_system_prompt, final_instruction, action_guidance = build_chat_prompt_policy(
+        server,
+        request.mode,
+        request.player_name,
+        request.player_message,
+        participants.npcs,
+        request.primary_npc,
+        primary_data,
+        primary_live_ctx,
+        primary_mission,
+        mission_created_this_turn,
+        memory_sections,
+        is_animal,
+        request.is_ambient,
+        participants.live_ctx,
+        participants.char_datas,
+        SAFE_HANDOFF_DISTANCE,
+    )
+    settings = server.load_settings()
+    debug_enabled = debug_logs_enabled(settings=settings)
+    budgeted_sections, prompt_summary = _build_budgeted_sections(
+        dynamic_system_prompt=dynamic_system_prompt,
+        npc_profiles=npc_profiles,
+        memory_sections=memory_sections,
+        total_budget=_resolve_prompt_budget(request.mode, is_animal),
+        participant_count=len(participants.npcs),
+    )
+    rich_prompt = _render_chat_prompt(
+        server,
+        request,
+        budgeted_sections,
+        final_instruction,
+        settings.get("language", "English"),
+    )
+    history_messages = build_recent_history_messages(
+        primary_data,
+        request.player_name,
+        raw_line_limit=NPC_PROFILE_HISTORY_LINES,
+    )
+    mode_action = _build_mode_action(
+        request.mode,
+        request.primary_npc,
+        primary_data.get("ConversationHistory", []),
+    )
+    full_player_entry = (
+        f"{server.get_current_time_prefix()}"
+        + f"{request.player_name}{mode_action}: {request.player_message}"
+    )
+    return PromptBundle(
+        primary_data=primary_data,
+        primary_mission=primary_mission,
+        mission_created_this_turn=mission_created_this_turn,
+        memory_sections=memory_sections,
+        npc_profiles=npc_profiles,
+        action_guidance=action_guidance,
+        prompt_summary=prompt_summary,
+        rich_prompt=rich_prompt,
+        mode_action=mode_action,
+        history_message_count=len(history_messages),
+        messages=_build_chat_messages(rich_prompt, history_messages, full_player_entry),
+        debug_log=os.path.join(server.KENSHI_SERVER_DIR, "logs", "llm_debug.log"),
+        debug_short_log=os.path.join(server.KENSHI_SERVER_DIR, "logs", "llm_debug_short.log"),
+        debug_enabled=debug_enabled,
     )

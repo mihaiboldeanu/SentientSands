@@ -91,6 +91,29 @@ TRADE_INTENT_PHRASES = [
 ]
 
 
+HELPFUL_KEYWORDS = (
+    "kind",
+    "helpful",
+    "merciful",
+    "generous",
+    "warm",
+    "cooperative",
+    "protective",
+    "loyal",
+    "compassion",
+)
+HARSH_KEYWORDS = (
+    "cruel",
+    "greedy",
+    "hostile",
+    "cold",
+    "suspicious",
+    "paranoid",
+    "brutal",
+    "ruthless",
+)
+
+
 def _parse_game_timestamp(text):
     match = re.search(r"\[Day (\d+)(?:, (\d+):(\d+))?\]", str(text or ""))
     if not match:
@@ -156,34 +179,13 @@ def _intent_hit(text, phrases):
 
 def _personality_disposition(personality_text="", relation_score=0, faction_stance=0):
     text = (personality_text or "").lower()
-    helpful_keywords = (
-        "kind",
-        "helpful",
-        "merciful",
-        "generous",
-        "warm",
-        "cooperative",
-        "protective",
-        "loyal",
-        "compassion",
-    )
-    harsh_keywords = (
-        "cruel",
-        "greedy",
-        "hostile",
-        "cold",
-        "suspicious",
-        "paranoid",
-        "brutal",
-        "ruthless",
-    )
 
     generous = (
         relation_score >= 50
         or faction_stance >= 75
-        or any(keyword in text for keyword in helpful_keywords)
+        or any(keyword in text for keyword in HELPFUL_KEYWORDS)
     )
-    guarded = relation_score < 10 or any(keyword in text for keyword in harsh_keywords)
+    guarded = relation_score < 10 or any(keyword in text for keyword in HARSH_KEYWORDS)
     return generous, guarded
 
 
@@ -206,7 +208,7 @@ def _detect_intent_flags(analysis_text, *, is_trader=False, in_shop=False):
     return flags
 
 
-def _build_intent_categories(intent_flags, mission=None):
+def _build_intent_categories(intent_flags, mission=None, can_offer_mission=False):
     categories = ["basic"]
     if (
         any(intent_flags.get(key) for key in ("trade_intent", "aid_intent", "theft_intent"))
@@ -225,7 +227,7 @@ def _build_intent_categories(intent_flags, mission=None):
         _append_category(categories, "combat")
     if intent_flags.get("diplomacy_intent"):
         _append_category(categories, "diplomacy")
-    if mission:
+    if mission or can_offer_mission:
         _append_category(categories, "mission")
     return tuple(categories)
 
@@ -242,6 +244,7 @@ def build_action_intent_context(
     faction_name="",
     is_trader=False,
     in_shop=False,
+    can_offer_mission=False,
 ):
     mode = (mode or "talk").lower()
     recent_lines = list(recent_conversation_lines or [])
@@ -252,7 +255,11 @@ def build_action_intent_context(
         relation_score=relation_score,
         faction_stance=faction_stance,
     )
-    categories = _build_intent_categories(intent_flags, mission=mission)
+    categories = _build_intent_categories(
+        intent_flags,
+        mission=mission,
+        can_offer_mission=can_offer_mission,
+    )
 
     return {
         "mode": mode,
@@ -263,6 +270,7 @@ def build_action_intent_context(
         "faction_name": (faction_name or "").strip(),
         "is_trader": bool(is_trader),
         "in_shop": bool(in_shop),
+        "can_offer_mission": bool(can_offer_mission),
         **intent_flags,
         "generous": generous,
         "guarded": guarded,

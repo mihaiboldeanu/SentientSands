@@ -6,10 +6,11 @@ import textwrap
 from services.file_service import read_json_file, read_text_lines
 from services.profile_identity_service import (
     build_character_profile_path,
+    extract_id_from_context,
+    prune_live_contexts,
     resolve_existing_storage_id,
+    upsert_live_context,
 )
-from services.profile_persistence_service import extract_id_from_context
-from services.profile_runtime_service import prune_live_contexts, upsert_live_context
 from services.world_state_service import build_character_world_state_note
 
 
@@ -133,11 +134,6 @@ def update_context_state(server, data):
                 )
                 server.LAST_NPC_NAME = name
                 server.LAST_STATE_LOG["npc"] = data
-    if hasattr(server, "reconcile_pending_mission_transfers"):
-        try:
-            server.reconcile_pending_mission_transfers()
-        except Exception as exc:
-            logging.error(f"MISSION RECONCILE: update_context_state failed: {exc}")
     return {"status": "ok"}, 200
 
 
@@ -193,14 +189,6 @@ def _resolve_history_character_data(server, data):
     char_data.setdefault("Faction", "Unknown")
     char_data.setdefault("Job", "None")
     return clean_npc_name, char_data
-
-
-def _reconcile_history_missions(server):
-    if hasattr(server, "reconcile_pending_mission_transfers"):
-        try:
-            server.reconcile_pending_mission_transfers()
-        except Exception as exc:
-            logging.error(f"MISSION RECONCILE: get_history_payload failed: {exc}")
 
 
 def _wrap_history_text(text):
@@ -272,7 +260,6 @@ def _build_history_lines(server, clean_npc_name, char_data, history):
 def get_history_payload(server, data):
     clean_npc_name, char_data = _resolve_history_character_data(server, data)
     history = char_data.get("ConversationHistory", [])
-    _reconcile_history_missions(server)
     lines = _build_history_lines(server, clean_npc_name, char_data, history)
     return {"status": "ok", "text": "\n".join(lines)}, 200
 

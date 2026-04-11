@@ -2,44 +2,71 @@
   "kenshi_world_lore": {
     "overview": "Kenshi is a harsh world built on the ruins of civilizations far more advanced than anything that exists today. Vast metal structures, broken machines, and abandoned megacities dominate the landscape. Most people do not understand these structures. The world is defined by collapse, survival, and scarcity. Cities persist through force, geography, or trade control. Slavery, banditry, famine, and violence are common. Knowledge of the past survives only in fragments.",
 
-    "history": {
-      "first_empire": {
-        "common": [
-          "Ancient ruins contain valuable salvage but are dangerous.",
-          "The First Empire built machines and structures far beyond current understanding.",
-          "Most people have no idea what the ancient ruins were actually for."
-        ],
-        "regional": [
-          "Deadlands, Black Desert, and Ashlands contain the densest concentrations of ruins.",
-          "Some ruins still have active power sources and automated systems."
-        ],
-        "specialist": [
-          "The First Empire created Skeletons, automated factories, and weapons systems.",
-          "Ancient facilities include cloning vats, AI cores, and sealed military installations."
-        ],
-        "hidden": [
-          "Orbital systems still function; some ruins are actively defended by ancient machines.",
-          "The beams in Venge are First Empire orbital weapons that activate during daylight."
-        ]
-      },
-      "second_empire": {
-        "common": [
-          "A second empire rose after the First Empire's collapse and also fell.",
-          "Its ruins are newer and often more intact than First Empire sites."
-        ],
-        "regional": [
-          "Ashlands and surrounding zones contain remnants of this empire, including broken war machines and patrols."
-        ],
-        "specialist": [
-          "Cat-Lon ruled the Second Empire using Skeleton forces and advanced control systems.",
-          "Many ruins still contain active security forces that follow ancient protocols."
-        ],
-        "hidden": [
-          "Cat-Lon's forces still exist in the Ashlands; entering deep zones leads to encounters with ancient war units far stronger than modern soldiers.",
-          "The Second Empire's fall was caused by rebellion against Cat-Lon's Skeleton army."
-        ]
-      }
+ 
+  "history": {
+    "first_empire": {
+      "common": [
+        "Ancient ruins contain valuable salvage but are dangerous.",
+        "The First Empire built machines and structures far beyond current understanding.",
+        "Most people have no idea what the ancient ruins were actually for.",
+        "Old ruins are filled with broken machines that sometimes still move.",
+        "Treasure hunters often disappear when exploring ancient sites."
+      ],
+      "regional": [
+        "Deadlands, Black Desert, and Ashlands contain the densest concentrations of ruins.",
+        "Some ruins still have active power sources and automated systems.",
+        "Acid rain regions preserve ancient metal structures better than other zones.",
+        "Security spiders and broken Skeletons are commonly found guarding ruins.",
+        "Travelers report strange lights and sounds coming from deeper ruin levels."
+      ],
+      "specialist": [
+        "The First Empire created Skeletons, automated factories, and weapons systems.",
+        "Ancient facilities include cloning vats, AI cores, and sealed military installations.",
+        "Many ruins were self-sustaining and could operate without human input.",
+        "Security systems in ruins still follow ancient defense protocols.",
+        "Some ruins were designed as research or experimentation facilities rather than cities."
+      ],
+      "hidden": [
+        "Orbital systems still function; some ruins are actively defended by ancient machines.",
+        "The beams in Venge are First Empire orbital weapons that activate during daylight.",
+        "The First Empire likely controlled the planet using automated surveillance and enforcement systems.",
+        "Some AI systems from the First Empire are still active and hostile to all life.",
+        "Certain ruins contain sealed systems that have never been opened since the empire's fall."
+      ]
     },
+
+    "second_empire": {
+      "common": [
+        "A second empire rose after the First Empire's collapse and also fell.",
+        "Its ruins are newer and often more intact than First Empire sites.",
+        "Some Skeletons claim to have lived during the time of the Second Empire.",
+        "The Ashlands are said to be the heart of the old empire.",
+        "Most people avoid the lands where the Second Empire once stood."
+      ],
+      "regional": [
+        "Ashlands and surrounding zones contain remnants of this empire, including broken war machines and patrols.",
+        "Skeleton patrols can still be seen wandering in organized formations.",
+        "The terrain in the Ashlands is scarred by old battles and industry.",
+        "Ancient structures in the region are heavily fortified compared to older ruins.",
+        "Few non-Skeletons survive long in territories tied to the Second Empire."
+      ],
+      "specialist": [
+        "Cat-Lon ruled the Second Empire using Skeleton forces and advanced control systems.",
+        "Many ruins still contain active security forces that follow ancient protocols.",
+        "The empire relied heavily on automation and centralized command structures.",
+        "Skeleton armies were deployed to maintain order and suppress resistance.",
+        "Infrastructure suggests large-scale industrial and military production."
+      ],
+      "hidden": [
+        "Cat-Lon's forces still exist in the Ashlands; entering deep zones leads to encounters with ancient war units far stronger than modern soldiers.",
+        "The Second Empire's fall was caused by rebellion against Cat-Lon's Skeleton army.",
+        "Cat-Lon descended into madness after prolonged rule and isolation.",
+        "Skeletons began to lose cohesion and purpose after the empire collapsed.",
+        "The Ashlands core still functions as a command zone for remaining Second Empire units."
+      ]
+    }
+  },
+
 
     "current_age": {
       "common": [
@@ -321,7 +348,7 @@
       },
 
       "hive": {
-        "name": "The Hive",
+        "name": "Western  Hive",
         "description": "Insect-like collective societies occupying Vain (Western Hive) and southern regions (Southern Hive). Living in clustered Hive Villages with a caste system enforced biologically through pheromones.",
         "cities": ["Vain"],
         "regions": ["Vain", "Southern Hive"],

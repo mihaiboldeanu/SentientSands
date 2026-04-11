@@ -701,11 +701,15 @@ def build_generation_context_for_existing_profile(data: dict, ctx_data: dict) ->
         "is_renamed_generic": "IsRenamedGeneric",
     }
 
+    canonical_ctx_keys = {"job", "original_generic_role", "is_renamed_generic"}
     for ctx_key, data_key in field_map.items():
-        if not is_meaningful_value(merged.get(ctx_key)):
-            value = data.get(data_key)
-            if is_meaningful_value(value):
+        value = data.get(data_key)
+        if ctx_key in canonical_ctx_keys:
+            if is_meaningful_value(value) or (ctx_key == "is_renamed_generic" and bool(value)):
                 merged[ctx_key] = value
+            continue
+        if not is_meaningful_value(merged.get(ctx_key)) and is_meaningful_value(value):
+            merged[ctx_key] = value
 
     for key in ("Personality", "Backstory", "SpeechQuirks", "MemorySummary", "Relation"):
         value = data.get(key)
@@ -784,8 +788,6 @@ def build_generated_character_record(storage_id, name, profile, ctx_data, seed_p
         "HasLLMProfile": True,
         "ProfileTier": "llm",
     }
-
-
 def _apply_generated_profile(
     storage_id,
     name,

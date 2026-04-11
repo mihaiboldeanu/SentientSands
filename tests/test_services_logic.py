@@ -17,6 +17,7 @@ from services.action_registry import (
 from services.profile_identity_service import (
     apply_rename_affixes,
     can_join_group_interaction,
+    generate_unique_lore_name,
     is_animal_entity,
     is_canon_character_name,
     is_generated_affix_name,
@@ -30,7 +31,10 @@ from services.profile_identity_service import (
     seed_renamed_generic_profile,
     upsert_live_context,
 )
-from services.profile_generation_service import get_character_data
+from services.profile_generation_service import (
+    build_generation_context_for_existing_profile,
+    get_character_data,
+)
 from services.profile_store import save_character_data, should_save_profile
 from services.chat_service import _filter_distance_unsafe_actions
 from services.context_render_service import (
@@ -601,6 +605,40 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertIn("Ira|Ira", payload["characters"])
             self.assertNotIn("Bard|Bard", payload["characters"])
             self.assertEqual(payload["favorites"], ["Ira"])
+
+    def test_get_history_payload_hides_duplicate_job_when_name_matches(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            chars_dir = os.path.join(temp_dir, "characters")
+            os.makedirs(chars_dir, exist_ok=True)
+
+            save_character_data(
+                chars_dir,
+                "Captain Jinho",
+                {
+                    "ID": "Captain Jinho",
+                    "Name": "Captain Jinho",
+                    "Job": "Captain Jinho",
+                    "Faction": "Traders Guild",
+                    "Race": "Scorchlander",
+                    "ConversationHistory": [],
+                },
+            )
+
+            server = SimpleNamespace(
+                CHARACTERS_DIR=chars_dir,
+                LIVE_CONTEXTS={},
+                get_character_data=lambda *args, **kwargs: {},
+                get_active_mission_for_npc=lambda *_args, **_kwargs: None,
+                format_mission_brief=lambda *_args, **_kwargs: "",
+                WORLD_STATE={},
+                generate_relation_bar=lambda relation: f"RELATION: {relation}",
+                new_request_id=lambda prefix="req": f"{prefix}-test",
+            )
+
+            payload, status = get_history_payload(server, {"npc": "Captain Jinho"})
+            self.assertEqual(status, 200)
+            self.assertIn("--- PROFILE: Captain Jinho ---", payload["text"])
+            self.assertNotIn("--- PROFILE: Captain Jinho | Captain Jinho ---", payload["text"])
 
     def test_mission_creation_threads_world_state_note_into_description(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -1438,6 +1476,44 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertEqual(profile["OriginalGenericRole"], "Samurai Captain")
         self.assertTrue(profile["IsRenamedGeneric"])
 
+    def test_merge_mission_giver_profile_ignores_poisoned_live_original_role(self):
+        profile = _merge_mission_giver_profile(
+            {
+                "Name": "Captain Jinho",
+                "Job": "Samurai Captain",
+                "OriginalGenericRole": "Samurai Captain",
+                "IsRenamedGeneric": True,
+            },
+            {
+                "job": "Captain Jinho",
+                "original_generic_role": "Captain Jinho",
+                "is_renamed_generic": True,
+            },
+        )
+
+        self.assertEqual(profile["Job"], "Samurai Captain")
+        self.assertEqual(profile["OriginalGenericRole"], "Samurai Captain")
+        self.assertTrue(profile["IsRenamedGeneric"])
+
+    def test_build_generation_context_prefers_existing_canonical_role_over_context(self):
+        merged = build_generation_context_for_existing_profile(
+            {
+                "Name": "Captain Jinho",
+                "Job": "Samurai Captain",
+                "OriginalGenericRole": "Samurai Captain",
+                "IsRenamedGeneric": True,
+            },
+            {
+                "job": "Captain Jinho",
+                "original_generic_role": "Captain Jinho",
+                "is_renamed_generic": False,
+            },
+        )
+
+        self.assertEqual(merged["job"], "Samurai Captain")
+        self.assertEqual(merged["original_generic_role"], "Samurai Captain")
+        self.assertTrue(merged["is_renamed_generic"])
+
     def test_profile_role_haystack_ignores_visible_name_affixes(self):
         haystack = profile_role_haystack(
             {
@@ -1575,6 +1651,38 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertEqual(data["Backstory"], "A veteran guard in guild service.")
             self.assertEqual(data["Job"], "Samurai Heavy")
 
+    def test_hive_prince_uses_prince_subcategory_names(self):
+        from services import profile_identity_service as pis
+
+        names_config = {
+            "Male": {
+                "Hive": {
+                    "Worker": ["Klik"],
+                    "Soldier": ["Kragg"],
+                    "Prince": ["Var'eth"],
+                }
+            }
+        }
+
+        pool = pis._resolve_name_pool("male", names_config, race="Hive Prince")
+        self.assertEqual(pool, ["Var'eth"])
+
+    def test_generic_hive_uses_merged_hive_subcategory_names(self):
+        from services import profile_identity_service as pis
+
+        names_config = {
+            "Male": {
+                "Hive": {
+                    "Worker": ["Klik"],
+                    "Soldier": ["Kragg"],
+                    "Prince": ["Var'eth"],
+                }
+            }
+        }
+
+        pool = pis._resolve_name_pool("male", names_config, race="Hive")
+        self.assertEqual(pool, ["Klik", "Kragg", "Var'eth"])
+
     def test_seed_renamed_generic_profile_preserves_original_role_as_job(self):
         saved = {}
 
@@ -1614,8 +1722,16 @@ class ServiceLogicTests(unittest.TestCase):
             generic_config={"prefixes": [], "keywords": ["Boss"]},
             names_config={
                 "Male": {"Greenlander": ["Jarvis"]},
-                "Prefixes": {"Boss": "Boss {name}"},
-                "Suffixes": {},
+                "Affixes": [
+                    {
+                        "key": "boss_prefix",
+                        "position": "prefix",
+                        "template": "Boss {name}",
+                        "priority": 100,
+                        "weight": 10,
+                        "conditions": {"original_name_contains": ["boss"]},
+                    }
+                ],
             },
         )
 
@@ -1665,8 +1781,20 @@ class ServiceLogicTests(unittest.TestCase):
         affixed = apply_rename_affixes(
             "Jin",
             "Samurai Captain",
-            names_config={"Prefixes": {"Captain": "Captain {name}"}, "Suffixes": {}},
+            names_config={
+                "Affixes": [
+                    {
+                        "key": "captain_prefix",
+                        "position": "prefix",
+                        "template": "Captain {name}",
+                        "priority": 100,
+                        "weight": 10,
+                        "conditions": {"original_name_contains": ["captain"]},
+                    }
+                ]
+            },
             generic_config={"prefixes": ["Samurai"], "keywords": ["Captain"]},
+            profile_context={"job": "Samurai Captain"},
             race="Greenlander",
             gender="Male",
             canon_characters={},
@@ -1676,8 +1804,23 @@ class ServiceLogicTests(unittest.TestCase):
     def test_is_generated_affix_name_detects_prefix_and_suffix_forms(self):
         names_config = {
             "Male": {"Greenlander": ["Jiwon", "Kubba"]},
-            "Prefixes": {"Captain": "Captain {name}"},
-            "Suffixes": {"the Strong": "{name} the Strong"},
+            "Affixes": [
+                {
+                    "key": "captain_prefix",
+                    "position": "prefix",
+                    "template": "Captain {name}",
+                    "priority": 100,
+                    "weight": 10,
+                    "conditions": {"original_name_contains": ["captain"]},
+                },
+                {
+                    "key": "strong_suffix",
+                    "position": "suffix",
+                    "template": "{name} the Strong",
+                    "priority": 20,
+                    "weight": 2,
+                },
+            ],
         }
 
         self.assertTrue(is_generated_affix_name("Captain Jiwon", names_config))
@@ -1687,8 +1830,16 @@ class ServiceLogicTests(unittest.TestCase):
     def test_resolve_generic_identity_source_prefers_non_affixed_generic_source(self):
         names_config = {
             "Male": {"Greenlander": ["Jarvis"]},
-            "Prefixes": {"Boss": "Boss {name}"},
-            "Suffixes": {},
+            "Affixes": [
+                {
+                    "key": "boss_prefix",
+                    "position": "prefix",
+                    "template": "Boss {name}",
+                    "priority": 100,
+                    "weight": 10,
+                    "conditions": {"original_name_contains": ["boss"]},
+                }
+            ],
         }
 
         self.assertEqual(
@@ -1703,8 +1854,16 @@ class ServiceLogicTests(unittest.TestCase):
 
     def test_apply_rename_affixes_adds_deterministic_suffix_when_no_prefix_matches(self):
         names_config = {
-            "Prefixes": {},
-            "Suffixes": {"the Strong": "{name} the Strong"},
+            "Affixes": [
+                {
+                    "key": "strong_suffix",
+                    "position": "suffix",
+                    "template": "{name} the Strong",
+                    "priority": 20,
+                    "weight": 2,
+                    "conditions": {"race": ["Greenlander"]},
+                }
+            ],
         }
         generic_config = {"prefixes": [], "keywords": ["Wanderer"]}
 
@@ -1715,6 +1874,7 @@ class ServiceLogicTests(unittest.TestCase):
                 original_name,
                 names_config=names_config,
                 generic_config=generic_config,
+                profile_context={"faction": "Drifters"},
                 race="Greenlander",
                 gender="Male",
                 canon_characters={},
@@ -1726,6 +1886,7 @@ class ServiceLogicTests(unittest.TestCase):
                     original_name,
                     names_config=names_config,
                     generic_config=generic_config,
+                    profile_context={"faction": "Drifters"},
                     race="Greenlander",
                     gender="Male",
                     canon_characters={},
@@ -1737,8 +1898,24 @@ class ServiceLogicTests(unittest.TestCase):
 
     def test_apply_rename_affixes_skips_canon_and_animals(self):
         names_config = {
-            "Prefixes": {"Captain": "Captain {name}"},
-            "Suffixes": {"the Strong": "{name} the Strong"},
+            "Affixes": [
+                {
+                    "key": "captain_prefix",
+                    "position": "prefix",
+                    "template": "Captain {name}",
+                    "priority": 100,
+                    "weight": 10,
+                    "conditions": {"original_name_contains": ["captain"]},
+                },
+                {
+                    "key": "strong_suffix",
+                    "position": "suffix",
+                    "template": "{name} the Strong",
+                    "priority": 20,
+                    "weight": 2,
+                    "conditions": {"race": ["Greenlander"]},
+                },
+            ],
         }
         generic_config = {"prefixes": ["Captain"], "keywords": ["Captain"]}
         self.assertEqual(
@@ -1747,6 +1924,7 @@ class ServiceLogicTests(unittest.TestCase):
                 "Yamdu",
                 names_config=names_config,
                 generic_config=generic_config,
+                profile_context={"faction": "United Cities"},
                 race="Hive Prince",
                 gender="Male",
                 canon_characters={"yamdu": {"Name": "Yamdu"}},
@@ -1759,6 +1937,7 @@ class ServiceLogicTests(unittest.TestCase):
                 "Bonedog",
                 names_config=names_config,
                 generic_config=generic_config,
+                profile_context={"faction": "Animals"},
                 race="Bonedog",
                 gender="Male",
                 canon_characters={},
@@ -1952,6 +2131,29 @@ class ServiceLogicTests(unittest.TestCase):
 
             self.assertEqual(resolve_existing_storage_id(temp_dir, "West", "12345"), "West")
 
+    def test_generate_unique_lore_name_avoids_existing_names(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            save_character_data(
+                temp_dir,
+                "Elenora",
+                {
+                    "ID": "Elenora",
+                    "Name": "Elenora",
+                    "Race": "Greenlander",
+                    "Faction": "United Cities",
+                    "Job": "Samurai Guard",
+                },
+            )
+
+            name = generate_unique_lore_name(
+                "Female",
+                {"Female": {"Greenlander": ["Elenora", "Camille"]}},
+                temp_dir,
+                canon_characters={},
+                race="Greenlander",
+            )
+            self.assertEqual(name, "Camille")
+
     def test_filter_visible_response_ignores_think_tags(self):
         content = "</think>\nI am fine. The Guild pays for my health. What do you want?"
         visible = filter_visible_response(content, "talk", ["Zackary"], "Tuk-Fro", "Zackary", {})
@@ -2076,6 +2278,132 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertEqual(bundle.messages[2]["content"], "Ruka: Speak quickly")
         self.assertEqual(bundle.messages[-1]["role"], "user")
 
+    def test_build_chat_prompt_bundle_includes_action_guidance_only_once(self):
+        from services.file_service import read_text_file
+
+        server = SimpleNamespace(
+            LIVE_CONTEXTS={"Helmar": {"faction": "The Holy Nation"}},
+            ANIMAL_RACES=[],
+            GENERIC_CONFIG={},
+            CANON_CHARACTERS={},
+            EVENT_HISTORY=[],
+            PLAYER_CONTEXT={"faction": "Nameless", "environment": {"town_name": "Stack"}, "inventory": []},
+            GEOGRAPHY_DATA={"locations": []},
+            WORLD_STATE={},
+            KENSHI_SERVER_DIR=tempfile.gettempdir(),
+            load_settings=lambda: {
+                "language": "English",
+                "global_events_count": 5,
+                "enable_debug_logs": True,
+            },
+            load_prompt_component=lambda name, default="": read_text_file(
+                f"data/templates/{name}", default=default, log_label=name
+            ),
+            get_campaign_dir=lambda: tempfile.gettempdir(),
+            get_faction_info=lambda faction_name: faction_name,
+            get_active_mission_for_npc=lambda _name: None,
+            format_mission_brief=lambda mission: str(mission),
+            get_current_time_prefix=lambda: "[Day 1, 10:10] ",
+        )
+        participants = SimpleNamespace(
+            npcs=["Helmar"],
+            char_datas={
+                "Helmar": {
+                    "Name": "Helmar",
+                    "Race": "Greenlander",
+                    "Faction": "The Holy Nation",
+                    "Job": "Holy Sentinel",
+                    "Personality": "Blunt.",
+                    "Backstory": "A guard.",
+                    "ConversationHistory": [],
+                    "MemorySummary": "",
+                    "Relation": 0,
+                }
+            },
+            live_ctx={"Helmar": {"faction": "The Holy Nation"}},
+            listeners=["Helmar"],
+        )
+        request = SimpleNamespace(
+            request_id="req-1",
+            mode="talk",
+            primary_npc="Helmar",
+            player_name="Quim",
+            player_message="hello",
+            is_ambient=False,
+            context="",
+        )
+
+        bundle = build_chat_prompt_bundle(server, request, participants)
+        self.assertEqual(bundle.messages[0]["content"].count("AVAILABLE ACTIONS (optional):"), 1)
+        self.assertNotIn("[SYSTEM PROMPT]", bundle.messages[0]["content"])
+        self.assertNotIn("[PLAYER-VISIBLE CONTEXT]", bundle.messages[0]["content"])
+        self.assertNotIn("[PLAYER CONTEXT:", bundle.messages[0]["content"])
+        self.assertIn("[PLAYER CONTEXT]", bundle.messages[0]["content"])
+        self.assertIn("[SYSTEM CORE]", bundle.messages[0]["content"])
+
+    def test_build_chat_prompt_bundle_uses_visible_profile_name_for_renamed_generic(self):
+        from services.file_service import read_text_file
+
+        server = SimpleNamespace(
+            LIVE_CONTEXTS={"Holy Barman": {"faction": "The Holy Nation", "gender": "male"}},
+            ANIMAL_RACES=[],
+            GENERIC_CONFIG={},
+            CANON_CHARACTERS={},
+            EVENT_HISTORY=[],
+            PLAYER_CONTEXT={"faction": "Nameless", "environment": {"town_name": "Bad Teeth"}, "inventory": []},
+            GEOGRAPHY_DATA={"locations": []},
+            WORLD_STATE={},
+            KENSHI_SERVER_DIR=tempfile.gettempdir(),
+            load_settings=lambda: {
+                "language": "English",
+                "global_events_count": 5,
+                "enable_debug_logs": True,
+            },
+            load_prompt_component=lambda name, default="": read_text_file(
+                f"data/templates/{name}", default=default, log_label=name
+            ),
+            get_campaign_dir=lambda: tempfile.gettempdir(),
+            get_faction_info=lambda faction_name: faction_name,
+            get_active_mission_for_npc=lambda _name: None,
+            format_mission_brief=lambda mission: str(mission),
+            get_current_time_prefix=lambda: "[Day 1, 10:10] ",
+        )
+        participants = SimpleNamespace(
+            npcs=["Holy Barman"],
+            char_datas={
+                "Holy Barman": {
+                    "ID": "Uwe",
+                    "Name": "Uwe",
+                    "Race": "Greenlander",
+                    "Faction": "The Holy Nation",
+                    "Job": "Holy Barman",
+                    "OriginalGenericRole": "Holy Barman",
+                    "IsRenamedGeneric": True,
+                    "Personality": "Blunt.",
+                    "Backstory": "A bartender.",
+                    "ConversationHistory": [],
+                    "MemorySummary": "",
+                    "Relation": 0,
+                }
+            },
+            live_ctx={"Holy Barman": {"faction": "The Holy Nation"}},
+            listeners=["Holy Barman"],
+        )
+        request = SimpleNamespace(
+            request_id="req-1",
+            mode="talk",
+            primary_npc="Holy Barman",
+            player_name="Naxo",
+            player_message="hello",
+            is_ambient=False,
+            context="",
+        )
+
+        bundle = build_chat_prompt_bundle(server, request, participants)
+        self.assertIn("Respond ONLY as Uwe.", bundle.messages[0]["content"])
+        self.assertIn("[NPC DOSSIER: Uwe]", bundle.messages[0]["content"])
+        self.assertIn("CHARACTER: Uwe", bundle.messages[0]["content"])
+
     def test_lore_grounded_knowledge_fields_use_world_lore_for_uc_samurai(self):
         fields = build_default_knowledge_fields(
             race="Scorchlander",
@@ -2124,6 +2452,20 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertIn("patrol", layers["RoleKnowledge"].lower())
         self.assertIn("Okran", layers["FactionRules"])
 
+    def test_knowledge_fields_format_cleanly_and_use_display_faction_names(self):
+        fields = build_default_knowledge_fields(
+            race="Greenlander",
+            faction="The Holy Nation",
+            job="Holy Sentinel",
+            context={"environment": {"town_name": "Stack"}},
+            seed=12345,
+        )
+        self.assertNotIn("..", fields["Knowledge"])
+        self.assertNotIn("united_cities:", fields["Knowledge"])
+        self.assertNotIn("shek_kingdom:", fields["Knowledge"])
+        self.assertIn("United Cities:", fields["Knowledge"])
+        self.assertIn("Shek Kingdom:", fields["Knowledge"])
+
     def test_geography_lookup_finds_bad_teeth(self):
         entry = get_geography_entry("Bad Teeth", load_geography_data())
         self.assertEqual(entry.get("controlling_faction"), "The Holy Nation")
@@ -2142,7 +2484,7 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertNotIn("line_01", block)
 
     def test_build_system_prompt_uses_compact_setting_and_location_context(self):
-        prompt = build_system_prompt(
+        prompt, supplemental = build_system_prompt(
             "Drifter",
             lambda name, default_text="": {
                 "npc_base.txt": "You are an NPC in Kenshi.",
@@ -2163,10 +2505,11 @@ class ServiceLogicTests(unittest.TestCase):
             mode="talk",
             relevant_factions=["Slave Traders"],
         )
-        self.assertNotIn("CORE SETTING", prompt)
-        self.assertIn("LOCAL CONTEXT", prompt)
-        self.assertIn("Heft", prompt)
-        self.assertNotIn("WORLD LORE:", prompt)
+        full_prompt = prompt + "\n" + supplemental
+        self.assertNotIn("CORE SETTING", full_prompt)
+        self.assertIn("LOCAL CONTEXT", full_prompt)
+        self.assertIn("Heft", full_prompt)
+        self.assertNotIn("WORLD LORE:", full_prompt)
 
     def test_world_state_prompt_block_is_compact(self):
         block = build_world_state_prompt_block(
@@ -2197,6 +2540,43 @@ class ServiceLogicTests(unittest.TestCase):
         )
         self.assertIn("Longen", block)
         self.assertNotIn("primary leader longen", block)
+        self.assertIn("alive", block)
+
+    def test_world_state_prompt_block_defaults_unseen_leader_to_alive(self):
+        block = build_world_state_prompt_block(
+            {
+                "faction_leaders": {"The Holy Nation": "Holy Lord Phoenix"},
+                "character_lifecycles": {},
+            },
+            relevant_factions=["The Holy Nation"],
+        )
+        self.assertIn("Holy Lord Phoenix", block)
+        self.assertIn("alive", block)
+        self.assertNotIn("unknown", block)
+
+    def test_seed_canon_characters_prefers_faction_metadata_leader_over_canon_guess(self):
+        from services.world_state_service import DEFAULT_WORLD_STATE, seed_canon_characters
+
+        state = dict(DEFAULT_WORLD_STATE)
+        seed_canon_characters(
+            state,
+            {
+                "headshot": {
+                    "Name": "Headshot",
+                    "Faction": "Tech Hunters",
+                    "Job": "Leader",
+                }
+            },
+        )
+        self.assertNotIn("Tech Hunters", state["faction_leaders"])
+
+    def test_seed_canon_characters_uses_factions_json_for_known_leaders(self):
+        from services.world_state_service import DEFAULT_WORLD_STATE, seed_canon_characters
+
+        state = dict(DEFAULT_WORLD_STATE)
+        seed_canon_characters(state, {})
+        self.assertEqual(state["faction_leaders"].get("Shek Kingdom"), "Esata the Stone Golem")
+        self.assertEqual(state["faction_leaders"].get("Slave Traders"), "Slave Master Ruben")
 
     def test_world_state_note_for_history_uses_lifecycle_state(self):
         note = build_character_world_state_note(
@@ -2235,7 +2615,7 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertIn("enslaved", enslaved_note)
 
     def test_build_system_prompt_includes_settlement_intel_for_town_intent(self):
-        prompt = build_system_prompt(
+        prompt, supplemental = build_system_prompt(
             "Drifter",
             lambda name, default_text="": {
                 "npc_base.txt": "You are an NPC in Kenshi.",
@@ -2257,11 +2637,12 @@ class ServiceLogicTests(unittest.TestCase):
             current_topic="Tell me about Bad Teeth",
             relevant_factions=["The Holy Nation"],
         )
-        self.assertIn("SETTLEMENT INTEL", prompt)
-        self.assertIn("Bad Teeth", prompt)
+        full_prompt = prompt + "\n" + supplemental
+        self.assertIn("SETTLEMENT INTEL", full_prompt)
+        self.assertIn("Bad Teeth", full_prompt)
 
     def test_build_system_prompt_includes_visible_and_concealed_inventory_tags(self):
-        prompt = build_system_prompt(
+        prompt, supplemental = build_system_prompt(
             "Drifter",
             lambda name, default_text="": {
                 "npc_base.txt": "You are an NPC in Kenshi.",
@@ -2284,12 +2665,13 @@ class ServiceLogicTests(unittest.TestCase):
             mode="talk",
             relevant_factions=["Slave Traders"],
         )
-        self.assertIn("VISIBLE (Worn/Held):", prompt)
-        self.assertIn("CONCEALED (In Bag/Pack):", prompt)
-        self.assertIn("Ancient Book", prompt)
+        full_prompt = prompt + "\n" + supplemental
+        self.assertIn("VISIBLE (Worn/Held):", full_prompt)
+        self.assertIn("CONCEALED (In Bag/Pack):", full_prompt)
+        self.assertIn("Ancient Book", full_prompt)
 
     def test_build_system_prompt_hides_concealed_inventory_for_yell(self):
-        prompt = build_system_prompt(
+        prompt, supplemental = build_system_prompt(
             "Drifter",
             lambda name, default_text="": {
                 "npc_base.txt": "You are an NPC in Kenshi.",
@@ -2313,9 +2695,10 @@ class ServiceLogicTests(unittest.TestCase):
             mode="yell",
             relevant_factions=["Slave Traders"],
         )
-        self.assertIn("VISIBLE (Worn/Held):", prompt)
-        self.assertNotIn("CONCEALED (In Bag/Pack):", prompt)
-        self.assertNotIn("Ancient Book", prompt)
+        full_prompt = prompt + "\n" + supplemental
+        self.assertIn("VISIBLE (Worn/Held):", full_prompt)
+        self.assertNotIn("CONCEALED (In Bag/Pack):", full_prompt)
+        self.assertNotIn("Ancient Book", full_prompt)
 
     def test_format_player_inventory_aggregates_duplicate_concealed_items(self):
         rendered = format_player_inventory(
@@ -2413,6 +2796,43 @@ class ServiceLogicTests(unittest.TestCase):
         )
         self.assertIn("PEOPLE NEARBY", block)
 
+    def test_context_render_uses_only_supported_raw_stats_for_notable_skills(self):
+        live_contexts = {
+            "Ruka": {
+                "race": "Shek",
+                "gender": "Female",
+                "faction": "Shek Kingdom",
+                "job": "Warrior",
+                "stats": {
+                    "strength": 30,
+                    "dexterity": 25,
+                    "toughness": 40,
+                    "perception": 20,
+                    "melee_attack": 35,
+                    "melee_defence": 18,
+                    "athletics": 21,
+                    "katanas": 80,
+                    "hackers": 50,
+                },
+            }
+        }
+        block = build_detailed_context_string(
+            "Ruka",
+            live_contexts,
+            {"faction": "Nameless"},
+            render_options={
+                "include_identity": True,
+                "include_role": True,
+                "include_stats": True,
+                "stats_skill_limit": 10,
+            },
+        )
+        self.assertIn("Melee attack: 35", block)
+        self.assertIn("Melee defence: 18", block)
+        self.assertIn("Athletics: 21", block)
+        self.assertNotIn("Katanas: 80", block)
+        self.assertNotIn("Hackers: 50", block)
+
     def test_action_registry_formats_legacy_and_default_arg_actions(self):
         self.assertEqual(resolve_command_alias("attack"), "ATTACK")
         self.assertEqual(resolve_parse_alias("JOIN_PARTY"), "JOIN_PARTY")
@@ -2490,18 +2910,8 @@ class ServiceLogicTests(unittest.TestCase):
         )
         self.assertNotIn("The Player", lore)
         self.assertIn("Shek Kingdom", lore)
-        self.assertIn("Shek respect strength and combat skill above all else", lore)
-        self.assertIn("United Cities", lore)
+        self.assertIn("Shek value strength and battle above all else", lore)
         self.assertNotIn("The Holy Nation", lore)
-
-    def test_relevant_faction_lore_skips_player_faction_when_custom_desc_exists(self):
-        lore = build_relevant_faction_lore(
-            ["Nameless", "Shek Kingdom"],
-            player_faction_desc="We are the drifters of the Hub.",
-            max_factions=4,
-        )
-        self.assertNotIn("The Player", lore)
-        self.assertIn("Shek Kingdom", lore)
 
     def test_effective_faction_context_prefers_campaign_player_faction_description(self):
         text = get_effective_faction_context(
@@ -2541,6 +2951,53 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertIn("JOIN_PARTY", guidance)
         self.assertNotIn("[ACTION: GIVE_CATS:Amount]", guidance)
         self.assertIn("For ordinary conversation, prefer no action tag", guidance)
+
+    def test_build_action_guidance_keeps_basic_catalog_in_compact_talk_mode(self):
+        guidance = build_action_guidance(
+            "talk",
+            player_message="tell me about this town",
+            is_trader=False,
+            in_shop=False,
+            compact=True,
+        )
+        self.assertIn("ATTACK", guidance)
+        self.assertIn("JOIN_PARTY", guidance)
+        self.assertIn("FOLLOW_PLAYER", guidance)
+        self.assertNotIn("GIVE_CATS:Amount", guidance)
+        self.assertNotIn("TAKE_ITEM:Item Name:Count", guidance)
+
+    def test_build_action_guidance_compact_trader_stays_on_base_actions(self):
+        guidance = build_action_guidance(
+            "talk",
+            player_message="what are you selling",
+            is_trader=True,
+            in_shop=True,
+            compact=True,
+        )
+        self.assertIn("ATTACK", guidance)
+        self.assertIn("JOIN_PARTY", guidance)
+        self.assertNotIn("GIVE_CATS:Amount", guidance)
+        self.assertNotIn("TAKE_CATS:Amount", guidance)
+        self.assertNotIn("STAND_AT_SHOPKEEPER_NODE", guidance)
+
+    def test_build_action_guidance_compact_can_offer_mission_includes_grant(self):
+        guidance = build_action_guidance(
+            "talk",
+            player_message="any work for me",
+            compact=True,
+            can_offer_mission=True,
+        )
+        self.assertIn("GRANT_MISSION", guidance)
+        self.assertNotIn("UPDATE_MISSION", guidance)
+
+    def test_build_action_guidance_compact_active_mission_includes_update(self):
+        guidance = build_action_guidance(
+            "talk",
+            player_message="I brought what you asked for",
+            compact=True,
+            mission={"id": "m1", "title": "Bring supplies"},
+        )
+        self.assertIn("UPDATE_MISSION", guidance)
 
     def test_build_action_guidance_includes_rescue_and_medic_actions(self):
         guidance = build_action_guidance(

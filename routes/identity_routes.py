@@ -21,6 +21,38 @@ from services.profile_store import get_profile_file_status
 
 
 def register_identity_routes(app, server):
+    def _seed_generic_identity(payload, current_name, source_name, gender, race):
+        already_affixed = is_generated_affix_name(current_name, names_config=server.NAMES_CONFIG)
+        new_name = current_name
+        if not already_affixed:
+            new_name = generate_unique_lore_name(
+                gender,
+                server.NAMES_CONFIG,
+                server.CHARACTERS_DIR,
+                server.CANON_CHARACTERS,
+                race=race,
+            )
+            new_name = apply_rename_affixes(
+                new_name,
+                source_name,
+                names_config=server.NAMES_CONFIG,
+                generic_config=server.GENERIC_CONFIG,
+                profile_context=payload,
+                race=race,
+                gender=gender,
+                canon_characters=server.CANON_CHARACTERS,
+            )
+        seed_renamed_generic_profile(
+            new_name,
+            source_name,
+            profile_context={**payload, "original_generic_role": source_name},
+            save_character_data_fn=server.save_character_data,
+            generic_config=server.GENERIC_CONFIG,
+            names_config=server.NAMES_CONFIG,
+            canon_characters=server.CANON_CHARACTERS,
+        )
+        return new_name, already_affixed
+
     @app.route("/log", methods=["POST"])
     def log_dialogue():
         data = request.json
@@ -83,32 +115,12 @@ def register_identity_routes(app, server):
                 )
                 return jsonify({"status": "ok", "name": current_name})
             source_name = canonical_source or current_name
-            new_name = current_name
-            if not already_affixed:
-                new_name = generate_unique_lore_name(
-                    gender,
-                    server.NAMES_CONFIG,
-                    server.CHARACTERS_DIR,
-                    server.CANON_CHARACTERS,
-                    race=race,
-                )
-                new_name = apply_rename_affixes(
-                    new_name,
-                    source_name,
-                    names_config=server.NAMES_CONFIG,
-                    generic_config=server.GENERIC_CONFIG,
-                    race=race,
-                    gender=gender,
-                    canon_characters=server.CANON_CHARACTERS,
-                )
-            seed_renamed_generic_profile(
-                new_name,
+            new_name, already_affixed = _seed_generic_identity(
+                data,
+                current_name,
                 source_name,
-                profile_context={**data, "original_generic_role": source_name},
-                save_character_data_fn=server.save_character_data,
-                generic_config=server.GENERIC_CONFIG,
-                names_config=server.NAMES_CONFIG,
-                canon_characters=server.CANON_CHARACTERS,
+                gender,
+                race,
             )
             if already_affixed:
                 logging.info(
@@ -118,8 +130,8 @@ def register_identity_routes(app, server):
                 )
                 return jsonify({"status": "ok", "name": current_name})
             logging.info(
-                f"IDENTITY: Assigning unique {gender} name '{new_name}' to"
-                f" generic NPC '{current_name}'"
+                f"IDENTITY: Assigning unique {gender} name '{new_name}'"
+                f" to generic NPC '{current_name}'"
             )
             return jsonify({"status": "rename", "new_name": new_name})
 
@@ -169,37 +181,29 @@ def register_identity_routes(app, server):
                     )
                     continue
                 source_name = canonical_source or current_name
-                new_name = current_name
-                if not already_affixed:
-                    new_name = generate_unique_lore_name(
-                        gender,
-                        server.NAMES_CONFIG,
-                        server.CHARACTERS_DIR,
-                        server.CANON_CHARACTERS,
-                        race=race,
-                    )
-                    new_name = apply_rename_affixes(
-                        new_name,
-                        source_name,
-                        names_config=server.NAMES_CONFIG,
-                        generic_config=server.GENERIC_CONFIG,
-                        race=race,
-                        gender=gender,
-                        canon_characters=server.CANON_CHARACTERS,
-                    )
-                seed_renamed_generic_profile(
-                    new_name,
+                new_name, already_affixed = _seed_generic_identity(
+                    item,
+                    current_name,
                     source_name,
-                    profile_context={**item, "original_generic_role": source_name},
-                    save_character_data_fn=server.save_character_data,
-                    generic_config=server.GENERIC_CONFIG,
-                    names_config=server.NAMES_CONFIG,
-                    canon_characters=server.CANON_CHARACTERS,
+                    gender,
+                    race,
                 )
                 if already_affixed:
-                    results.append({"serial": serial, "status": "ok", "name": current_name})
+                    results.append(
+                        {
+                            "serial": serial,
+                            "status": "ok",
+                            "name": current_name,
+                        }
+                    )
                     continue
-                results.append({"serial": serial, "status": "rename", "new_name": new_name})
+                results.append(
+                    {
+                        "serial": serial,
+                        "status": "rename",
+                        "new_name": new_name,
+                    }
+                )
                 logging.info(
                     f"IDENTITY-BATCH: Assigning unique name '{new_name}' to"
                     f" generic NPC '{current_name}' (serial {serial})"

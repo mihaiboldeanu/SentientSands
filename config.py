@@ -69,6 +69,7 @@ DEFAULT_SETTINGS = {
     "current_model": "player2-default",
     "current_campaign": "Default",
     "enable_debug_logs": True,
+    "debug_commands": False,
     "enable_ambient": True,
     "radiant_delay": 240,
     "global_events_count": 5,
@@ -120,8 +121,6 @@ CHAT_CONFIG = {
     "memory_summary_min_chars": 0,
     "recent_history_max_chars": 1500,
     "recent_history_min_chars": 300,
-    "action_guidance_max_chars": 2600,
-    "action_guidance_min_chars": 250,
     "final_instruction_max_chars": 1200,
     "final_instruction_min_chars": 600,
 }
@@ -235,6 +234,7 @@ INI_KEY_MAP = {
     "current_model": "CurrentModel",
     "current_campaign": "ActiveCampaign",
     "enable_debug_logs": "EnableDebugLogs",
+    "debug_commands": "EnableDebugCommands",
     "enable_ambient": "EnableAmbientConversations",
     "radiant_delay": "RadiantDelay",
     "global_events_count": "GlobalEventsCount",
@@ -261,8 +261,7 @@ GENERIC_NAMES = _GENERIC_NAME_DATA.get("GENERIC_NAMES", [])
 GENERIC_PREFIXES = _GENERIC_NAME_DATA.get("prefixes", [])
 GENERIC_KEYWORDS = _GENERIC_NAME_DATA.get("keywords", [])
 KENSHI_NAME_POOL = _GENERIC_NAME_DATA.get("KENSHI_NAME_POOL", [])
-NAME_PREFIX_TEMPLATES = _NAME_DATA.get("Prefixes", {})
-NAME_SUFFIX_TEMPLATES = _NAME_DATA.get("Suffixes", {})
+NAME_AFFIXES = _NAME_DATA.get("Affixes", [])
 
 SHORT_TERM_MEM = {
     1: "INTRUDER",
@@ -463,23 +462,16 @@ PERSONAL_RELATION_THRESHOLDS = {
 }
 
 # ============================================================================
-# COMBAT SKILLS (from context_render)
+# RAW NPC STATS (confirmed from /context payloads)
 # ============================================================================
 
-NOTABLE_COMBAT_SKILLS = (
+SUPPORTED_NPC_STATS = (
+    "strength",
+    "dexterity",
+    "toughness",
+    "perception",
     "melee_attack",
     "melee_defence",
-    "dodge",
-    "katanas",
-    "sabres",
-    "hackers",
-    "heavy_weapons",
-    "blunt",
-    "polearms",
-    "martial_arts",
-    "crossbows",
-    "turrets",
-    "stealth",
     "athletics",
 )
 
@@ -639,13 +631,24 @@ DISTANCE_CONFIG = {
 # LORE & FACTION SYSTEM (from lore_knowledge_service)
 # ============================================================================
 
+def _normalize_faction_label(text: str) -> str:
+    return str(text or "").lower().replace("the ", "").strip().replace("'", "")
+
+
+FACTION_DISPLAY_MAP = {
+    "holy_nation": "The Holy Nation",
+    "united_cities": "United Cities",
+    "traders_guild": "Traders Guild",
+    "shek_kingdom": "Shek Kingdom",
+    "hive": "Hive",
+    "skeletons": "Skeletons",
+    "flotsam_ninjas": "Flotsam Ninjas",
+    "southern_hive": "Southern Hive",
+}
+
 FACTION_KEY_MAP = {
-    "holy nation": "holy_nation",
-    "united cities": "united_cities",
-    "traders guild": "traders_guild",
-    "shek kingdom": "shek_kingdom",
-    "hive": "hive",
-    "skeletons": "skeletons",
+    _normalize_faction_label(display): json_key
+    for json_key, display in FACTION_DISPLAY_MAP.items()
 }
 
 FACTION_OPPOSITION_MAP = {

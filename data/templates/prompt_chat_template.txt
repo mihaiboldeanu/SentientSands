@@ -1,13 +1,8 @@
-[Format INSTRUCTION]
-{final_instruction}
-Keep it immersive, short, and grounded in the world of Kenshi.
-You MUST write your final response exclusively in {language_str}.
-
-[SYSTEM CORE]
 {system_prompt}
 
-[CURRENT CHARACTER: {primary_npc}]
+[NPC DOSSIER: {primary_npc}]
 {npc_profiles}
 
-[MEMORY SUMMARY]
+{supplemental_context}
+
 {memory_summary}

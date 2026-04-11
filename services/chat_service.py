@@ -268,6 +268,9 @@ def _normalize_npc_targets(raw_npc, raw_npcs, player_name):
 
 def _resolve_message_and_event(server, player_message, event):
     if player_message.startswith("/"):
+        settings = getattr(server, "load_settings", lambda: {})() or {}
+        if not bool(settings.get("debug_commands", False)):
+            return None, None, None, ({"text": "[DEBUG] Slash commands are disabled.", "actions": []}, 200)
         command_result = _build_debug_command_response(player_message, server.PLAYER_CONTEXT)
         if command_result is not None:
             return None, None, None, command_result

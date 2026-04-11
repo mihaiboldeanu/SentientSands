@@ -35,6 +35,10 @@
         "Leader": "The Queen of the South",
         "Desc": "A territorial and aggressive Hive variant that views all outsiders as food for their King."
     },
+    "Trade Ninjas": {
+        "Leader": "Shinobi Master",
+        "Desc": "A secretive group of mercenaries, a small faction which owns bars in The Hub, Mourn and the Rebel Base."
+    },
     "Flotsam Ninjas": {
         "Leader": "Moll",
         "Desc": "Fugitive women who escaped the Holy Nation and now wage a guerrilla war against Lord Phoenix."
@@ -70,5 +74,85 @@
     "Machinists": {
         "Leader": "Finch",
         "Desc": "The University of Machinists is an organization of scholars who have dedicated themselves to researching the history of the world, and recovering lost technologies to share with others in an effort to improve the lives of others."
+    },
+    "Cannibals": {
+        "Leader": "Grand Wizard",
+        "Desc": "Savage tribes inhabiting the northern coasts, driven by ritualistic cannibalism and primitive beliefs."
+    },
+    "Cannibal Hunters": {
+        "Leader": "None (Loose organization)",
+        "Desc": "Independent warriors and mercenaries who specialize in hunting Cannibals and rescuing their victims."
+    },
+    "Fogmen": {
+        "Leader": "None",
+        "Desc": "Degenerated Hive creatures living in the Fog Islands, attacking anything that enters their territory."
+    },
+    "Skeleton Bandits": {
+        "Leader": "Elder",
+        "Desc": "A group of rogue Skeletons who have turned to banditry, often attacking travelers without clear motive."
+    },
+    "Dust Bandits": {
+        "Leader": "Dust King",
+        "Desc": "One of the most widespread bandit factions, preying on the weak across the Border Zone."
+    },
+    "Black Dragon Ninjas": {
+        "Leader": "Dimak",
+        "Desc": "A secretive ninja clan known for stealth raids and high-speed attacks on settlements."
+    },
+    "Holy Nation Outlaws": {
+        "Leader": "None (Scattered)",
+        "Desc": "Exiles and fugitives who fled the Holy Nation, often hiding in the Border Zone and surviving through banditry."
+    },
+    "Reavers": {
+        "Leader": "Valamon",
+        "Desc": "A brutal slaver faction that believes in strength through suffering, enslaving others to build their forces."
+    },
+    "Crab Raiders": {
+        "Leader": "Crab Queen",
+        "Desc": "A bizarre faction that worships giant crabs and forms a strange but loyal warrior culture around them."
+    },
+    "Skin Bandits": {
+        "Leader": "Savant",
+        "Desc": "Disturbed Skeletons obsessed with wearing human skin, believing it brings them closer to humanity."
+    },
+    "United Heroes League": {
+        "Leader": "Lord Mirage",
+        "Desc": "A group of self-proclaimed heroes who often harass non-humans despite claiming to uphold justice."
+    },
+    "Grass Pirates": {
+        "Leader": "Unknown",
+        "Desc": "Nomadic raiders roaming the southern plains, attacking caravans and isolated travelers."
+    },
+    "Band of Bones": {
+        "Leader": "Tora the Fearless",
+        "Desc": "A Shek splinter faction clinging to the old ways of constant battle and proving strength through death."
+    },
+    "Kral's Chosen": {
+        "Leader": "Flying Bull",
+        "Desc": "Fanatical Shek warriors who revere Kral and reject the current Shek Kingdom's more tempered philosophy."
+    },
+    "Free Traders": {
+        "Leader": "Harmothoe",
+        "Desc": "Independent traders operating outside the control of the Traders Guild, often targeted by larger powers."
+    },
+    "Nomads": {
+        "Leader": "None (Tribal groups)",
+        "Desc": "Peaceful wandering herders who travel with their animals, avoiding conflict where possible."
+    },
+    "Drifters": {
+        "Leader": "None",
+        "Desc": "A loose classification of wandering individuals with no allegiance, trying to survive in a harsh world."
+    },
+    "Manhunters": {
+        "Leader": "None (Various captains)",
+        "Desc": "Opportunistic slavers who capture escaped slaves and vagrants to sell to the United Cities."
+    },
+    "Outlaws": {
+        "Leader": "None",
+        "Desc": "A broad label for criminals and exiles surviving outside the law, often forming small, temporary groups."
+    },
+    "Berserkers": {
+        "Leader": "Ghost",
+        "Desc": "Violent warriors who live only for combat, attacking anyone they encounter without hesitation."
     }
 }

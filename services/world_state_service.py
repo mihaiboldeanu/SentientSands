@@ -10,6 +10,7 @@ from config import (
     STATE_NOTE_TEMPLATES,
 )
 from services.domain_records import normalize_world_state_record
+from services.faction_service import load_faction_metadata
 from services.file_service import read_json_file, write_json_file
 from services.utils import display_name, normalize_key, normalize_whitespace
 
@@ -222,6 +223,39 @@ def mark_character_dead(
     return changed
 
 
+def _metadata_leader_name(value: str | None) -> str:
+    text = normalize_whitespace(value)
+    if not text:
+        return ""
+    if text.lower().startswith("none"):
+        return ""
+    return text
+
+
+def _resolve_metadata_leader_display_name(
+    faction: str, leader_name: str, canon_characters: dict | None
+) -> str:
+    if not isinstance(canon_characters, dict):
+        return display_name(leader_name)
+
+    leader_norm = normalize_key(leader_name)
+    for raw_name, profile in canon_characters.items():
+        if not isinstance(profile, dict):
+            continue
+        if normalize_whitespace(profile.get("Faction")) != faction:
+            continue
+        canon_name = normalize_whitespace(profile.get("Name") or raw_name)
+        canon_norm = normalize_key(canon_name)
+        if (
+            canon_norm == leader_norm
+            or canon_norm in leader_norm
+            or leader_norm in canon_norm
+        ):
+            return display_name(canon_name)
+
+    return display_name(leader_name)
+
+
 def seed_canon_characters(world_state: dict, canon_characters: dict | None) -> None:
     if not isinstance(canon_characters, dict):
         return
@@ -229,6 +263,19 @@ def seed_canon_characters(world_state: dict, canon_characters: dict | None) -> N
     state = normalized_state(world_state)
     important = state.setdefault("important_characters", {})
     leaders = state.setdefault("faction_leaders", {})
+    faction_metadata = load_faction_metadata()
+
+    for faction_name, meta in faction_metadata.items():
+        if not isinstance(meta, dict):
+            continue
+        faction = normalize_whitespace(faction_name)
+        leader_name = _metadata_leader_name(meta.get("Leader"))
+        if faction and leader_name and faction not in leaders:
+            leaders[faction] = _resolve_metadata_leader_display_name(
+                faction,
+                leader_name,
+                canon_characters,
+            )
 
     for raw_name, profile in canon_characters.items():
         if not isinstance(profile, dict):
@@ -254,6 +301,7 @@ def seed_canon_characters(world_state: dict, canon_characters: dict | None) -> N
         if (
             faction
             and faction not in leaders
+            and faction not in faction_metadata
             and (looks_like_leader(name, profile) or profile.get("IsFactionLeader"))
         ):
             leaders[faction] = name
@@ -429,7 +477,7 @@ def build_world_state_prompt_block(world_state: dict, relevant_factions=None, ma
         leader = leaders.get(faction)
         if not leader:
             continue
-        leader_state = str(lifecycles.get(normalize_key(leader), {}).get("state", "unknown")).lower()
+        leader_state = str(lifecycles.get(normalize_key(leader), {}).get("state", "alive")).lower()
         leader_name = display_name(leader)
 
         if leader_state == "dead":
@@ -437,9 +485,7 @@ def build_world_state_prompt_block(world_state: dict, relevant_factions=None, ma
         elif leader_state in {"missing", "unconscious", "imprisoned", "enslaved"}:
             lines.append(f"- {faction}: primary leader {leader_name} is {leader_state}.")
         else:
-            lines.append(
-                f"- {faction}: primary leader {leader_name} is known to be {leader_state}."
-            )
+            lines.append(f"- {faction}: primary leader {leader_name} is alive.")
 
     if not lines:
         for key, entry in list(important.items())[:max_items]:

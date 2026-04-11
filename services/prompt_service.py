@@ -11,7 +11,6 @@ from services.context_render_service import (
     build_recent_history_messages,
     build_relevant_events_block,
     build_relevant_faction_lore,
-    collect_relevant_factions,
     format_player_inventory,
     format_player_status,
     get_context_render_options,
@@ -50,7 +49,6 @@ class PromptBundle:
     mission_created_this_turn: bool
     memory_sections: dict[str, str]
     npc_profiles: str
-    action_guidance: str
     prompt_summary: str
     rich_prompt: str
     mode_action: str
@@ -59,6 +57,10 @@ class PromptBundle:
     debug_log: str
     debug_short_log: str
     debug_enabled: bool
+
+
+def _resolve_display_name(raw_name, data_obj):
+    return str((data_obj or {}).get("Name") or raw_name or "").strip() or str(raw_name or "")
 
 
 def _merge_mission_giver_profile(data_obj, live_ctx, generic_config=None):
@@ -73,6 +75,10 @@ def _merge_mission_giver_profile(data_obj, live_ctx, generic_config=None):
         ("is_renamed_generic", "IsRenamedGeneric"),
     ):
         value = live_ctx.get(src_key)
+        if dst_key in {"OriginalGenericRole", "IsRenamedGeneric"}:
+            existing = profile.get(dst_key)
+            if existing not in (None, "", [], False):
+                continue
         if value not in (None, "", []):
             profile[dst_key] = value
 
@@ -235,12 +241,7 @@ def _build_mode_action(mode, primary_npc, conversation_history):
 
 def _build_language_instruction(settings):
     language = settings.get("language", "English")
-    if language and language.lower() != "english":
-        return (
-            f"\nLANGUAGE: You MUST respond ONLY in {language}. "
-            "Do not switch to English under any circumstances.\n"
-        )
-    return ""
+    return f"You MUST write your final response exclusively in {language}."
 
 
 def _build_player_context_block(
@@ -256,29 +257,82 @@ def _build_player_context_block(
     player_race = player_context.get("race", "Unknown") if player_context else "Unknown"
     player_gender = player_context.get("gender", "male") if player_context else "male"
     faction_block = (
-        f"PLAYER FACTION ({player_faction}):\n{player_faction_desc}\n"
+        f"[PLAYER FACTION CONTEXT: {player_faction}]\n{player_faction_desc}\n"
         if player_faction_desc.strip()
         else ""
     )
-    return f"""PLAYER CONTEXT ({player_name}):
+    return f"""PLAYER: {player_name}
 CURRENT LOCATION: {location_tag}
 RACE: {player_race}
 GENDER: {player_gender}
 {player_bio}
 {faction_block}
 
-CRITICAL ROLEPLAY RULE: 
-- If the player is heavily armed (swords, crossbows WORN), comment on it if appropriate.
-- If they are starving or injured, reflect that in your tone.
-You can SEE the player's VISIBLE equipment, but you CANNOT see what is inside their BAG/PACK.
-- Do NOT mention or react to items listed under 'CONCEALED' unless the player explicitly grants 
-you permission in the dialogue (e.g., 'look in my bag', 'take a look at my loot').
-- You MAY use a CONCEALED item for [ACTION: TAKE_ITEM:...] only if the player explicitly offers,
- sells, gifts, or turns in that item, or if you are openly robbing them.
-
 {format_player_status(player_context)}
 {player_inventory_block}
 """
+
+
+def _build_critical_roleplay_rules_block():
+    return """- If the player is heavily armed (swords, crossbows WORN), comment on it if appropriate.
+- If they are starving or injured, reflect that in your tone.
+You can SEE the player's VISIBLE equipment, but you CANNOT see what is inside their BAG/PACK.
+- Do NOT mention or react to items listed under 'CONCEALED' unless the player explicitly grants
+you permission in the dialogue (e.g., 'look in my bag', 'take a look at my loot').
+- You MAY use a CONCEALED item for [ACTION: TAKE_ITEM:...] only if the player explicitly offers,
+ sells, gifts, or turns in that item, or if you are openly robbing them."""
+
+
+def _collect_npc_prompt_factions(player_context, participants):
+    player_faction = str((player_context or {}).get("faction", "") or "").strip().lower()
+    ordered = []
+    seen = set()
+    for participant in participants or []:
+        if not participant:
+            continue
+        for key in ("Faction", "OriginFaction", "faction", "origin_faction"):
+            faction = str(participant.get(key, "") or "").strip()
+            if not faction or faction.lower() == "unknown":
+                continue
+            lower = faction.lower()
+            if lower in {"nameless", "player", "player's squad"}:
+                continue
+            if player_faction and lower == player_faction:
+                continue
+            if lower in seen:
+                continue
+            seen.add(lower)
+            ordered.append(faction)
+    return ordered
+
+
+def _retitle_block(block, title):
+    text = str(block or "").strip()
+    if not text:
+        return ""
+    _, _, remainder = text.partition("\n")
+    body = remainder if remainder else text
+    return f"[{title}]\n{body.strip()}"
+
+
+def _build_supplemental_context_block(
+    relevant_faction_block,
+    world_state_block,
+    geography_block,
+    events_block,
+):
+    blocks = []
+    if relevant_faction_block:
+        blocks.append(_retitle_block(relevant_faction_block, "NPC FACTION LORE"))
+    if world_state_block:
+        blocks.append(_retitle_block(world_state_block, "NPC FACTION WORLD STATE"))
+    if geography_block:
+        blocks.append(_retitle_block(geography_block, "SETTLEMENT INTEL"))
+    if events_block:
+        blocks.append(_retitle_block(events_block, "WORLD RUMORS"))
+    if not blocks:
+        return ""
+    return "\n\n".join(blocks)
 
 
 def build_system_prompt(
@@ -298,6 +352,8 @@ def build_system_prompt(
     get_faction_info_fn=get_faction_info,
     include_action_tags=True,
     include_prompt_policy=True,
+    final_instruction="",
+    response_notes="",
 ):
     assets = _load_system_prompt_assets(
         load_prompt_component_fn,
@@ -339,10 +395,13 @@ def build_system_prompt(
         include_concealed=(mode != "yell"),
         normalize_item_name_fn=normalize_key,
     )
-    system_intro_block = f"""{assets["npc_base"]}
-
-LOCAL CONTEXT:
-{location_paragraph}"""
+    system_core_parts = [
+        "[SYSTEM CORE]",
+        assets["npc_base"].strip(),
+    ]
+    if str(final_instruction or "").strip():
+        system_core_parts.append(str(final_instruction).strip())
+    system_core_parts.append(_build_language_instruction(settings))
     player_context_block = _build_player_context_block(
         player_name,
         player_context,
@@ -351,25 +410,27 @@ LOCAL CONTEXT:
         player_faction_desc=assets["player_faction_desc"],
         player_inventory_block=player_inventory_block,
     )
-    prompt = f"""{system_intro_block}
-
-{relevant_faction_block}
-
-{world_state_block}
-
-{geography_block}
-
-{events_block}
-
-{player_context_block}
-"""
+    prompt_parts = ["\n\n".join(part for part in system_core_parts if part)]
     if include_prompt_policy:
-        prompt += f"""RESPONSE FORMAT RULES:
-{assets["rules"]}
-
-{assets["action_tags"]}
-{_build_language_instruction(settings)}"""
-    return prompt.strip()
+        response_parts = ["[RESPONSE RULES]", assets["rules"].strip()]
+        action_block = str(assets["action_tags"] or "").strip()
+        if action_block:
+            response_parts.append(action_block)
+        note_block = str(response_notes or "").strip()
+        if note_block:
+            response_parts.append(note_block)
+        response_parts.append(_build_critical_roleplay_rules_block().strip())
+        prompt_parts.append("\n\n".join(part for part in response_parts if part))
+    prompt_parts.append(f"[LOCAL CONTEXT]\n{location_paragraph}")
+    prompt_parts.append(f"[PLAYER CONTEXT]\n{player_context_block.strip()}")
+    prompt = "\n\n".join(part for part in prompt_parts if part)
+    supplemental_context = _build_supplemental_context_block(
+        relevant_faction_block,
+        world_state_block,
+        geography_block,
+        events_block,
+    )
+    return prompt.strip(), supplemental_context
 
 
 def _build_animal_chat_policy(primary_npc, primary_race):
@@ -386,7 +447,7 @@ def _build_animal_chat_policy(primary_npc, primary_race):
         "(e.g. *Growls*, *Tilts head*, *Nuzzles hand*). "
         "DO NOT USE WORDS OR SPEECH. Keep it under 6 words."
     )
-    return dynamic_system_prompt, final_instruction, ""
+    return dynamic_system_prompt, "", final_instruction, ""
 
 
 def _build_mode_specific_chat_rules(mode, primary_npc, npcs, memory_sections):
@@ -530,8 +591,9 @@ def build_chat_prompt_policy(
     safe_handoff_distance,
 ):
     primary_race = primary_data.get("Race", "Unknown")
+    primary_display_name = _resolve_display_name(primary_npc, primary_data)
     if is_animal:
-        return _build_animal_chat_policy(primary_npc, primary_race)
+        return _build_animal_chat_policy(primary_display_name, primary_race)
 
     can_offer_mission = _can_offer_mission(
         mode,
@@ -545,7 +607,7 @@ def build_chat_prompt_policy(
         mode=mode,
         player_message=player_message,
         player_name=player_name,
-        npc_name=primary_npc,
+        npc_name=primary_display_name,
         conversation_history=primary_data.get("ConversationHistory", []),
         current_time_prefix=server.get_current_time_prefix(),
         is_trader=bool(primary_live_ctx.get("is_trader"))
@@ -559,7 +621,20 @@ def build_chat_prompt_policy(
         can_offer_mission=can_offer_mission,
         compact=mode in ("talk", "whisper"),
     )
-    dynamic_system_prompt = build_system_prompt(
+    final_instruction = _build_chat_final_instruction(mode, primary_display_name, npcs)
+    response_notes = _build_mode_specific_chat_rules(mode, primary_display_name, npcs, memory_sections)
+    if not is_ambient:
+        response_notes += _build_non_ambient_chat_rules(
+            live_ctx,
+            safe_handoff_distance,
+            primary_mission,
+            mission_created_this_turn,
+        )
+    npc_prompt_factions = _collect_npc_prompt_factions(
+        server.PLAYER_CONTEXT,
+        [char_datas.get(name) for name in npcs],
+    )
+    dynamic_system_prompt, supplemental_context = build_system_prompt(
         player_name=player_name,
         load_prompt_component_fn=server.load_prompt_component,
         load_settings_fn=server.load_settings,
@@ -571,36 +646,23 @@ def build_chat_prompt_policy(
         mode=mode,
         current_topic=player_message,
         current_npc_names=npcs,
-        relevant_factions=collect_relevant_factions(
-            server.PLAYER_CONTEXT, [char_datas.get(name) for name in npcs]
-        ),
+        relevant_factions=npc_prompt_factions,
         action_tags_override=action_guidance,
+        final_instruction=final_instruction,
+        response_notes=response_notes,
     )
 
-    dynamic_system_prompt += _build_mode_specific_chat_rules(
-        mode, primary_npc, npcs, memory_sections
-    )
-    if not is_ambient:
-        dynamic_system_prompt += _build_non_ambient_chat_rules(
-            live_ctx,
-            safe_handoff_distance,
-            primary_mission,
-            mission_created_this_turn,
-        )
-
-    return (
-        dynamic_system_prompt,
-        _build_chat_final_instruction(mode, primary_npc, npcs),
-        action_guidance,
-    )
+    return dynamic_system_prompt, supplemental_context, final_instruction
 
 
 def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
     npc_profiles = ""
     for name in npcs:
         data_obj = char_datas[name] if name in char_datas else {}
+        display_name = _resolve_display_name(name, data_obj)
         mission = server.get_active_mission_for_npc(name)
-        npc_profiles += f"\nCHARACTER: {name}\n"
+        npc_profiles += f"\n[IDENTITY]\n"
+        npc_profiles += f"CHARACTER: {display_name}\n"
         npc_profiles += f"RACE: {str(data_obj.get('Race', 'Unknown'))}\n"
         origin_faction = str(data_obj.get("OriginFaction") or data_obj.get("Faction") or "Unknown")
         current_faction = str(data_obj.get("Faction") or "Unknown")
@@ -610,12 +672,28 @@ def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
             npc_profiles += f"ORIGIN FACTION: {origin_faction}\n"
             npc_profiles += f"CURRENT FACTION: {current_faction}\n"
         npc_profiles += f"JOB: {str(data_obj.get('Job', 'None'))}\n"
-        npc_profiles += f"PERSONALITY: {str(data_obj.get('Personality') or 'A generic NPC.')}\n"
-        npc_profiles += f"BACKSTORY: {str(data_obj.get('Backstory') or 'Unknown')}\n"
-        if data_obj.get("SpeechQuirks"):
-            npc_profiles += f"SPEECH QUIRKS: {data_obj.get('SpeechQuirks')}\n"
+        relation_str = str(data_obj.get("Relation", 0))
+        npc_profiles += (
+            f"\n[RELATION TO PLAYER]\n"
+            f"PERSONAL RELATION TO PLAYER: {relation_str} (Scale: -100 to 100)\n"
+        )
+        npc_profiles += "\n[CURRENT SITUATION]\n"
+        live_context = build_detailed_context_string(
+            display_name,
+            server.LIVE_CONTEXTS,
+            server.PLAYER_CONTEXT,
+            char_data=data_obj,
+            render_options=context_render_options,
+        )
+        if live_context:
+            npc_profiles += f"{live_context}\n"
+        else:
+            npc_profiles += "- No live context available.\n"
         if mission:
-            npc_profiles += server.format_mission_brief(mission) + "\n"
+            npc_profiles += (
+                "\n[CURRENT MISSION]\n" + server.format_mission_brief(mission) + "\n"
+            )
+        npc_profiles += "\n[KNOWLEDGE]\n"
         if data_obj.get("Knowledge"):
             npc_profiles += f"OPEN KNOWLEDGE: {data_obj.get('Knowledge')}\n"
         if data_obj.get("FactionRules"):
@@ -634,17 +712,11 @@ def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
                     "PRIVATE KNOWLEDGE YOU KEEP GUARDED UNLESS DEEP TRUST IS EARNED: "
                     f"{hidden_knowledge}\n"
                 )
-        relation_str = str(data_obj.get("Relation", 0))
-        npc_profiles += f"PERSONAL RELATION TO PLAYER: {relation_str} (Scale: -100 to 100)\n"
-        live_context = build_detailed_context_string(
-            name,
-            server.LIVE_CONTEXTS,
-            server.PLAYER_CONTEXT,
-            char_data=data_obj,
-            render_options=context_render_options,
-        )
-        if live_context:
-            npc_profiles += f"{live_context}\n"
+        npc_profiles += "\n[BACKGROUND & VOICE]\n"
+        npc_profiles += f"PERSONALITY: {str(data_obj.get('Personality') or 'A generic NPC.')}\n"
+        npc_profiles += f"BACKSTORY: {str(data_obj.get('Backstory') or 'Unknown')}\n"
+        if data_obj.get("SpeechQuirks"):
+            npc_profiles += f"SPEECH QUIRKS: {data_obj.get('SpeechQuirks')}\n"
     return npc_profiles
 
 
@@ -672,6 +744,7 @@ def _prepare_primary_prompt_context(server, request, participants):
 def _build_budgeted_sections(
     dynamic_system_prompt,
     npc_profiles,
+    supplemental_context,
     memory_sections,
     total_budget,
     participant_count,
@@ -702,6 +775,14 @@ def _build_budgeted_sections(
             "keep": "start",
         },
         {
+            "name": "supplemental_context",
+            "text": supplemental_context,
+            "max_chars": 2400,
+            "min_chars": 0,
+            "trim_priority": 3,
+            "keep": "start",
+        },
+        {
             "name": "memory_summary",
             "text": memory_sections.get("summary", ""),
             "max_chars": MEMORY_SUMMARY_MAX_CHARS,
@@ -715,26 +796,21 @@ def _build_budgeted_sections(
     return budgeted_sections, prompt_summary
 
 
-def _render_chat_prompt(server, request, budgeted_sections, final_instruction, user_lang):
+def _render_chat_prompt(server, budgeted_sections, final_instruction, user_lang, primary_display_name):
     template = server.load_prompt_component("prompt_chat_template.txt", "")
+    memory_summary = str(budgeted_sections.get("memory_summary", "") or "").strip()
+    memory_summary_block = f"[MEMORY SUMMARY]\n{memory_summary}" if memory_summary else ""
 
     rich_prompt = template.format(
         system_prompt=budgeted_sections["system_prompt"],
-        primary_npc=request.primary_npc,
+        primary_npc=primary_display_name,
         npc_profiles=budgeted_sections["npc_profiles"],
-        memory_summary=budgeted_sections.get("memory_summary", ""),
-        history_str=budgeted_sections.get("memory_summary", ""),
+        supplemental_context=budgeted_sections.get("supplemental_context", ""),
+        memory_summary=memory_summary_block,
+        history_str=memory_summary_block,
         final_instruction=final_instruction,
         language_str=user_lang,
     )
-
-    action_guidance_block = budgeted_sections.get("action_guidance", "").strip()
-    if action_guidance_block:
-        marker = "\n[FINAL INSTRUCTION]\n"
-        if marker in rich_prompt:
-            rich_prompt = rich_prompt.replace(marker, f"\n\n{action_guidance_block}{marker}", 1)
-        else:
-            rich_prompt = f"{rich_prompt}\n\n{action_guidance_block}"
     return rich_prompt
 
 
@@ -766,6 +842,7 @@ def build_chat_prompt_bundle(server, request, participants):
         mission_created_this_turn,
         is_animal,
     ) = _prepare_primary_prompt_context(server, request, participants)
+    primary_display_name = _resolve_display_name(request.primary_npc, primary_data)
     memory_sections = build_memory_prompt_sections(
         primary_data,
         raw_line_limit=NPC_PROFILE_HISTORY_LINES,
@@ -780,7 +857,7 @@ def build_chat_prompt_bundle(server, request, participants):
         participants.char_datas,
         context_render_options,
     )
-    dynamic_system_prompt, final_instruction, action_guidance = build_chat_prompt_policy(
+    dynamic_system_prompt, supplemental_context, final_instruction = build_chat_prompt_policy(
         server,
         request.mode,
         request.player_name,
@@ -803,16 +880,17 @@ def build_chat_prompt_bundle(server, request, participants):
     budgeted_sections, prompt_summary = _build_budgeted_sections(
         dynamic_system_prompt=dynamic_system_prompt,
         npc_profiles=npc_profiles,
+        supplemental_context=supplemental_context,
         memory_sections=memory_sections,
         total_budget=_resolve_prompt_budget(request.mode, is_animal),
         participant_count=len(participants.npcs),
     )
     rich_prompt = _render_chat_prompt(
         server,
-        request,
         budgeted_sections,
         final_instruction,
         settings.get("language", "English"),
+        primary_display_name,
     )
     history_messages = build_recent_history_messages(
         primary_data,
@@ -834,7 +912,6 @@ def build_chat_prompt_bundle(server, request, participants):
         mission_created_this_turn=mission_created_this_turn,
         memory_sections=memory_sections,
         npc_profiles=npc_profiles,
-        action_guidance=action_guidance,
         prompt_summary=prompt_summary,
         rich_prompt=rich_prompt,
         mode_action=mode_action,

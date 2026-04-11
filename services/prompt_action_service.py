@@ -65,14 +65,25 @@ INTENT_FLAG_KEYS = (
 )
 
 
-def _build_action_catalog_lines(selected_actions):
-    lines = [
-        "AVAILABLE ACTIONS (optional):",
-        "- Use action tags only for concrete acts happening now. If nothing actually happens, use no action tag.",
-        "- You may use multiple action tags at the end of one reply only when they describe one coherent, completed interaction.",
-        "- Valid chains: agreed sale -> [ACTION: GIVE_ITEM:...] [ACTION: TAKE_CATS:...], agreed purchase -> [ACTION: TAKE_ITEM:...] [ACTION: GIVE_CATS:...], mission offer -> [ACTION: GRANT_MISSION], mission hand-in -> [ACTION: UPDATE_MISSION].",
-        "- Do not chain unrelated actions together, and do not invent payment, rewards, or transfers that were not agreed or justified by the current situation.",
-    ]
+def _build_action_catalog_lines(selected_actions, compact=False):
+    lines = ["AVAILABLE ACTIONS (optional):"]
+    if compact:
+        lines.extend(
+            [
+                "- Use action tags only for concrete acts happening now. If nothing actually happens, use no action tag.",
+                "- Prefer a single obvious matching tag after clear agreement or a concrete act.",
+                "- Do not invent payment, rewards, transfers, or movement changes that were not actually agreed or performed.",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "- Use action tags only for concrete acts happening now. If nothing actually happens, use no action tag.",
+                "- You may use multiple action tags at the end of one reply only when they describe one coherent, completed interaction.",
+                "- Valid chains: agreed sale -> [ACTION: GIVE_ITEM:...] [ACTION: TAKE_CATS:...], agreed purchase -> [ACTION: TAKE_ITEM:...] [ACTION: GIVE_CATS:...], mission offer -> [ACTION: GRANT_MISSION], mission hand-in -> [ACTION: UPDATE_MISSION].",
+                "- Do not chain unrelated actions together, and do not invent payment, rewards, or transfers that were not agreed or justified by the current situation.",
+            ]
+        )
     seen = set()
     for canonical in selected_actions:
         if canonical in seen:
@@ -85,11 +96,13 @@ def _build_action_catalog_lines(selected_actions):
 
 
 def _build_compact_action_guidance_lines(intent_context, mission=None):
-    lines = [
-        "AVAILABLE ACTIONS (optional):",
-        "- Use action tags only for concrete acts happening now. If nothing actually happens, use no action tag.",
-        "- For ordinary conversation, prefer no action tag.",
-    ]
+    compact_actions = list(get_actions_for_categories(("basic",)))
+    if mission:
+        compact_actions.append("UPDATE_MISSION")
+    elif intent_context.get("can_offer_mission"):
+        compact_actions.append("GRANT_MISSION")
+
+    lines = _build_action_catalog_lines(compact_actions, compact=True)
 
     lines.extend(
         _build_mission_guidance_lines(
@@ -101,7 +114,7 @@ def _build_compact_action_guidance_lines(intent_context, mission=None):
     if any(intent_context.get(key) for key in COMPACT_SIGNAL_KEYS):
         lines.append(
             "- If the exchange clearly becomes trade, travel, combat, aid, recruitment, "
-            "or diplomacy, use only the obvious matching tag after "
+            "or diplomacy, use only the single obvious matching tag after "
             "clear agreement or a concrete act."
         )
     return lines
@@ -288,7 +301,10 @@ def build_action_guidance(
     selected_actions = get_actions_for_categories(intent_context["categories"])
 
     if compact:
-        lines = _build_compact_action_guidance_lines(intent_context, mission=mission)
+        lines = _build_compact_action_guidance_lines(
+            intent_context,
+            mission=mission,
+        )
     else:
         lines = _extend_full_action_guidance(
             _build_action_catalog_lines(selected_actions),

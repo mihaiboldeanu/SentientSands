@@ -16,9 +16,11 @@ except Exception:
 if HAS_FLASK:
     from routes.chat_routes import register_chat_routes
     from routes.data_routes import register_data_routes
+    from routes.identity_routes import register_identity_routes
 else:
     register_chat_routes = None
     register_data_routes = None
+    register_identity_routes = None
 
 from services.mission_service import apply_mission_actions
 from services.mission_service import create_mission
@@ -71,6 +73,7 @@ class FakeRuntime:
         self.character_store = {}
         self.saved_settings = {
             "enable_ambient": True,
+            "debug_commands": False,
             "radiant_delay": 240,
             "synthesis_interval_minutes": 15,
             "global_events_count": 5,
@@ -274,6 +277,7 @@ class RouteSmokeTests(unittest.TestCase):
         self.app = Flask(__name__)
         register_chat_routes(self.app, self.runtime)
         register_data_routes(self.app, self.runtime)
+        register_identity_routes(self.app, self.runtime)
         self.client = self.app.test_client()
 
     def tearDown(self):
@@ -293,6 +297,21 @@ class RouteSmokeTests(unittest.TestCase):
         payload = response.get_json()
         self.assertIn("text", payload)
         self.assertIn("actions", payload)
+
+    def test_chat_route_blocks_slash_commands_when_debug_commands_disabled(self):
+        response = self.client.post(
+            "/chat",
+            json={
+                "npc": "Ruka",
+                "player": "Drifter",
+                "message": "/attack",
+                "context": json.dumps({"id": "Ruka", "race": "Shek", "faction": "Shek Kingdom"}),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["text"], "[DEBUG] Slash commands are disabled.")
+        self.assertEqual(payload["actions"], [])
 
     def test_ambient_route_smoke(self):
         response = self.client.post(
@@ -323,6 +342,17 @@ class RouteSmokeTests(unittest.TestCase):
     def test_settings_models_context_history_and_campaign_routes(self):
         self.assertEqual(self.client.get("/settings").status_code, 200)
         self.assertEqual(self.client.get("/models").status_code, 200)
+
+        settings_payload = self.client.get("/settings").get_json()
+        self.assertIn("debug_commands", settings_payload)
+        self.assertFalse(settings_payload["debug_commands"])
+
+        update_response = self.client.post(
+            "/settings",
+            json={"debug_commands": True},
+        )
+        self.assertEqual(update_response.status_code, 200)
+        self.assertTrue(self.runtime.saved_settings["debug_commands"])
 
         update_response = self.client.post(
             "/context",

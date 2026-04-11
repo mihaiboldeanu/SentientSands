@@ -1,7 +1,14 @@
 import logging
 import re
 
-from config import CHAT_CONFIG, CONTEXT_RENDER_OPTIONS, LONG_TERM_MEM, SHORT_TERM_MEM, STATE_LABELS
+from config import (
+    CHAT_CONFIG,
+    CONTEXT_RENDER_OPTIONS,
+    LONG_TERM_MEM,
+    SHORT_TERM_MEM,
+    STATE_LABELS,
+    SUPPORTED_NPC_STATS,
+)
 from services.conversation_support import split_speaker_line
 from services.faction_service import get_faction_info
 from services.file_service import read_json_file
@@ -553,8 +560,10 @@ def _render_stats_lines(npc_name, ctx, skill_limit):
     stats = ctx.get("stats", {})
     if not stats:
         return []
+    attribute_stats = SUPPORTED_NPC_STATS[:4]
+    notable_stats = SUPPORTED_NPC_STATS[4:]
     core = []
-    for key in ["strength", "dexterity", "toughness", "perception"]:
+    for key in attribute_stats:
         try:
             val = int(float(stats.get(key, 0)))
             core.append(f"{key[:3].upper()}: {val}")
@@ -563,22 +572,7 @@ def _render_stats_lines(npc_name, ctx, skill_limit):
     core_str = " | ".join(str(x) for x in core)
     lines = [f"VISIBLE POWER of {npc_name}:", f"- ATTRIBUTES: {core_str}"]
     notable = []
-    for skill in [
-        "melee_attack",
-        "melee_defence",
-        "dodge",
-        "katanas",
-        "sabres",
-        "hackers",
-        "heavy_weapons",
-        "blunt",
-        "polearms",
-        "martial_arts",
-        "crossbows",
-        "turrets",
-        "stealth",
-        "athletics",
-    ]:
+    for skill in notable_stats:
         try:
             val = int(float(stats.get(skill, 0)))
             if val > 15:
@@ -850,7 +844,7 @@ def build_memory_prompt_sections(data, raw_line_limit=None):
 
     sections = {"summary": "", "recent": ""}
     if summary:
-        sections["summary"] = "[MEMORY SUMMARY]\n" + summary
+        sections["summary"] = summary
 
     if history:
         recent_lines = history[-raw_line_limit:]
@@ -861,9 +855,13 @@ def build_memory_prompt_sections(data, raw_line_limit=None):
 
 def build_memory_prompt_block(data, raw_line_limit=None):
     sections = build_memory_prompt_sections(data, raw_line_limit=raw_line_limit)
-    ordered = [
-        block for block in [sections.get("summary", ""), sections.get("recent", "")] if block
-    ]
+    ordered = []
+    summary = sections.get("summary", "")
+    if summary:
+        ordered.append("[MEMORY SUMMARY]\n" + summary)
+    recent = sections.get("recent", "")
+    if recent:
+        ordered.append(recent)
     return "\n\n".join(ordered)
 
 

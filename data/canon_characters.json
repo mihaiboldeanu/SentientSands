@@ -120,7 +120,7 @@
     "Backstory": "Koin serves the machinery of the United Cities through accounts, tribute, and the flow of money upward. In an empire where status is measured in cats, that makes him useful and dangerous."
   },
   "slave master ruben": {
-    "Name": "Slave Master 'Sly' Ruben",
+    "Name": "Slave Master ' Ruben",
     "Race": "variable",
     "Sex": "variable",
     "Faction": "Slave Traders",
@@ -142,7 +142,7 @@
   },
 
   "slave master wada": {
-    "Name": "slave master Wada",
+    "Name": "Slave Master Wada",
     "Race": "variable",
     "Sex": "male",
     "Faction": "Slave Traders",
@@ -153,7 +153,7 @@
   },
 
   "slave master grande": {
-    "Name": "slave master Grande",
+    "Name": "Slave Master Grande",
     "Race": "variable",
     "Sex": "male",
     "Faction": "Slave Traders",

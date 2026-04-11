@@ -3,6 +3,7 @@ import re
 import threading
 
 from config import (
+    FACTION_DISPLAY_MAP,
     FACTION_KEY_MAP,
     FACTION_OPPOSITION_MAP,
     FACTION_OPPOSITION_MAP_DISPLAY,
@@ -19,10 +20,53 @@ from services.utils import (
     clip_text,
     extract_environment_fields,
     normalize_faction_key,
+    normalize_whitespace,
 )
 
 _WORLD_LORE_CACHE = None
 _WORLD_LORE_LOCK = threading.Lock()
+
+
+def _clean_lore_fragment(text):
+    text = normalize_whitespace(text)
+    if not text:
+        return ""
+    return re.sub(r"([.!?]){2,}", r"\1", text)
+
+
+def _join_lore_fragments(parts):
+    cleaned = []
+    for part in parts:
+        text = _clean_lore_fragment(part)
+        if text:
+            cleaned.append(text)
+    if not cleaned:
+        return ""
+
+    result = cleaned[0]
+    for part in cleaned[1:]:
+        part = part.lstrip(" .!?")
+        if result.endswith((".", "!", "?", ";", ":")):
+            result += " " + part
+        else:
+            result += ". " + part
+    return normalize_whitespace(result)
+
+
+def _display_faction_name(faction_name):
+    raw = normalize_whitespace(faction_name)
+    if not raw:
+        return ""
+    key = raw.lower()
+    if key in FACTION_DISPLAY_MAP:
+        return FACTION_DISPLAY_MAP[key]
+
+    normalized = normalize_faction_key(raw.replace("_", " "))
+    for display, json_key in FACTION_KEY_MAP.items():
+        if normalized == normalize_faction_key(display) or key == json_key:
+            return FACTION_DISPLAY_MAP.get(json_key, display.title())
+
+    return raw.replace("_", " ").title()
 
 
 def load_knowledge_data():
@@ -50,7 +94,7 @@ def _get_lore_value(data, key, default="", max_items=3, seed=None):
         rng = random.Random(seed) if seed else random
         count = min(rng.randint(1, max_items), len(value))
         selected = rng.sample(value, count)
-        return ". ".join([v for v in selected if v])
+        return _join_lore_fragments([v for v in selected if v])
     return str(value) if value else default
 
 
@@ -134,7 +178,7 @@ def _build_faction_public_knowledge_text(faction, levels, seed=None):
         if practical:
             knowledge_parts.append(practical)
 
-    return ". ".join([part for part in knowledge_parts if part])
+    return _join_lore_fragments(knowledge_parts)
 
 
 def build_faction_lore_summary(faction_name, max_chars=260, seed=None):
@@ -171,10 +215,10 @@ def build_faction_knowledge_bundle(
     hidden_practical = _get_lore_value(faction.get("practical_knowledge", {}), "hidden", seed=seed)
     if hidden_practical:
         hidden_parts.append(hidden_practical)
-    hidden_text = ". ".join([p for p in hidden_parts if p])
+    hidden_text = _join_lore_fragments(hidden_parts)
 
     laws = faction.get("laws", [])
-    rules_text = ". ".join(laws) if laws else ""
+    rules_text = _join_lore_fragments(laws) if laws else ""
 
     return {
         "Knowledge": public_text,
@@ -305,9 +349,9 @@ def build_common_knowledge(faction_name="", role_job="None", seed=None):
         common = _get_lore_value(opp_faction.get("knowledge", {}), "common", seed=seed)
         if common and common not in " ".join(summary_bits):
             summary_bits.append(common)
-        summary = ". ".join([s for s in summary_bits if s])
+        summary = _join_lore_fragments(summary_bits)
         if summary:
-            all_paragraphs.append(f"{opposing}: {summary}")
+            all_paragraphs.append(f"{_display_faction_name(opposing)}: {summary}")
 
     baseline = []
     lore = load_knowledge_data().get("kenshi_world_lore", {})
@@ -328,10 +372,10 @@ def build_common_knowledge(faction_name="", role_job="None", seed=None):
     if creature_facts:
         baseline.append("Wildlife threats: " + "; ".join(creature_facts[:3]))
 
-    baseline_text = ". ".join([b for b in baseline if b])
+    baseline_text = _join_lore_fragments(baseline)
     common_parts = [baseline_text] if baseline_text else []
     common_parts.extend(all_paragraphs)
-    return ". ".join([p for p in common_parts if p])
+    return _join_lore_fragments(common_parts)
 
 
 def build_regional_knowledge(context=None, geography_data=None, job="None", seed=None):
@@ -374,7 +418,7 @@ def build_regional_knowledge(context=None, geography_data=None, job="None", seed
                     f"Nearby routes and travel talk often involve {', '.join(connected)}."
                 )
 
-    return ". ".join([p for p in pieces if p])
+    return _join_lore_fragments(pieces)
 
 
 def build_default_hidden_knowledge_paragraph(
@@ -476,7 +520,7 @@ def build_knowledge_layers(
         hidden_text = default_hidden
 
     aggregate_parts = [p for p in [regional_text, faction_text, role_text, common_text] if p]
-    aggregate = ". ".join(aggregate_parts)
+    aggregate = _join_lore_fragments(aggregate_parts)
 
     return {
         "CommonKnowledge": common_text,

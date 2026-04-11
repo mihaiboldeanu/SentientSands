@@ -11,6 +11,7 @@ from services.profile_identity_service import (
     resolve_existing_storage_id,
     upsert_live_context,
 )
+from services.utils import normalize_profile_lookup
 from services.world_state_service import build_character_world_state_note
 
 
@@ -205,10 +206,14 @@ def _wrap_history_text(text):
 
 
 def _build_history_lines(server, clean_npc_name, char_data, history):
+    name = char_data.get("Name", clean_npc_name)
     job = char_data.get("Job", "None")
-    job_display = f" | {job}" if job and job != "None" else ""
+    clean_name = normalize_profile_lookup(name)[0]
+    clean_job = normalize_profile_lookup(job)[0]
+    show_job = bool(job and job != "None" and clean_job and clean_job != clean_name)
+    job_display = f" | {job}" if show_job else ""
     lines = [
-        f"--- PROFILE: {char_data.get('Name', clean_npc_name)}{job_display} ---",
+        f"--- PROFILE: {name}{job_display} ---",
         (
             f"Faction: {char_data.get('Faction', 'Unknown')} | "
             f"Race: {char_data.get('Race', 'Unknown')}"

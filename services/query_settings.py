@@ -44,6 +44,7 @@ def build_settings_payload(server):
         },
         "language": settings.get("language", "English"),
         "enable_debug_logs": settings.get("enable_debug_logs", True),
+        "debug_commands": settings.get("debug_commands", False),
         "supported_languages": list(server.LOCALIZATION_CONFIG.keys()),
         "ui_translation": server.LOCALIZATION_CONFIG.get(settings.get("language", "English"), {}),
     }, 200
@@ -64,6 +65,11 @@ def apply_settings_update(server, data):
         changes["enable_ambient"] = enable_ambient
         server.send_to_pipe(f"SET_CONFIG: g_enableAmbient: {'1' if enable_ambient else '0'}")
         logging.info(f"Ambient enabled set to: {enable_ambient}")
+
+    debug_commands = data.get("debug_commands")
+    if debug_commands is not None:
+        changes["debug_commands"] = bool(debug_commands)
+        logging.info(f"Debug commands enabled set to: {bool(debug_commands)}")
 
     ambient_timer = data.get("ambient_timer")
     if ambient_timer is not None:

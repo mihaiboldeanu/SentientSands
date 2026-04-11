@@ -297,7 +297,7 @@ def _build_ambient_prompt(
         [_npc_to_faction_context(npc) for npc in nearby_npcs if npc.structured],
     )
 
-    dynamic_system_prompt = build_system_prompt(
+    dynamic_system_prompt, supplemental_context = build_system_prompt(
         player_name,
         server.load_prompt_component,
         server.load_settings,
@@ -311,7 +311,7 @@ def _build_ambient_prompt(
     )
     template = server.load_prompt_component("prompt_ambient_dialogue.txt", "")
     return template.format(
-        system_prompt=dynamic_system_prompt,
+        system_prompt=(dynamic_system_prompt + ("\n\n" + supplemental_context if supplemental_context else "")),
         char_profiles=char_profiles,
         history_block=history_block,
     )

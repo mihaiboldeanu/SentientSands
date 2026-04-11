@@ -14,8 +14,7 @@ from config import (
     GENERIC_PREFIXES,
     KENSHI_NAME_POOL,
     LIVE_CONTEXT_CONFIG,
-    NAME_PREFIX_TEMPLATES,
-    NAME_SUFFIX_TEMPLATES,
+    NAME_AFFIXES,
     NONE_VALUE,
     UNKNOWN,
 )
@@ -34,10 +33,20 @@ LIVE_CONTEXT_STALE_DAYS = max(1, int(LIVE_CONTEXT_CONFIG.get("stale_after_game_d
 
 PLACEHOLDER_PERSONALITIES = CHARACTER_PROFILE_CONFIG["placeholder_personalities"]
 PLACEHOLDER_BACKSTORIES = CHARACTER_PROFILE_CONFIG["placeholder_backstories"]
+SUFFIX_AFFIX_INCIDENCE = 0.10
 
 
 def sanitize_storage_name(value: Any) -> str:
     return "".join(char for char in str(value) if char.isalnum() or char in (" ", "_", "-")).strip()
+
+
+def _meaningful_storage_id(value: Any) -> str:
+    cleaned = clean_string(value)
+    if not is_meaningful_value(cleaned):
+        return ""
+    if cleaned.lower() in {"none", "null", "nil", "unknown"}:
+        return ""
+    return sanitize_storage_name(cleaned)
 
 
 def _gender_key(gender: Any) -> str:
@@ -90,7 +99,9 @@ def extract_id_from_context(context_json):
     try:
         context_data = parse_context_data(context_json)
         if isinstance(context_data, dict):
-            return context_data.get("storage_id") or context_data.get("id")
+            return _meaningful_storage_id(context_data.get("storage_id")) or _meaningful_storage_id(
+                context_data.get("id")
+            )
     except Exception:
         return None
 
@@ -354,8 +365,9 @@ def register_primary_live_context(
 
 
 def _resolve_storage_id(name: Any, char_id: Any = None) -> str:
-    if char_id not in (None, ""):
-        return str(char_id).strip()
+    preferred_id = _meaningful_storage_id(char_id)
+    if preferred_id:
+        return preferred_id
     return normalize_profile_lookup(name)[0]
 
 
@@ -633,6 +645,18 @@ def _get_used_names(characters_dir):
 
 
 def _resolve_name_pool(gender, names_config, race=""):
+    def _merge_nested_pool(bucket):
+        if isinstance(bucket, list):
+            return bucket
+        if isinstance(bucket, dict):
+            merged = []
+            for sub_list in bucket.values():
+                if isinstance(sub_list, list):
+                    merged.extend(sub_list)
+            if merged:
+                return merged
+        return []
+
     gender_key = _gender_key(gender)
     gender_pool = names_config.get(gender_key, {})
     if not gender_pool:
@@ -642,17 +666,32 @@ def _resolve_name_pool(gender, names_config, race=""):
     if isinstance(gender_pool, list):
         return gender_pool
     if isinstance(gender_pool, dict):
+        clean_race = clean_string(race)
         if race and race in gender_pool:
             race_pool = gender_pool[race]
             if isinstance(race_pool, list):
                 return race_pool
-            if isinstance(race_pool, dict):
-                merged = []
-                for sub_list in race_pool.values():
-                    if isinstance(sub_list, list):
-                        merged.extend(sub_list)
+            merged = _merge_nested_pool(race_pool)
+            if merged:
+                return merged
+        if clean_race and "hive" in clean_race.lower() and "Hive" in gender_pool:
+            hive_pool = gender_pool["Hive"]
+            if isinstance(hive_pool, dict):
+                lower_race = clean_race.lower()
+                for marker, subkey in (
+                    ("prince", "Prince"),
+                    ("soldier", "Soldier"),
+                    ("worker", "Worker"),
+                ):
+                    if marker in lower_race:
+                        specific_pool = hive_pool.get(subkey)
+                        if isinstance(specific_pool, list) and specific_pool:
+                            return specific_pool
+                merged = _merge_nested_pool(hive_pool)
                 if merged:
                     return merged
+            elif isinstance(hive_pool, list):
+                return hive_pool
         merged = []
         for sub_pool in gender_pool.values():
             if isinstance(sub_pool, list):
@@ -674,7 +713,9 @@ def generate_unique_lore_name(gender, names_config, characters_dir, canon_charac
         canon_used = {str(name).strip().lower() for name in canon_characters.keys()}
 
     available = [
-        name for name in pool if name.lower() not in used and name.lower() not in canon_used
+        name
+        for name in pool
+        if name.lower() not in used and name.lower() not in canon_used
     ]
     if available:
         return random.choice(available)
@@ -688,12 +729,12 @@ def generate_unique_lore_name(gender, names_config, characters_dir, canon_charac
     return f"{base}_{random.randint(1000, 9999)}"
 
 
-def _resolve_name_affix_templates(names_config, key, fallback):
+def _resolve_name_affixes(names_config=None):
     if isinstance(names_config, dict):
-        value = names_config.get(key)
-        if isinstance(value, dict):
+        value = names_config.get("Affixes")
+        if isinstance(value, list):
             return value
-    return fallback
+    return NAME_AFFIXES
 
 
 def _iter_name_pool_values(value):
@@ -716,37 +757,161 @@ def _flatten_known_lore_names(names_config=None):
     return names
 
 
-def is_generated_affix_name(name, names_config=None):
+def _is_word_or_phrase_match(needle, haystack):
+    clean_needle = clean_string(needle)
+    clean_haystack = clean_string(haystack)
+    if not clean_needle or not clean_haystack:
+        return False
+    return (
+        re.search(rf"\b{re.escape(clean_needle)}\b", clean_haystack, flags=re.IGNORECASE) is not None
+    )
+
+
+def _match_text_conditions(values, haystack):
+    if not values:
+        return False
+    haystack = clean_string(haystack)
+    return any(_is_word_or_phrase_match(value, haystack) for value in values)
+
+
+def _match_list_condition(current_value, allowed_values):
+    if not isinstance(allowed_values, list) or not allowed_values:
+        return False
+    current = clean_string(current_value).lower()
+    return any(clean_string(item).lower() == current for item in allowed_values if item)
+
+
+def _match_race_condition(current_race, allowed_races):
+    if not isinstance(allowed_races, list) or not allowed_races:
+        return False
+    current = clean_string(current_race).lower()
+    if not current:
+        return False
+    for allowed in allowed_races:
+        label = clean_string(allowed).lower()
+        if not label:
+            continue
+        if current == label:
+            return True
+        if label == "hive" and "hive" in current:
+            return True
+    return False
+
+
+def _pick_weighted_affix(candidates, rng):
+    if not candidates:
+        return None
+    top_priority = max(int(candidate.get("priority", 0) or 0) for candidate in candidates)
+    top_candidates = [
+        candidate
+        for candidate in candidates
+        if int(candidate.get("priority", 0) or 0) == top_priority
+    ]
+    if len(top_candidates) == 1:
+        return top_candidates[0]
+
+    weights = [max(1, int(candidate.get("weight", 1) or 1)) for candidate in top_candidates]
+    return rng.choices(top_candidates, weights=weights, k=1)[0]
+
+
+def _build_affix_match_context(
+    base_name,
+    original_name,
+    *,
+    profile_context=None,
+    race=UNKNOWN,
+    gender=UNKNOWN,
+):
+    ctx_data = parse_context_data(profile_context)
+    return {
+        "base_name": clean_string(base_name),
+        "original_name": clean_string(original_name),
+        "race": clean_string(ctx_data.get("race", race), race),
+        "gender": clean_string(ctx_data.get("gender", gender), gender).lower(),
+        "faction": clean_string(ctx_data.get("faction", UNKNOWN)),
+    }
+
+
+def _affix_matches_conditions(affix, match_ctx):
+    conditions = affix.get("conditions")
+    if conditions is None:
+        return True
+    if not isinstance(conditions, dict):
+        return False
+
+    for key, value in conditions.items():
+        if key == "original_name_contains":
+            if not _match_text_conditions(value, match_ctx["original_name"]):
+                return False
+            continue
+        if key == "race":
+            if not _match_race_condition(match_ctx["race"], value):
+                return False
+            continue
+        if key in {"gender", "faction"}:
+            if not _match_list_condition(match_ctx[key], value):
+                return False
+            continue
+        return False
+
+    return True
+
+
+def _iter_matching_affixes(match_ctx, names_config=None):
+    for affix in _resolve_name_affixes(names_config):
+        if not isinstance(affix, dict):
+            continue
+        template = str(affix.get("template", ""))
+        position = str(affix.get("position", "")).lower().strip()
+        if "{name}" not in template or position not in {"prefix", "suffix"}:
+            continue
+        if _affix_matches_conditions(affix, match_ctx):
+            yield affix
+
+
+def _match_applied_affix(name, names_config=None):
     clean_name = clean_string(name)
     if not clean_name:
-        return False
+        return None
 
     lore_names = _flatten_known_lore_names(names_config)
     if not lore_names:
-        return False
+        return None
 
-    for group_name, fallback in (
-        ("Prefixes", NAME_PREFIX_TEMPLATES),
-        ("Suffixes", NAME_SUFFIX_TEMPLATES),
-    ):
-        templates = _resolve_name_affix_templates(names_config, group_name, fallback)
-        if not isinstance(templates, dict):
+    matches = []
+    for affix in _resolve_name_affixes(names_config):
+        if not isinstance(affix, dict):
             continue
-        for template in templates.values():
-            template_text = str(template)
-            if "{name}" not in template_text:
-                continue
-            before, after = template_text.split("{name}", 1)
-            if before and not clean_name.startswith(before):
-                continue
-            if after and not clean_name.endswith(after):
-                continue
-            middle = clean_name[len(before) :]
-            if after:
-                middle = middle[: -len(after)]
-            if clean_string(middle) in lore_names:
-                return True
-    return False
+        template_text = str(affix.get("template", ""))
+        position = str(affix.get("position", "")).lower().strip()
+        if "{name}" not in template_text or position not in {"prefix", "suffix"}:
+            continue
+        before, after = template_text.split("{name}", 1)
+        if before and not clean_name.startswith(before):
+            continue
+        if after and not clean_name.endswith(after):
+            continue
+        middle = clean_name[len(before) :]
+        if after:
+            middle = middle[: -len(after)]
+        if clean_string(middle) not in lore_names:
+            continue
+        matches.append(
+            (
+                int(affix.get("priority", 0) or 0),
+                len(before) + len(after),
+                affix,
+            )
+        )
+
+    if not matches:
+        return None
+    matches.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return matches[0][2]
+
+
+def is_generated_affix_name(name, names_config=None):
+    return _match_applied_affix(name, names_config=names_config) is not None
 
 
 def resolve_generic_identity_source(
@@ -764,68 +929,54 @@ def resolve_generic_identity_source(
     )
     for candidate in (
         ctx_data.get("original_generic_role", ""),
-        current_name,
         resolved_job,
+        current_name,
     ):
         clean_candidate = clean_string(candidate)
         if not clean_candidate:
             continue
-        if is_generated_affix_name(clean_candidate, names_config=names_config):
+        if (
+            clean_candidate == clean_string(current_name)
+            and is_generated_affix_name(clean_candidate, names_config=names_config)
+        ):
             continue
         if is_npc_name_generic(clean_candidate, generic_config or {}):
             return clean_candidate
     return ""
 
 
-def _extract_rename_prefix_template(original_name, names_config=None):
-    templates = _resolve_name_affix_templates(names_config, "Prefixes", NAME_PREFIX_TEMPLATES)
-    if not isinstance(templates, dict):
-        return ""
-
-    source = clean_string(original_name)
-    if not source:
-        return ""
-
-    matches = []
-    for prefix, template in templates.items():
-        label = clean_string(prefix)
-        if not label or "{name}" not in str(template):
-            continue
-        match = re.search(rf"\b{re.escape(label)}\b", source, flags=re.IGNORECASE)
-        if not match:
-            continue
-        word_count = len(label.split())
-        matches.append((match.start(), word_count, len(label), str(template)))
-
-    if not matches:
-        return ""
-
-    matches.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-    return matches[0][3]
-
-
-def _pick_rename_suffix_template(base_name, original_name, names_config=None, seed_source=""):
-    templates = _resolve_name_affix_templates(names_config, "Suffixes", NAME_SUFFIX_TEMPLATES)
-    if not isinstance(templates, dict) or not templates:
-        return ""
-
+def _pick_matching_affix(base_name, original_name, *, names_config=None, profile_context=None, race=UNKNOWN, gender=UNKNOWN):
+    match_ctx = _build_affix_match_context(
+        base_name,
+        original_name,
+        profile_context=profile_context,
+        race=race,
+        gender=gender,
+    )
     seed = "|".join(
         part
         for part in (
-            clean_string(seed_source),
-            clean_string(original_name),
-            clean_string(base_name),
+            match_ctx["base_name"],
+            match_ctx["original_name"],
+            match_ctx["race"],
+            match_ctx["gender"],
+            match_ctx["faction"],
         )
         if part
     )
-    rng = random.Random(seed or clean_string(base_name))
-    if rng.random() >= 0.025:
-        return ""
+    rng = random.Random(seed or match_ctx["base_name"])
+    candidates = list(_iter_matching_affixes(match_ctx, names_config=names_config))
+    if not candidates:
+        return None
 
-    valid_templates = [str(template) for template in templates.values() if "{name}" in str(template)]
-    if not valid_templates:
-        return ""
-    return rng.choice(valid_templates)
+    prefix_candidates = [item for item in candidates if item.get("position") == "prefix"]
+    if prefix_candidates:
+        return _pick_weighted_affix(prefix_candidates, rng)
+
+    if rng.random() >= SUFFIX_AFFIX_INCIDENCE:
+        return None
+    suffix_candidates = [item for item in candidates if item.get("position") == "suffix"]
+    return _pick_weighted_affix(suffix_candidates, rng)
 
 
 def apply_rename_affixes(
@@ -834,6 +985,7 @@ def apply_rename_affixes(
     *,
     names_config=None,
     generic_config=None,
+    profile_context=None,
     race=UNKNOWN,
     gender=UNKNOWN,
     canon_characters=None,
@@ -849,18 +1001,16 @@ def apply_rename_affixes(
     if not is_npc_name_generic(original_name, generic_config or {}):
         return base_name
 
-    prefix_template = _extract_rename_prefix_template(original_name, names_config=names_config)
-    if prefix_template:
-        return prefix_template.format(name=base_name).strip()
-
-    suffix_template = _pick_rename_suffix_template(
+    affix = _pick_matching_affix(
         base_name,
         original_name,
         names_config=names_config,
-        seed_source=f"{gender}|{race}",
+        profile_context=profile_context,
+        race=race,
+        gender=gender,
     )
-    if suffix_template:
-        return suffix_template.format(name=base_name).strip()
+    if affix:
+        return str(affix.get("template", "{name}")).format(name=base_name).strip()
 
     return base_name
 

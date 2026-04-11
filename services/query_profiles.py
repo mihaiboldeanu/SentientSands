@@ -45,21 +45,15 @@ def list_characters_payload(server, data):
                 }
             )
 
-    unique_npcs = {}
-    for npc in npc_list:
-        if npc["display"] not in unique_npcs or "_" in npc["sid"]:
-            unique_npcs[npc["display"]] = npc
-
-    final_list = list(unique_npcs.values())
-    final_list.sort(
+    npc_list.sort(
         key=lambda item: item["mtime"] if sort_mode == "latest" else item["display"].lower(),
         reverse=(sort_mode == "latest"),
     )
 
-    visible_ids = {npc["sid"] for npc in final_list}
+    visible_ids = {npc["sid"] for npc in npc_list}
     favorites = [sid for sid in favorites if sid in visible_ids]
-    favs = [npc for npc in final_list if npc["is_fav"]]
-    others = [npc for npc in final_list if not npc["is_fav"]]
+    favs = [npc for npc in npc_list if npc["is_fav"]]
+    others = [npc for npc in npc_list if not npc["is_fav"]]
     names = [f"{npc['display']}|{npc['sid']}" for npc in favs + others]
     return {
         "status": "ok",

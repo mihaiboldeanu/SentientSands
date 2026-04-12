@@ -86,7 +86,7 @@ def load_knowledge_data():
     return _WORLD_LORE_CACHE
 
 
-def _get_lore_value(data, key, default="", max_items=3, seed=None):
+def _get_lore_value(data, key, default="", max_items=2, seed=None):
     value = data.get(key, default)
     if isinstance(value, list):
         if len(value) <= 1:
@@ -338,7 +338,7 @@ def build_profile_world_knowledge_context(
 def build_common_knowledge(faction_name="", role_job="None", seed=None):
     del role_job
     all_paragraphs = []
-    for opposing in _get_opposing_factions(faction_name)[:3]:
+    for opposing in _get_opposing_factions(faction_name)[:1]:
         opp_faction = get_faction_data(opposing)
         if not opp_faction:
             continue

@@ -4,7 +4,7 @@
 
 Flask-based AI server for Kenshi NPC dialogue. Service-oriented architecture with ~50 service modules, 115 tests, ~30 API endpoints. Communicates with the Kenshi game DLL via Windows named pipe (run through Wine).
 
-**Current Architecture State:** Mission, profile, prompt, and lore scopes have already been consolidated heavily. The active profile stack is `profile_generation_service.py` (1,254 lines), `profile_identity_service.py` (982 lines), `profile_store.py` (430 lines), and `query_profiles.py` (155 lines). Prompt assembly is centered in `prompt_service.py` + `context_render_service.py`, and mission runtime is centered in `mission_service.py`.
+**Current Architecture State:** Mission, profile, prompt, and lore scopes have already been consolidated heavily. The active profile stack is `services/profile_factory.py` (central utilities), `profile_generation_service.py` (generation/prompt/regen), `profile_identity_service.py` (identity/naming), `profile_store.py` (persistence), and `query_profiles.py` (payloads). Prompt assembly is centered in `prompt_service.py` + `context_render_service.py`, and mission runtime is centered in `mission_service.py`.
 
 ## Architecture
 
@@ -20,12 +20,13 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 
 ## Current Status
 
-- **Test Suite**: core service and route smoke suite currently passes at `103` passed / `3` skipped in the active local run
+- **Test Suite**: core service and route smoke suite currently passes. Added specialized tests for Markov naming and mission catalog.
 - **Lore System**: Fully migrated from text templates to structured JSON (`data/world_lore.json`)
-- **Profile System**: Consolidated into 4 files. Current shape:
-  - `profile_generation_service.py` remains the largest profile owner and still carries most generation/prompt/regen logic
-  - `profile_identity_service.py` owns identity, rename, live-context, and naming rules
-  - `profile_store.py` owns persistence, normalization, metadata patching, and file migration
+- **Profile System**: Resolved circular dependencies by introducing `profile_factory.py`. Current shape:
+  - `services/profile_factory.py`: Centralized deterministic profile creation and identity/storage utilities.
+  - `profile_generation_service.py`: High-level profile generation, LLM integration, and regeneration flow.
+  - `profile_identity_service.py`: Identity resolution, live context, and Markov chain-based unique name generation.
+  - `profile_store.py`: Persistence, normalization, and memory summary generation.
   - renamed-generic profiles now use `OriginalGenericRole` + `IsRenamedGeneric` as the canonical preserved rename state
 
 
@@ -53,9 +54,10 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 ### Profile System
 | File | Purpose |
 |------|---------|
-| `services/profile_generation_service.py` (1,254 lines) | Main profile generation owner: `get_character_data`, deterministic fallback generation, LLM generation, regen flow, profile prompt assembly. |
-| `services/profile_identity_service.py` (982 lines) | Identity resolution: race/gender/faction/job, generic/canon/animal detection, rename rules, live context registration/pruning, unique name generation from race/gender pools. |
-| `services/profile_store.py` (430 lines) | File I/O: normalization, save/load status helpers, conversation history trimming, memory summary generation, metadata patching, file migration on rename. |
+| `services/profile_factory.py` | Central utility hub: deterministic profile creation, storage ID resolution, and identity/path utilities. |
+| `services/profile_generation_service.py` | Main profile generation owner: `get_character_data`, deterministic fallback (SHA-256), LLM generation, regen flow, profile prompt assembly. |
+| `services/profile_identity_service.py` | Identity resolution: race/gender/faction/job, generic/canon/animal detection, rename rules, live context registration/pruning, Markov chain-based unique name generation. |
+| `services/profile_store.py` | File I/O: normalization, save/load status helpers, conversation history trimming, memory summary generation, metadata patching. |
 | `services/query_profiles.py` (155 lines) | Payload builders for `/characters`, `/favorite`, `/player_profile`, `/regen_profile` endpoints. |
 
 ### Lore & Knowledge System
@@ -141,6 +143,8 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 | `tests/test_save_reader.py` | Save file parsing and world index building. |
 | `tests/test_services_logic.py` | Comprehensive service logic tests (profile generation, lore knowledge, missions, world state, prompts, context rendering, renaming, identity). |
 | `tests/test_settings_store.py` | Settings INI load/save/normalization. |
+| `tests/test_mission_catalog.py` | Mission item catalog and value estimation. |
+| `tests/test_markov_naming.py` | Markov chain name generation and uniqueness. |
 
 ## Key Data Flows
 
@@ -165,4 +169,4 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
 - Opposition mapping from faction relations in JSON
 - Profile generation uses faction-scoped knowledge bundles
 
-*Last updated: 2026-04-11*
+*Last updated: 2026-04-12*

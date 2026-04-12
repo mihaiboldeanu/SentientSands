@@ -19,20 +19,21 @@ from services.lore_knowledge_service import (
     build_default_knowledge_paragraph,
     normalize_knowledge_fields,
 )
+from services.profile_factory import (
+    build_character_profile_path,
+    resolve_existing_storage_id,
+)
 from services.profile_identity_service import (
     PLACEHOLDER_BACKSTORIES,
     PLACEHOLDER_PERSONALITIES,
-    build_character_profile_path,
-    is_renamed_generic_profile,
     is_animal_entity,
+    is_renamed_generic_profile,
     relation_from_context,
     resolve_effective_job,
-    resolve_existing_storage_id,
-    resolve_original_generic_role,
     resolve_job_source,
-    sanitize_storage_name,
+    resolve_original_generic_role,
 )
-from services.utils import first_meaningful_value, is_meaningful_value
+from services.utils import first_meaningful_value
 
 MAX_CONVERSATION_HISTORY = MEMORY_LIMITS["max_conversation_history"]
 PROFILE_GENERATION_TIMEOUT = CHARACTER_PROFILE_CONFIG["profile_generation_timeout_seconds"]
@@ -366,13 +367,8 @@ def update_existing_character_metadata_from_context(data, name, ctx_data):
 @contextmanager
 def profile_generation_guard(storage_id, progress_lock, profiles_in_progress):
     current_time = time.time()
-
     with progress_lock:
-        stale_names = [
-            name
-            for name, ts in profiles_in_progress.items()
-            if current_time - ts >= PROFILE_GENERATION_TIMEOUT
-        ]
+        stale_names = [name for name, t in profiles_in_progress.items() if current_time - t > 300]
         for stale_name in stale_names:
             profiles_in_progress.pop(stale_name, None)
 
@@ -388,36 +384,6 @@ def profile_generation_guard(storage_id, progress_lock, profiles_in_progress):
             profiles_in_progress.pop(storage_id, None)
 
 
-def try_migrate_renamed_profile_file(old_name, new_name, old_id, char_data, characters_dir):
-    old_safe = sanitize_storage_name(old_name)
-    if not (str(old_id).startswith(old_safe) or "_" in str(old_id)):
-        return None
-
-    new_id = new_name
-    old_path = build_character_profile_path(characters_dir, old_id)
-    new_path = build_character_profile_path(characters_dir, new_id)
-
-    if not os.path.exists(old_path) or os.path.exists(new_path):
-        return None
-
-    try:
-        char_data["ID"] = new_id
-        if not write_json_file(
-            new_path,
-            char_data,
-            indent=2,
-            ensure_ascii=False,
-            log_label=f"profile:{new_id}",
-        ):
-            raise OSError("Failed to write migrated profile")
-        os.remove(old_path)
-        logging.info("RENAME: Migrated profile file %s -> %s", old_id, new_id)
-        return {"status": "ok", "new_id": new_id}, 200
-    except Exception as exc:
-        logging.error("RENAME: Failed to migrate profile file: %s", exc)
-        return {"status": "error", "message": str(exc)}, 500
-
-
 __all__ = [
     "get_profile_file_status",
     "MAX_CONVERSATION_HISTORY",
@@ -425,6 +391,5 @@ __all__ = [
     "prepare_existing_character_data",
     "save_character_data",
     "should_save_profile",
-    "try_migrate_renamed_profile_file",
     "update_existing_character_metadata_from_context",
 ]

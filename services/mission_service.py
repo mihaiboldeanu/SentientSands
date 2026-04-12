@@ -413,11 +413,7 @@ def _simple_reward_package(
 def _infer_mission_type(giver_profile, player_context):
     role_type = get_character_role_type(giver_profile)
     town, _biome = extract_environment_fields(player_context)
-    if (
-        role_type == "guard"
-        and town
-        and _has_drink_inventory(giver_profile)
-    ):
+    if role_type == "guard" and town and _has_drink_inventory(giver_profile):
         return MISSION_TYPE_CATS
     return MISSION_TYPE_ITEMS
 
@@ -566,6 +562,8 @@ def create_mission(
     state.setdefault("missions", []).append(mission)
     save_mission_state(get_campaign_dir, state)
     return mission
+
+
 def grant_mission_for_npc(
     get_campaign_dir,
     giver_name,
@@ -796,7 +794,9 @@ def _emit_reward_actions(mission, primary_data, faction_state):
         flag = f"mission_reward:{mission.get('id')}"
         if flag not in faction_entry["favor_flags"]:
             faction_entry["favor_flags"].append(flag)
-        reward_actions.append(format_action_tag("FACTION_RELATIONS", f"{giver_faction}:{faction_delta}"))
+        reward_actions.append(
+            format_action_tag("FACTION_RELATIONS", f"{giver_faction}:{faction_delta}")
+        )
         reward_rows.append(
             {
                 "kind": "reward_faction",

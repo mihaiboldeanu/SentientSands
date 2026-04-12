@@ -246,11 +246,7 @@ def _resolve_metadata_leader_display_name(
             continue
         canon_name = normalize_whitespace(profile.get("Name") or raw_name)
         canon_norm = normalize_key(canon_name)
-        if (
-            canon_norm == leader_norm
-            or canon_norm in leader_norm
-            or leader_norm in canon_norm
-        ):
+        if canon_norm == leader_norm or canon_norm in leader_norm or leader_norm in canon_norm:
             return display_name(canon_name)
 
     return display_name(leader_name)

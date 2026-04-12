@@ -154,5 +154,13 @@
     "Berserkers": {
         "Leader": "Ghost",
         "Desc": "Violent warriors who live only for combat, attacking anyone they encounter without hesitation."
+    },
+    "Empire Peasants": {
+        "Leader": "Emperor Tengu",
+        "Desc": "The poorer, heavily taxed peasants of the United Cities. Many live in shacks on the edges of towns to survive."
+    },
+    "Rebel Farmers": {
+        "Leader": "Boss Simion",
+        "Desc": "They are composed of the poorest of rebelling peasants and farmers from the United Cities."
     }
 }

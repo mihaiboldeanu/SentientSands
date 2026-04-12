@@ -349,7 +349,7 @@
 
       "hive": {
         "name": "Western  Hive",
-        "description": "Insect-like collective societies occupying Vain (Western Hive) and southern regions (Southern Hive). Living in clustered Hive Villages with a caste system enforced biologically through pheromones.",
+        "description": "Insect-like organic collective societies occupying Vain (Western Hive) and southern regions (Southern Hive). Living in clustered Hive Villages with a caste system enforced biologically through pheromones.",
         "cities": ["Vain"],
         "regions": ["Vain", "Southern Hive"],
         "knowledge": {

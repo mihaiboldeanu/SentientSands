@@ -3,7 +3,7 @@ import json
 import logging
 import os
 
-from config import NONE_VALUE, STORY_HOOKS_PATH, UNKNOWN
+from config import NONE_VALUE, UNKNOWN
 from services.debug_log_service import debug_logs_enabled, write_llm_debug_log
 from services.file_service import read_json_file
 from services.llm_service import robust_json_parse
@@ -14,6 +14,12 @@ from services.lore_knowledge_service import (
     build_default_knowledge_paragraph,
     build_profile_world_knowledge_context,
     normalize_knowledge_fields,
+)
+from services.profile_factory import (
+    create_deterministic_profile,
+    get_deterministic_profile_texts,
+    pick_story_hook,
+    resolved_record_fields,
 )
 from services.profile_identity_service import (
     build_animal_profile,
@@ -32,83 +38,12 @@ from services.profile_store import (
     update_existing_character_metadata_from_context,
 )
 from services.utils import (
-    build_seed_string,
     clip_text,
-    deterministic_choice,
     extract_environment_fields,
     first_meaningful_value,
     is_meaningful_value,
     normalize_profile_lookup,
 )
-
-
-def _load_backstory_data():
-    data = read_json_file(STORY_HOOKS_PATH, default={}, log_label="story_hooks.json")
-    return {
-        "story_hooks": data.get("story_hooks", []),
-        "personalities": data.get("personalities", []),
-        "speech_quirks": data.get("speech_quirks", []),
-        "backstory_templates": data.get("backstory_templates", []),
-    }
-
-
-_backstory_data = _load_backstory_data()
-STORY_HOOKS = _backstory_data["story_hooks"]
-PERSONALITIES = _backstory_data["personalities"]
-SPEECH_QUIRKS = _backstory_data["speech_quirks"]
-BACKSTORY_TEMPLATES = _backstory_data["backstory_templates"]
-
-
-def _pick_story_hook(name, faction, original_generic_role=""):
-    seed = build_seed_string(name, faction, original_generic_role)
-    return deterministic_choice(seed, STORY_HOOKS)
-
-
-def _pick_personality(seed):
-    return deterministic_choice(seed, PERSONALITIES) or ""
-
-
-def _pick_speech_quirks(seed):
-    return deterministic_choice(seed, SPEECH_QUIRKS) or ""
-
-
-def _pick_backstory_template(seed):
-    return deterministic_choice(seed, BACKSTORY_TEMPLATES) or ""
-
-
-def get_deterministic_profile_texts(
-    name, original_generic_role, race, faction, origin_faction, job
-):
-    seed = build_seed_string(name, original_generic_role, race, faction, origin_faction, job)
-
-    display_role = str(job or "").strip() or str(original_generic_role or "").strip() or "traveler"
-    faction_text = str(faction or "").strip() or "the borderlands"
-    origin_text = str(origin_faction or "").strip() or faction_text
-    race_text = str(race or "").strip() or "person"
-    original_label = str(original_generic_role or "").strip() or "their old name"
-
-    personality_template = _pick_personality(seed)
-    if personality_template:
-        personality = personality_template.format(role=display_role, faction=faction_text)
-    else:
-        personality = f"A guarded {display_role} from {faction_text}, careful about strangers."
-
-    backstory_template = _pick_backstory_template(seed)
-    if backstory_template:
-        backstory = backstory_template.format(
-            original_name=original_label,
-            race=race_text,
-            faction=faction_text,
-            origin_faction=origin_text,
-        )
-    else:
-        backstory = (
-            f"Once known as {original_label}, this {race_text} now serves "
-            f"{faction_text} from {origin_text}."
-        )
-
-    speech_quirks = _pick_speech_quirks(seed)
-    return personality, backstory, speech_quirks
 
 
 def _build_profile_seed_summary(
@@ -155,14 +90,20 @@ def _build_profile_seed_summary(
         if ctx_data.get("NeedsProfileGeneration"):
             lines.append("- ProfileState: NeedsProfileGeneration")
         if is_meaningful_value(original_generic_role):
-            story_hook = _pick_story_hook(name, faction, original_generic_role)
+            story_hook = pick_story_hook(name, faction, original_generic_role)
             lines.append(f"- StoryHook: {story_hook}")
+
+        det_personality, det_backstory, det_quirks = get_deterministic_profile_texts(
+            name, original_generic_role, race, faction, origin_faction, job
+        )
+        lines.append(f"- DeterministicPersonality: {det_personality}")
+        lines.append(f"- DeterministicBackstory: {det_backstory}")
+        lines.append(f"- DeterministicSpeechQuirks: {det_quirks}")
     return "SEED PROFILE:\n" + "\n".join(lines)
 
 
 def _build_species_integrity_block(race, name=""):
     race_text = str(race or "").strip().lower()
-    name_text = str(name or "").strip()
     lines = [
         "SPECIES INTEGRITY (STRICT):",
         "- Treat the species biology as hard canon.",
@@ -180,10 +121,11 @@ def _build_species_integrity_block(race, name=""):
         lines.extend(
             [
                 "- HIVER: Are a insect like species that inhabit many dangerous areas, ",
-                "they are immune to many diseases adn to acid rain.",
+                "they are immune to many diseases and to acid rain.",
                 "Prefer hive connection, brood, queen, worker/drone/prince roles, ",
                 "separation from the hive, duty, and instinct.",
-                "They talk about in the third person and don't see themseflvves as individuals.",
+                "They talk about in the third person and don't see themelves as individuals.",
+                "They are organic and insects and talk about themselves as drones or princes.",
             ]
         )
     elif "schorchlander" in race_text:
@@ -215,11 +157,6 @@ def _build_species_integrity_block(race, name=""):
     else:
         lines.append("- Backstory should fit the current race and faction.")
 
-    if name_text:
-        lines.append(
-            f"- If weak seed text for {name_text} looks like placeholder filler, "
-            "treat it as a loose starting point and overwrite it with race-accurate Kenshi detail."
-        )
     return "\n".join(lines)
 
 
@@ -561,71 +498,6 @@ def generate_character_profile(
     )
 
 
-def create_deterministic_profile(name, ctx_data, *, generic_config=None):
-    ctx_data = dict(ctx_data or {})
-    is_renamed_generic = bool(
-        ctx_data.get("is_renamed_generic") or ctx_data.get("IsRenamedGeneric")
-    )
-    original_generic_role = resolve_original_generic_role(
-        name,
-        ctx_data.get("original_generic_role", "") or ctx_data.get("OriginalGenericRole", ""),
-        generic_config,
-        is_renamed_generic=is_renamed_generic,
-    )
-    resolved = resolve_profile_inputs(
-        name=name, profile_context=ctx_data, generic_config=generic_config or {}
-    )
-    fallback_job = resolve_effective_job(
-        name,
-        ctx_data.get("job", NONE_VALUE),
-        original_generic_role,
-        generic_config,
-        is_renamed_generic=is_renamed_generic,
-    )
-    knowledge_seed = int(hashlib.sha256(str(name).encode()).hexdigest(), 16)
-    fallback_fields = build_default_knowledge_fields(
-        resolved["race"],
-        resolved["faction"],
-        fallback_job,
-        ctx_data,
-        seed=knowledge_seed,
-    )
-    personality, backstory, speech_quirks = get_deterministic_profile_texts(
-        name,
-        original_generic_role,
-        resolved["race"],
-        resolved["faction"],
-        resolved["origin_faction"],
-        fallback_job,
-    )
-    return {
-        "ID": ctx_data.get("storage_id", name),
-        "Name": name,
-        **_resolved_record_fields(resolved, job=fallback_job),
-        "OriginalGenericRole": original_generic_role,
-        "IsRenamedGeneric": is_renamed_generic,
-        "Personality": personality,
-        "Backstory": backstory,
-        "CommonKnowledge": fallback_fields.get("CommonKnowledge", ""),
-        "RegionalKnowledge": fallback_fields.get("RegionalKnowledge", ""),
-        "FactionKnowledge": fallback_fields.get("FactionKnowledge", ""),
-        "RoleKnowledge": fallback_fields.get("RoleKnowledge", ""),
-        "Knowledge": fallback_fields.get("Knowledge", ""),
-        "FactionRules": fallback_fields.get("FactionRules", ""),
-        "HiddenKnowledge": fallback_fields.get("HiddenKnowledge", ""),
-        "SpeechQuirks": speech_quirks,
-        "ConversationHistory": [],
-        "MemorySummary": "",
-        "memories": dict(ctx_data.get("memories", {}) or {}),
-        "Relation": relation_from_context(ctx_data),
-        "IsAnimal": bool(ctx_data.get("is_animal")),
-        "NeedsProfileGeneration": True,
-        "HasLLMProfile": False,
-        "ProfileTier": "seed",
-        "_transient": False,
-    }
-
-
 def resolve_profile_inputs(name, profile_context, generic_config):
     resolved_context = resolve_profile_context(
         name,
@@ -643,19 +515,6 @@ def resolve_profile_inputs(name, profile_context, generic_config):
         "original_generic_role": resolved_context.get("original_generic_role", ""),
         "is_renamed_generic": bool(resolved_context.get("is_renamed_generic")),
         "is_animal": bool(resolved_context.get("is_animal")),
-    }
-
-
-def _resolved_record_fields(resolved, *, job=None):
-    return {
-        "Race": resolved["race"],
-        "Sex": resolved["gender"],
-        "Faction": resolved["faction"],
-        "OriginFaction": resolved["origin_faction"],
-        "Job": resolved["job"] if job is None else job,
-        "OriginalGenericRole": resolved.get("original_generic_role", ""),
-        "IsRenamedGeneric": bool(resolved.get("is_renamed_generic")),
-        "IsAnimal": bool(resolved.get("is_animal")),
     }
 
 
@@ -697,7 +556,7 @@ def normalize_generated_profile_result(profile, resolved, ctx_data):
         resolved["job"],
         ctx_data,
     )
-    normalized.update(_resolved_record_fields(resolved))
+    normalized.update(resolved_record_fields(resolved))
     return normalized
 
 
@@ -753,7 +612,7 @@ def build_generated_character_record(storage_id, name, profile, ctx_data, seed_p
     return {
         "ID": storage_id,
         "Name": name,
-        **_resolved_record_fields(
+        **resolved_record_fields(
             {
                 "race": race,
                 "gender": profile.get("Sex", UNKNOWN),
@@ -941,10 +800,29 @@ def get_character_data(
         if needs_save or metadata_changed or enhanced:
             save_character_data_fn(storage_id, data)
     else:
+        resolved = resolve_profile_inputs(name, profile_context, generic_config=None)
+        original_generic_role = resolve_original_generic_role(
+            name,
+            profile_context.get("original_generic_role", ""),
+            generic_config=None,
+            is_renamed_generic=resolved["is_renamed_generic"],
+        )
+        fallback_job = resolve_effective_job(
+            name,
+            profile_context.get("job", NONE_VALUE),
+            original_generic_role,
+            generic_config=None,
+            is_renamed_generic=resolved["is_renamed_generic"],
+        )
+        relation = relation_from_context(profile_context)
+
         data = create_deterministic_profile(
             name,
             {**profile_context, "storage_id": storage_id},
-            generic_config=None,
+            resolved=resolved,
+            original_generic_role=original_generic_role,
+            fallback_job=fallback_job,
+            relation=relation,
         )
         if skip_generate:
             save_character_data_fn(storage_id, data)
@@ -1262,7 +1140,6 @@ __all__ = [
     "build_generated_character_record",
     "build_generation_context_for_existing_profile",
     "build_player_squad_profile",
-    "create_deterministic_profile",
     "generate_character_profile",
     "generate_llm_profile_result",
     "get_character_data",

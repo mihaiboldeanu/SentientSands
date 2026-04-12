@@ -114,9 +114,11 @@ class CharacterSnapshot:
                 raw.get("Job"),
                 clean_string(raw.get("Role"), clean_string(raw.get("Title"), "None")),
             ),
-            original_generic_role=clean_string(raw.get("OriginalGenericRole")),
-            is_renamed_generic=bool(raw.get("IsRenamedGeneric")),
-            is_animal=bool(raw.get("IsAnimal")),
+            original_generic_role=clean_string(
+                raw.get("OriginalGenericRole"), clean_string(raw.get("original_generic_role"))
+            ),
+            is_renamed_generic=bool(raw.get("IsRenamedGeneric") or raw.get("is_renamed_generic")),
+            is_animal=bool(raw.get("IsAnimal") or raw.get("is_animal")),
             personality=clean_string(raw.get("Personality"), "Unknown"),
             backstory=clean_string(raw.get("Backstory"), "Unknown"),
             speech_quirks=clean_string(raw.get("SpeechQuirks")),

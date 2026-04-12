@@ -19,7 +19,15 @@ from config import (
     NONE_VALUE,
     UNKNOWN,
 )
-from services.file_service import read_json_file
+from services.profile_factory import (
+    build_character_profile_path,
+    create_deterministic_profile,
+    meaningful_storage_id,
+    resolve_existing_storage_id,
+    resolve_storage_id,
+    sanitize_storage_name,
+    try_migrate_renamed_profile_file,
+)
 from services.utils import (
     clean_string,
     first_meaningful_value,
@@ -35,19 +43,6 @@ LIVE_CONTEXT_STALE_DAYS = max(1, int(LIVE_CONTEXT_CONFIG.get("stale_after_game_d
 PLACEHOLDER_PERSONALITIES = CHARACTER_PROFILE_CONFIG["placeholder_personalities"]
 PLACEHOLDER_BACKSTORIES = CHARACTER_PROFILE_CONFIG["placeholder_backstories"]
 SUFFIX_AFFIX_INCIDENCE = 0.10
-
-
-def sanitize_storage_name(value: Any) -> str:
-    return "".join(char for char in str(value) if char.isalnum() or char in (" ", "_", "-")).strip()
-
-
-def _meaningful_storage_id(value: Any) -> str:
-    cleaned = clean_string(value)
-    if not is_meaningful_value(cleaned):
-        return ""
-    if cleaned.lower() in {"none", "null", "nil", "unknown"}:
-        return ""
-    return sanitize_storage_name(cleaned)
 
 
 def _gender_key(gender: Any) -> str:
@@ -100,17 +95,13 @@ def extract_id_from_context(context_json):
     try:
         context_data = parse_context_data(context_json)
         if isinstance(context_data, dict):
-            return _meaningful_storage_id(context_data.get("storage_id")) or _meaningful_storage_id(
+            return meaningful_storage_id(context_data.get("storage_id")) or meaningful_storage_id(
                 context_data.get("id")
             )
     except Exception:
         return None
 
     return None
-
-
-def _clean_live_context_name(name: Any) -> str:
-    return str(name or "").split("|")[0].strip()
 
 
 def _resolve_current_day(*sources) -> int | None:
@@ -127,13 +118,6 @@ def _resolve_current_day(*sources) -> int | None:
     return None
 
 
-def _meaningful_character_state(value: Any) -> str:
-    state = str(value or "").strip().lower()
-    if state in {"", "unknown", "normal"}:
-        return ""
-    return state
-
-
 def _resolve_live_character_state(
     name: str,
     entry: dict[str, Any],
@@ -141,7 +125,7 @@ def _resolve_live_character_state(
     canon_characters=None,
     world_state=None,
 ) -> str:
-    explicit_state = _meaningful_character_state(entry.get("character_state"))
+    explicit_state = first_meaningful_value(entry.get("character_state"))
     if explicit_state:
         return explicit_state
     if not is_canon_character(name, canon_characters):
@@ -162,7 +146,7 @@ def _touch_live_context_metadata(
     canon_characters=None,
     world_state=None,
 ) -> dict[str, Any]:
-    clean_name = _clean_live_context_name(name)
+    clean_name = normalize_profile_lookup(name)[0]
     day = _resolve_current_day(entry, {"day": current_day})
     if day is not None:
         entry["_last_seen_day"] = day
@@ -188,7 +172,7 @@ def upsert_live_context(
     canon_characters=None,
     world_state=None,
 ) -> dict[str, Any]:
-    clean_name = _clean_live_context_name(name)
+    clean_name = normalize_profile_lookup(name)[0]
     if not clean_name:
         return {}
 
@@ -217,13 +201,13 @@ def prune_live_contexts(
     if not isinstance(live_contexts, dict) or not live_contexts:
         return 0
 
-    protected = {_clean_live_context_name(name) for name in (protected_names or []) if name}
+    protected = {normalize_profile_lookup(name)[0] for name in (protected_names or []) if name}
     removed = 0
     eligible_noncanon = []
     stale_keys = []
 
     for key, value in list(live_contexts.items()):
-        clean_name = _clean_live_context_name(key)
+        clean_name = normalize_profile_lookup(key)[0]
         if clean_name in protected:
             continue
         if bool((value or {}).get("_pinned_canon")) or is_canon_character(
@@ -365,18 +349,6 @@ def register_primary_live_context(
         logging.error(f"Error registering primary context: {exc}")
 
 
-def _resolve_storage_id(name: Any, char_id: Any = None) -> str:
-    preferred_id = _meaningful_storage_id(char_id)
-    if preferred_id:
-        return preferred_id
-    return normalize_profile_lookup(name)[0]
-
-
-def build_character_profile_path(characters_dir: str, storage_id: Any) -> str:
-    safe_filename = sanitize_storage_name(storage_id)
-    return os.path.join(characters_dir, f"{safe_filename}.json")
-
-
 def resolve_profile_context(
     name: Any,
     context: Any = "",
@@ -387,6 +359,7 @@ def resolve_profile_context(
     generic_config=None,
     canon_characters=None,
 ) -> dict[str, Any]:
+
     clean_name, clean_char_id = normalize_profile_lookup(name, char_id)
     ctx_data = parse_context_data(context)
 
@@ -404,7 +377,7 @@ def resolve_profile_context(
     if characters_dir:
         storage_id = resolve_existing_storage_id(characters_dir, clean_name, clean_char_id)
     else:
-        storage_id = _resolve_storage_id(clean_name, clean_char_id)
+        storage_id = resolve_storage_id(clean_name, clean_char_id)
     merged["storage_id"] = storage_id
 
     race = merged.get("race", UNKNOWN)
@@ -443,52 +416,6 @@ def resolve_profile_context(
         }
     )
     return merged
-
-
-def _profile_selection_score(data: Any) -> tuple[int, int, int, int]:
-    if not isinstance(data, dict):
-        return (0, 0, 0, 0)
-
-    history_len = len(data.get("ConversationHistory", []) or [])
-    personality = clean_string(data.get("Personality", "")).lower()
-    generic_penalty = int(
-        any(
-            token in personality
-            for token in ("generic npc", "quiet traveler", "weary wanderer", "weary traveler")
-        )
-    )
-    lore_quality = int(
-        is_meaningful_value(data.get("Personality", ""))
-        and is_meaningful_value(data.get("Backstory", ""))
-    )
-    job_quality = int(is_meaningful_value(data.get("Job", NONE_VALUE)))
-    return (history_len, lore_quality, job_quality, -generic_penalty)
-
-
-def resolve_existing_storage_id(characters_dir: str, name: Any, char_id: Any = None) -> str:
-    preferred_id = _resolve_storage_id(name, char_id)
-    preferred_path = build_character_profile_path(characters_dir, preferred_id)
-
-    name_id = _resolve_storage_id(name, None)
-    name_path = build_character_profile_path(characters_dir, name_id)
-    preferred_exists = os.path.exists(preferred_path)
-    name_exists = os.path.exists(name_path)
-
-    if preferred_exists and name_exists and preferred_id != name_id:
-        preferred_data = read_json_file(
-            preferred_path, default=None, log_label=f"profile-select:{preferred_id}"
-        )
-        name_data = read_json_file(name_path, default=None, log_label=f"profile-select:{name_id}")
-        if _profile_selection_score(name_data) > _profile_selection_score(preferred_data):
-            return name_id
-        return preferred_id
-
-    if preferred_exists:
-        return preferred_id
-    if name_exists:
-        return name_id
-
-    return preferred_id
 
 
 def is_npc_name_generic(name, generic_config):
@@ -609,7 +536,8 @@ def build_animal_profile(name, race=UNKNOWN, gender=UNKNOWN, faction=ANIMALS_FAC
         "OriginFaction": resolved_faction,
         "Job": "Animal",
         "Personality": "An animal driven by instinct, territory, fear, hunger, and curiosity.",
-        "Backstory": "A creature of Kenshi that reacts through posture, noise, and motion rather than speech.",
+        "Backstory": "A creature of Kenshi that reacts through posture, "
+        + "noise, and motion rather than speech.",
         "CommonKnowledge": "",
         "RegionalKnowledge": "",
         "FactionKnowledge": "",
@@ -1093,8 +1021,6 @@ def seed_renamed_generic_profile(
     if not is_npc_name_generic(original_name, generic_config or {}):
         return None
 
-    from services.profile_generation_service import create_deterministic_profile
-
     ctx_data = dict(profile_context or {})
     ctx_data["is_renamed_generic"] = True
     canonical_source = resolve_generic_identity_source(
@@ -1119,18 +1045,33 @@ def seed_renamed_generic_profile(
     )
     faction = ctx_data.get("faction", UNKNOWN)
     origin_faction = ctx_data.get("origin_faction", faction)
+
+    resolved = {
+        "race": race,
+        "gender": ctx_data.get("gender", UNKNOWN),
+        "faction": faction,
+        "origin_faction": origin_faction,
+        "job": job,
+        "original_generic_role": ctx_data["original_generic_role"],
+        "is_renamed_generic": True,
+        "is_animal": is_animal_entity(new_name, race),
+    }
+
     profile = create_deterministic_profile(
         new_name,
         {
             **ctx_data,
             "race": race,
-            "gender": ctx_data.get("gender", UNKNOWN),
+            "gender": resolved["gender"],
             "faction": faction,
             "origin_faction": origin_faction,
             "job": job,
             "storage_id": new_name,
         },
-        generic_config=generic_config,
+        resolved=resolved,
+        original_generic_role=ctx_data["original_generic_role"],
+        fallback_job=job,
+        relation=relation_from_context(ctx_data),
     )
     save_character_data_fn(new_name, profile)
     logging.info(
@@ -1150,7 +1091,27 @@ def _handle_transient_rename(
     save_character_data_fn,
 ):
     if is_npc_name_generic(old_name, generic_config):
-        from services.profile_generation_service import create_deterministic_profile
+        original_generic_role = clean_string(
+            char_data.get("OriginalGenericRole", ""),
+            old_name,
+        )
+        resolved_job = resolve_effective_job(
+            new_name,
+            char_data.get("job", NONE_VALUE),
+            original_generic_role,
+            generic_config,
+            is_renamed_generic=True,
+        )
+        resolved = {
+            "race": char_data.get("Race", UNKNOWN),
+            "gender": char_data.get("Sex", UNKNOWN),
+            "faction": char_data.get("Faction", UNKNOWN),
+            "origin_faction": char_data.get("OriginFaction", UNKNOWN),
+            "job": resolved_job,
+            "original_generic_role": original_generic_role,
+            "is_renamed_generic": True,
+            "is_animal": is_animal_entity(new_name, char_data.get("Race", UNKNOWN)),
+        }
 
         profile = create_deterministic_profile(
             new_name,
@@ -1160,12 +1121,12 @@ def _handle_transient_rename(
                 "ID": new_name,
                 "storage_id": new_name,
                 "is_renamed_generic": True,
-                "original_generic_role": clean_string(
-                    char_data.get("OriginalGenericRole", ""),
-                    old_name,
-                ),
+                "original_generic_role": original_generic_role,
             },
-            generic_config=generic_config,
+            resolved=resolved,
+            original_generic_role=original_generic_role,
+            fallback_job=resolved_job,
+            relation=relation_from_context(char_data or {}),
         )
         save_character_data_fn(new_name, profile)
         logging.info(
@@ -1232,8 +1193,6 @@ def rename_character_profile(
         )
 
     char_data["Name"] = new_name
-
-    from services.profile_store import try_migrate_renamed_profile_file
 
     migrated = try_migrate_renamed_profile_file(
         old_name=old_name,

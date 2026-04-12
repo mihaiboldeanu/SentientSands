@@ -99,6 +99,16 @@
     "Personality": "Smooth, greedy, and perfectly comfortable with human misery if it turns a profit. He treats morality as a tax fools pay.",
     "Backstory": "Longen sits near the top of the Traders Guild, where commerce, slavery, and political corruption feed one another. He has turned the movement of goods and bodies into an empire of ledgers."
   },
+  "boss simion": {
+    "Name": "Boss Simion",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Rebel Farmers",
+    "OriginFaction": "Rebel Farmers",
+    "Job": "Guild Boss",
+    "Personality": "He has a Dumb Personality and treats morality as a better than prgamatism.",
+    "Backstory": "He was formerly a farmer in the United Cities, along with his wife and daughter. Due to competing with the massive slave workforce that functioned effectively as free labor, he and his family could no longer afford to stay in business, eventually becoming poverty stricken and forced out by the Empire to wander The Great Desert."
+  },
   "eyegore": {
     "Name": "Eyegore",
     "Race": "Southern Hive Soldier Drone",

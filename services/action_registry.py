@@ -58,6 +58,7 @@ ACTION_CATEGORY_MEMBERS = {
     "basic": frozenset(
         {
             "ATTACK",
+            "TAKE_CATS",
             "JOIN_PARTY",
             "FOLLOW_PLAYER",
             "LEAVE",

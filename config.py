@@ -107,14 +107,14 @@ AMBIENT_CONFIG = {
 
 CHAT_CONFIG = {
     "safe_handoff_distance": 10.0,
-    "prompt_budget_talk": 15000,
+    "prompt_budget_talk": 18000,
     "prompt_budget_yell": 18000,
     "prompt_budget_animal": 8000,
     "npc_profile_history_lines": 10,
     "system_prompt_max_chars": 8000,
     "system_prompt_min_chars": 2500,
-    "npc_profiles_max_chars_single": 4500,
-    "npc_profiles_max_chars_multi": 6500,
+    "npc_profiles_max_chars_single": 8000,
+    "npc_profiles_max_chars_multi": 10000,
     "npc_profiles_min_chars_single": 1200,
     "npc_profiles_min_chars_multi": 2200,
     "memory_summary_max_chars": 700,
@@ -252,9 +252,9 @@ INI_KEY_MAP = {
 }
 
 
-_GENERIC_NAME_DATA = fs.read_json_file(
-    GENERIC_NAMES_PATH, default={}, log_label="generic_names.json"
-) or {}
+_GENERIC_NAME_DATA = (
+    fs.read_json_file(GENERIC_NAMES_PATH, default={}, log_label="generic_names.json") or {}
+)
 _NAME_DATA = fs.read_json_file(NAMES_PATH, default={}, log_label="names.json") or {}
 ANIMAL_RACES = _GENERIC_NAME_DATA.get("ANIMAL_RACES", [])
 GENERIC_NAMES = _GENERIC_NAME_DATA.get("GENERIC_NAMES", [])
@@ -596,9 +596,13 @@ LIFECYCLE_STATES = frozenset(["alive", "dead", "missing", "imprisoned", "enslave
 WORLD_STATE_BLOCKED_LIFECYCLES = frozenset(["dead", "missing", "imprisoned", "enslaved"])
 
 STATE_LABELS = {
-    "imprisoned": "CRITICAL: {npc_name} is currently IMPRISONED. They are locked up and cannot move freely. They should speak with desperation, resignation, or defiance.",
-    "enslaved": "CRITICAL: {npc_name} is ENSLAVED and wearing shackles. They are bound to a master. They should speak with fear, exhaustion, or suppressed rage.",
-    "escaped-slave": "CRITICAL: {npc_name} is an ESCAPED SLAVE - no longer chained but hunted. They should be paranoid, guarded, and desperate.",
+    "imprisoned": "CRITICAL: {npc_name} is currently IMPRISONED. "
+    "They are locked up and cannot move freely. "
+    "They should speak with desperation, resignation, or defiance.",
+    "enslaved": "CRITICAL: {npc_name} is ENSLAVED and wearing shackles. "
+    "They are bound to a master. They should speak with fear, exhaustion, or suppressed rage.",
+    "escaped-slave": "CRITICAL: {npc_name} is an ESCAPED SLAVE - no longer chained but hunted. "
+    "They should be paranoid, guarded, and desperate.",
     "unconscious": "CRITICAL: {npc_name} is UNCONSCIOUS and cannot speak.",
     "dead": "CRITICAL: {npc_name} is DEAD.",
 }
@@ -608,9 +612,9 @@ STATE_LABELS = {
 # ============================================================================
 
 MEMORY_LIMITS = {
-    "max_history_points": 40,
+    "max_history_points": 6,
     "max_conversation_lines": 20,
-    "max_memory_summary_chars": 700,
+    "max_memory_summary_chars": 1000,
     "max_conversation_history": 250,
 }
 
@@ -631,6 +635,7 @@ DISTANCE_CONFIG = {
 # LORE & FACTION SYSTEM (from lore_knowledge_service)
 # ============================================================================
 
+
 def _normalize_faction_label(text: str) -> str:
     return str(text or "").lower().replace("the ", "").strip().replace("'", "")
 
@@ -647,8 +652,7 @@ FACTION_DISPLAY_MAP = {
 }
 
 FACTION_KEY_MAP = {
-    _normalize_faction_label(display): json_key
-    for json_key, display in FACTION_DISPLAY_MAP.items()
+    _normalize_faction_label(display): json_key for json_key, display in FACTION_DISPLAY_MAP.items()
 }
 
 FACTION_OPPOSITION_MAP = {

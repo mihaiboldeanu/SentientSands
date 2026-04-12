@@ -28,7 +28,11 @@ def ensure_mission_files(campaign_dir):
     path = get_missions_path(campaign_dir)
     if not os.path.exists(path):
         write_json_file(
-            path, DEFAULT_MISSION_STATE, indent=2, ensure_ascii=False, log_label=os.path.basename(path)
+            path,
+            DEFAULT_MISSION_STATE,
+            indent=2,
+            ensure_ascii=False,
+            log_label=os.path.basename(path),
         )
 
 

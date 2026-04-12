@@ -85,7 +85,6 @@ def append_text_file(path, content, *, log_label=None):
         return False
 
 
-
 def load_canon_characters(path):
     canon_characters = read_json_file(path, default={}, log_label="canon_characters.json") or {}
     if not isinstance(canon_characters, dict):
@@ -93,7 +92,6 @@ def load_canon_characters(path):
         return {}
     logging.info(f"Loaded {len(canon_characters)} canon characters.")
     return canon_characters
-
 
 
 def resolve_mod_file(mode_dir, filename):
@@ -115,5 +113,3 @@ def resolve_mod_file(mode_dir, filename):
         return alt_path
 
     return path
-
-

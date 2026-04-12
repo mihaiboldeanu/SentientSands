@@ -274,7 +274,8 @@ GENDER: {player_gender}
 
 
 def _build_critical_roleplay_rules_block():
-    return """- If the player is heavily armed (swords, crossbows WORN), comment on it if appropriate.
+    return """- If the player is heavily armed (swords, crossbows WORN), 
+    comment on it if appropriate.
 - If they are starving or injured, reflect that in your tone.
 You can SEE the player's VISIBLE equipment, but you CANNOT see what is inside their BAG/PACK.
 - Do NOT mention or react to items listed under 'CONCEALED' unless the player explicitly grants
@@ -321,18 +322,14 @@ def _build_supplemental_context_block(
     geography_block,
     events_block,
 ):
-    blocks = []
-    if relevant_faction_block:
-        blocks.append(_retitle_block(relevant_faction_block, "NPC FACTION LORE"))
-    if world_state_block:
-        blocks.append(_retitle_block(world_state_block, "NPC FACTION WORLD STATE"))
+    bottom_blocks = []
     if geography_block:
-        blocks.append(_retitle_block(geography_block, "SETTLEMENT INTEL"))
+        bottom_blocks.append(_retitle_block(geography_block, "SETTLEMENT INTEL"))
     if events_block:
-        blocks.append(_retitle_block(events_block, "WORLD RUMORS"))
-    if not blocks:
-        return ""
-    return "\n\n".join(blocks)
+        bottom_blocks.append(_retitle_block(events_block, "WORLD RUMORS"))
+
+    bottom = "\n\n".join(bottom_blocks)
+    return bottom
 
 
 def build_system_prompt(
@@ -421,16 +418,21 @@ def build_system_prompt(
             response_parts.append(note_block)
         response_parts.append(_build_critical_roleplay_rules_block().strip())
         prompt_parts.append("\n\n".join(part for part in response_parts if part))
+    if relevant_faction_block:
+        prompt_parts.append(_retitle_block(relevant_faction_block, "NPC FACTION LORE"))
+    if world_state_block:
+        prompt_parts.append(_retitle_block(world_state_block, "NPC FACTION WORLD STATE"))
+
     prompt_parts.append(f"[LOCAL CONTEXT]\n{location_paragraph}")
     prompt_parts.append(f"[PLAYER CONTEXT]\n{player_context_block.strip()}")
     prompt = "\n\n".join(part for part in prompt_parts if part)
-    supplemental_context = _build_supplemental_context_block(
+    supplemental_bottom = _build_supplemental_context_block(
         relevant_faction_block,
         world_state_block,
         geography_block,
         events_block,
     )
-    return prompt.strip(), supplemental_context
+    return prompt.strip(), supplemental_bottom
 
 
 def _build_animal_chat_policy(primary_npc, primary_race):
@@ -550,7 +552,7 @@ def _build_chat_final_instruction(mode, primary_npc, npcs):
         final_instruction
         + suffix_by_mode.get(mode, "")
         + " Keep it immersive, short, and grounded in the world of Kenshi. "
-        + "Response should be 1-3 sentences maximum."
+        + "Response should be 1-4 sentences maximum."
     )
 
 
@@ -622,7 +624,9 @@ def build_chat_prompt_policy(
         compact=mode in ("talk", "whisper"),
     )
     final_instruction = _build_chat_final_instruction(mode, primary_display_name, npcs)
-    response_notes = _build_mode_specific_chat_rules(mode, primary_display_name, npcs, memory_sections)
+    response_notes = _build_mode_specific_chat_rules(
+        mode, primary_display_name, npcs, memory_sections
+    )
     if not is_ambient:
         response_notes += _build_non_ambient_chat_rules(
             live_ctx,
@@ -661,7 +665,7 @@ def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
         data_obj = char_datas[name] if name in char_datas else {}
         display_name = _resolve_display_name(name, data_obj)
         mission = server.get_active_mission_for_npc(name)
-        npc_profiles += f"\n[IDENTITY]\n"
+        npc_profiles += "\n[IDENTITY]\n"
         npc_profiles += f"CHARACTER: {display_name}\n"
         npc_profiles += f"RACE: {str(data_obj.get('Race', 'Unknown'))}\n"
         origin_faction = str(data_obj.get("OriginFaction") or data_obj.get("Faction") or "Unknown")
@@ -690,9 +694,7 @@ def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
         else:
             npc_profiles += "- No live context available.\n"
         if mission:
-            npc_profiles += (
-                "\n[CURRENT MISSION]\n" + server.format_mission_brief(mission) + "\n"
-            )
+            npc_profiles += "\n[CURRENT MISSION]\n" + server.format_mission_brief(mission) + "\n"
         npc_profiles += "\n[KNOWLEDGE]\n"
         if data_obj.get("Knowledge"):
             npc_profiles += f"OPEN KNOWLEDGE: {data_obj.get('Knowledge')}\n"
@@ -796,7 +798,9 @@ def _build_budgeted_sections(
     return budgeted_sections, prompt_summary
 
 
-def _render_chat_prompt(server, budgeted_sections, final_instruction, user_lang, primary_display_name):
+def _render_chat_prompt(
+    server, budgeted_sections, final_instruction, user_lang, primary_display_name
+):
     template = server.load_prompt_component("prompt_chat_template.txt", "")
     memory_summary = str(budgeted_sections.get("memory_summary", "") or "").strip()
     memory_summary_block = f"[MEMORY SUMMARY]\n{memory_summary}" if memory_summary else ""

@@ -202,15 +202,7 @@ def build_location_paragraph(player_context, geography_data=None):
     biome_note = f" The surrounding region is {biome}." if biome and town else ""
     state_note = f" This settlement is {' and '.join(state_bits)}." if state_bits else ""
 
-    return (
-        "You are currently "
-        + ", ".join(details)
-        + ". Let the immediate social setting, local law, and "
-        + "public danger shape your tone before distant world history."
-        + state_note
-        + biome_note
-        + hazard_note
-    )
+    return "You are currently " + ", ".join(details) + "." + state_note + biome_note + hazard_note
 
 
 def build_geography_intel_block(player_context, current_topic="", geography_data=None):
@@ -784,9 +776,9 @@ def summarize_conversation_history(history, max_points=4):
     for line in selected:
         if ":" in line:
             speaker, message = line.split(":", 1)
-            summary_points.append(f"- {speaker.strip()} said: {clip_text(message.strip(), 110)}")
+            summary_points.append(f"- {speaker.strip()} said: {message.strip()}")
         else:
-            summary_points.append(f"- {clip_text(line, 120)}")
+            summary_points.append(f"- {line}")
     return "Remembered interaction beats:\n" + "\n".join(summary_points)
 
 

@@ -311,7 +311,9 @@ def _build_ambient_prompt(
     )
     template = server.load_prompt_component("prompt_ambient_dialogue.txt", "")
     return template.format(
-        system_prompt=(dynamic_system_prompt + ("\n\n" + supplemental_context if supplemental_context else "")),
+        system_prompt=(
+            dynamic_system_prompt + ("\n\n" + supplemental_context if supplemental_context else "")
+        ),
         char_profiles=char_profiles,
         history_block=history_block,
     )

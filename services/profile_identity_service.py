@@ -4,6 +4,7 @@ import os
 import random
 import re
 import time
+from collections import defaultdict
 from typing import Any
 
 from config import (
@@ -562,11 +563,7 @@ def resolve_effective_job(
         is_renamed_generic=is_renamed_generic,
     )
     clean_name = normalize_profile_lookup(name)[0]
-    if (
-        is_renamed_generic
-        and explicit_job == clean_name
-        and canonical_original_role
-    ):
+    if is_renamed_generic and explicit_job == clean_name and canonical_original_role:
         explicit_job = NONE_VALUE
     if is_meaningful_value(explicit_job):
         return explicit_job
@@ -687,9 +684,9 @@ def _resolve_name_pool(gender, names_config, race=""):
                         specific_pool = hive_pool.get(subkey)
                         if isinstance(specific_pool, list) and specific_pool:
                             return specific_pool
-                merged = _merge_nested_pool(hive_pool)
-                if merged:
-                    return merged
+                    merged = _merge_nested_pool(hive_pool)
+                    if merged:
+                        return merged
             elif isinstance(hive_pool, list):
                 return hive_pool
         merged = []
@@ -705,6 +702,51 @@ def _resolve_name_pool(gender, names_config, race=""):
     return KENSHI_NAME_POOL
 
 
+_MARKOV_CACHE: dict[tuple[Any, Any], "_MarkovNameGenerator"] = {}
+
+
+class _MarkovNameGenerator:
+    def __init__(self, pool: list[str]):
+        self.transitions = defaultdict(list)
+        self.max_len = 0
+        self._train(pool)
+
+    def _train(self, pool: list[str]):
+        if not pool:
+            return
+
+        valid_names = [n for n in pool if n]
+        if not valid_names:
+            return
+
+        self.max_len = max(len(name) for name in valid_names)
+
+        for name in valid_names:
+            s = f"  {name}  "
+            for i in range(len(s) - 2):
+                state = (s[i], s[i + 1])
+                next_char = s[i + 2]
+                self.transitions[state].append(next_char)
+
+    def generate(self) -> str:
+        if not self.transitions:
+            return ""
+
+        name = []
+        state = (" ", " ")
+
+        while True:
+            next_char = random.choice(self.transitions.get(state, [" "]))
+            if next_char == " ":
+                break
+            name.append(next_char)
+            state = (state[1], next_char)
+            if len(name) >= self.max_len:
+                break
+
+        return "".join(name)
+
+
 def generate_unique_lore_name(gender, names_config, characters_dir, canon_characters=None, race=""):
     pool = _resolve_name_pool(gender, names_config, race)
     used = _get_used_names(characters_dir)
@@ -713,12 +755,22 @@ def generate_unique_lore_name(gender, names_config, characters_dir, canon_charac
         canon_used = {str(name).strip().lower() for name in canon_characters.keys()}
 
     available = [
-        name
-        for name in pool
-        if name.lower() not in used and name.lower() not in canon_used
+        name for name in pool if name.lower() not in used and name.lower() not in canon_used
     ]
     if available:
         return random.choice(available)
+
+    if pool:
+        cache_key = (gender, race)
+        if cache_key not in _MARKOV_CACHE:
+            _MARKOV_CACHE[cache_key] = _MarkovNameGenerator(pool)
+
+        generator = _MARKOV_CACHE[cache_key]
+        for _ in range(50):
+            candidate = generator.generate()
+            if candidate and len(candidate) <= generator.max_len:
+                if candidate.lower() not in used and candidate.lower() not in canon_used:
+                    return candidate
 
     base = random.choice(pool if pool else KENSHI_NAME_POOL)
     for index in range(1, 1000):
@@ -763,7 +815,8 @@ def _is_word_or_phrase_match(needle, haystack):
     if not clean_needle or not clean_haystack:
         return False
     return (
-        re.search(rf"\b{re.escape(clean_needle)}\b", clean_haystack, flags=re.IGNORECASE) is not None
+        re.search(rf"\b{re.escape(clean_needle)}\b", clean_haystack, flags=re.IGNORECASE)
+        is not None
     )
 
 
@@ -935,9 +988,8 @@ def resolve_generic_identity_source(
         clean_candidate = clean_string(candidate)
         if not clean_candidate:
             continue
-        if (
-            clean_candidate == clean_string(current_name)
-            and is_generated_affix_name(clean_candidate, names_config=names_config)
+        if clean_candidate == clean_string(current_name) and is_generated_affix_name(
+            clean_candidate, names_config=names_config
         ):
             continue
         if is_npc_name_generic(clean_candidate, generic_config or {}):
@@ -945,7 +997,15 @@ def resolve_generic_identity_source(
     return ""
 
 
-def _pick_matching_affix(base_name, original_name, *, names_config=None, profile_context=None, race=UNKNOWN, gender=UNKNOWN):
+def _pick_matching_affix(
+    base_name,
+    original_name,
+    *,
+    names_config=None,
+    profile_context=None,
+    race=UNKNOWN,
+    gender=UNKNOWN,
+):
     match_ctx = _build_affix_match_context(
         base_name,
         original_name,

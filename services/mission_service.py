@@ -8,7 +8,6 @@ from config import (
     WORLD_STATE_BLOCKED_LIFECYCLES,
 )
 from services.action_registry import (
-    dedupe_actions,
     format_action_tag,
     parse_action_tag,
     resolve_parse_alias,
@@ -27,10 +26,11 @@ from services.mission_store import (
     load_mission_state,
     save_mission_state,
 )
-from services.profile_identity_service import sanitize_storage_name
+from services.utils import sanitize_storage_name
 from services.utils import (
     build_seed_string,
     contains_any_keyword,
+    dedupe_actions,
     extract_day_value,
     extract_environment_fields,
     get_character_role_type,
@@ -38,7 +38,7 @@ from services.utils import (
     get_text_field,
     is_within_distance,
 )
-from services.world_state_service import get_character_lifecycle_state
+from services.world_state_service import get_lifecycle
 
 SAFE_HANDOFF_DISTANCE = CHAT_CONFIG["safe_handoff_distance"]
 STRING_OF_CATS_ITEM = "String of Cats"
@@ -240,9 +240,7 @@ def format_mission_brief(mission, heading="CURRENT MISSION STATE"):
 
 def _world_state_note(giver_name, world_state=None):
     world_state = world_state or {}
-    giver_state = (
-        str(get_character_lifecycle_state(world_state, giver_name).get("state", "")).strip().lower()
-    )
+    giver_state = str(get_lifecycle(world_state, giver_name).get("state", "")).strip().lower()
     parts = []
     if giver_state and giver_state != "alive":
         parts.append(f"Giver lifecycle is {giver_state}.")
@@ -260,11 +258,7 @@ def _world_state_note(giver_name, world_state=None):
 
 
 def _world_state_blocks_offer(giver_name, world_state=None):
-    giver_state = (
-        str(get_character_lifecycle_state(world_state or {}, giver_name).get("state", ""))
-        .strip()
-        .lower()
-    )
+    giver_state = str(get_lifecycle(world_state or {}, giver_name).get("state", "")).strip().lower()
     return giver_state in WORLD_STATE_BLOCKED_LIFECYCLES
 
 

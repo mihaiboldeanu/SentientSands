@@ -3,54 +3,24 @@ import logging
 import os
 
 from config import DEFAULT_SETTINGS, INI_KEY_MAP, INI_PATH
-
-
-def _normalize_bool(value):
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return value != 0
-    if isinstance(value, str):
-        return value.strip().lower() in {"1", "true", "yes", "on"}
-    return bool(value)
-
-
-def _normalize_list(value):
-    if isinstance(value, list):
-        return [str(item).strip() for item in value if str(item).strip()]
-    if isinstance(value, str):
-        return [item.strip() for item in value.split(",") if item.strip()]
-    return []
-
-
-def _normalize_value(value, default_value):
-    if isinstance(default_value, bool):
-        return _normalize_bool(value)
-    if isinstance(default_value, int) and not isinstance(default_value, bool):
-        try:
-            return int(value)
-        except Exception:
-            return default_value
-    if isinstance(default_value, float):
-        try:
-            return float(value)
-        except Exception:
-            return default_value
-    if isinstance(default_value, list):
-        return _normalize_list(value)
-    if value is None:
-        return default_value
-    return value
+from services.utils import (
+    coerce_bool,
+    coerce_float,
+    coerce_int,
+    normalize_list_value,
+    normalize_value,
+)
 
 
 def normalize_settings_dict(values, defaults=None):
+
     defaults = defaults or DEFAULT_SETTINGS
     normalized = {}
     for key, value in values.items():
         if key not in defaults:
             normalized[key] = value
             continue
-        normalized[key] = _normalize_value(value, defaults[key])
+        normalized[key] = normalize_value(value, defaults[key])
     return normalized
 
 
@@ -107,7 +77,7 @@ def load_settings():
                     ini_key = INI_KEY_MAP.get(key)
                     if not ini_key or ini_key not in config["Settings"]:
                         continue
-                    settings[key] = _normalize_value(config["Settings"][ini_key], default_value)
+                    settings[key] = normalize_value(config["Settings"][ini_key], default_value)
         except Exception as exc:
             logging.error(f"Error loading settings from INI: {exc}")
 

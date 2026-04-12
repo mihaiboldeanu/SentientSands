@@ -2,6 +2,8 @@ import json
 import logging
 import os
 
+from services.utils import coerce_bool, coerce_float, coerce_int, clean_string
+
 
 def build_settings_payload(server):
     settings = server.load_settings()
@@ -54,100 +56,60 @@ def apply_settings_update(server, data):
     logging.info(f"Received settings update request: {json.dumps(data)}")
     changes = {}
 
+    # Special cases
     new_model = data.get("current_model")
     if new_model and new_model in server.MODELS_CONFIG:
         server.CURRENT_MODEL_KEY = new_model
         changes["current_model"] = server.CURRENT_MODEL_KEY
         logging.info(f"Model switched to: {server.CURRENT_MODEL_KEY}")
 
-    enable_ambient = data.get("enable_ambient")
-    if enable_ambient is not None:
-        changes["enable_ambient"] = enable_ambient
-        server.send_to_pipe(f"SET_CONFIG: g_enableAmbient: {'1' if enable_ambient else '0'}")
-        logging.info(f"Ambient enabled set to: {enable_ambient}")
-
-    debug_commands = data.get("debug_commands")
-    if debug_commands is not None:
-        changes["debug_commands"] = bool(debug_commands)
-        logging.info(f"Debug commands enabled set to: {bool(debug_commands)}")
-
-    ambient_timer = data.get("ambient_timer")
-    if ambient_timer is not None:
-        value = int(ambient_timer)
-        changes["radiant_delay"] = value
-        server.send_to_pipe(f"SET_CONFIG: g_ambientIntervalSeconds: {value}")
-        logging.info(f"Radiant delay set to: {value}")
-
-    radii = data.get("radii")
-    if radii:
-        radiant = radii.get("radiant")
-        talk = radii.get("talk")
-        yell = radii.get("yell")
-        if radiant is not None:
-            server.send_to_pipe(f"SET_CONFIG: g_radiantRange: {radiant}")
-        if talk is not None:
-            server.send_to_pipe(f"SET_CONFIG: g_proximityRadius: {talk}")
-        if yell is not None:
-            server.send_to_pipe(f"SET_CONFIG: g_yellRadius: {yell}")
-        changes["radii"] = radii
-
-    min_rel = data.get("min_faction_relation")
-    if min_rel is not None:
-        server.send_to_pipe(f"SET_CONFIG: g_minFactionRelation: {min_rel}")
-        changes["min_faction_relation"] = min_rel
-
-    lang = data.get("language")
-    if lang is not None:
-        changes["language"] = lang
-        logging.info(f"Language set to: {lang}")
-
-    max_rel = data.get("max_faction_relation")
-    if max_rel is not None:
-        server.send_to_pipe(f"SET_CONFIG: g_maxFactionRelation: {max_rel}")
-        changes["max_faction_relation"] = max_rel
-
-    global_events_count = data.get("global_events_count")
-    if global_events_count is not None:
-        try:
-            value = int(global_events_count)
-            changes["global_events_count"] = value
-            logging.info(f"Global events count set to: {value}")
-        except Exception:
-            pass
-
-    synthesis_timer = data.get("synthesis_timer")
-    if synthesis_timer is not None:
-        try:
-            value = int(synthesis_timer)
-            changes["synthesis_interval_minutes"] = value
-            logging.info(f"Synthesis timer set to: {value} minutes")
-        except Exception:
-            pass
-
-    dialogue_speed = data.get("dialogue_speed")
-    if dialogue_speed is not None:
-        try:
-            value = int(dialogue_speed)
-            changes["dialogue_speed_seconds"] = value
-            server.send_to_pipe(f"SET_CONFIG: g_dialogueSpeedSeconds: {value}")
-            logging.info(f"Dialogue speed set to: {value} seconds")
-        except Exception:
-            pass
-
-    bubble_life = data.get("bubble_life")
-    if bubble_life is not None:
-        try:
-            value = float(bubble_life)
-            changes["bubble_life"] = value
-            server.send_to_pipe(f"SET_CONFIG: g_speechBubbleLife: {value}")
-            logging.info(f"Bubble life set to: {value} seconds")
-        except Exception:
-            pass
-
     campaign = data.get("current_campaign")
     if campaign and server.switch_campaign(campaign):
         changes["current_campaign"] = server.ACTIVE_CAMPAIGN
         logging.info(f"Campaign switched to: {server.ACTIVE_CAMPAIGN}")
+
+    radii = data.get("radii")
+    if radii and isinstance(radii, dict):
+        for key, pipe_var in {
+            "radiant": "g_radiantRange",
+            "talk": "g_proximityRadius",
+            "yell": "g_yellRadius",
+        }.items():
+            val = radii.get(key)
+            if val is not None:
+                server.send_to_pipe(f"SET_CONFIG: {pipe_var}: {val}")
+        changes["radii"] = radii
+
+    # Mapped settings
+    settings_map = {
+        "enable_ambient": ("enable_ambient", coerce_bool, "g_enableAmbient"),
+        "debug_commands": ("debug_commands", coerce_bool, None),
+        "ambient_timer": ("radiant_delay", coerce_int, "g_ambientIntervalSeconds"),
+        "min_faction_relation": ("min_faction_relation", coerce_int, "g_minFactionRelation"),
+        "max_faction_relation": ("max_faction_relation", coerce_int, "g_maxFactionRelation"),
+        "global_events_count": ("global_events_count", coerce_int, None),
+        "synthesis_timer": ("synthesis_interval_minutes", coerce_int, None),
+        "dialogue_speed": ("dialogue_speed_seconds", coerce_int, "g_dialogueSpeedSeconds"),
+        "bubble_life": ("bubble_life", coerce_float, "g_speechBubbleLife"),
+        "language": ("language", clean_string, None),
+    }
+
+    for key, (target_key, coerce_fn, pipe_var) in settings_map.items():
+        val = data.get(key)
+        if val is not None:
+            try:
+                coerced = coerce_fn(val)
+                changes[target_key] = coerced
+                if pipe_var:
+                    pipe_val = (
+                        "1"
+                        if isinstance(coerced, bool) and coerced
+                        else ("0" if isinstance(coerced, bool) else coerced)
+                    )
+                    server.send_to_pipe(f"SET_CONFIG: {pipe_var}: {pipe_val}")
+                logging.info(f"{key} set to: {coerced}")
+            except Exception as exc:
+                logging.warning(f"Failed to coerce {key}: {exc}")
 
     if changes:
         server.save_settings(changes)

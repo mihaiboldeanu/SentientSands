@@ -3,10 +3,9 @@ import traceback
 from dataclasses import dataclass
 from typing import Any
 
-from config import CHAT_CONFIG
+from config import CHAT_CONFIG, DEBUG_COMMANDS_HELP
 from services.action_registry import (
     TRANSFER_ACTION_CANONICALS,
-    dedupe_actions,
     format_action_tag,
     resolve_command_alias,
 )
@@ -26,7 +25,10 @@ from services.debug_log_service import (
 )
 from services.profile_identity_service import extract_id_from_context
 from services.prompt_service import build_chat_prompt_bundle
-from services.utils import is_within_distance
+from services.utils import (
+    dedupe_actions,
+    is_within_distance,
+)
 
 SAFE_HANDOFF_DISTANCE = CHAT_CONFIG["safe_handoff_distance"]
 
@@ -87,15 +89,7 @@ def _build_debug_command_response(player_message, player_context):
     args = cmd_parts[1].strip() if len(cmd_parts) > 1 else ""
 
     if cmd in {"help", "commands"}:
-        help_text = (
-            "[DEBUG] Available test commands:\n"
-            + "/take, /attack, /follow, /idle, /patrol, /join, /leave, /free, /breakout,\n"
-            + "/move, /movefast, /home, /shop, /raid [Town], "
-            + "/travel [Town], /medic, /rescue, /repair,\n"
-            + "/notify [msg], /give_cats [n], /take_cats [n], /drop [item],\n"
-            + "/take_item [item], /spawn [Templ|Name|Desc], /relations [Fact] [n], /task [TASK]"
-        )
-        return {"text": help_text, "actions": []}, 200
+        return {"text": DEBUG_COMMANDS_HELP, "actions": []}, 200
 
     if cmd == "take":
         inventory = player_context.get("inventory", [])

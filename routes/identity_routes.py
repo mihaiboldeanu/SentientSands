@@ -3,7 +3,6 @@ import logging
 from flask import jsonify, request
 
 from config import UNKNOWN
-from services.chat_history_service import append_history_line
 from services.profile_identity_service import (
     apply_rename_affixes,
     extract_id_from_context,
@@ -18,6 +17,7 @@ from services.profile_identity_service import (
     seed_renamed_generic_profile,
 )
 from services.profile_store import get_profile_file_status
+from services.utils import append_history_line
 
 
 def register_identity_routes(app, server):
@@ -104,7 +104,9 @@ def register_identity_routes(app, server):
             names_config=server.NAMES_CONFIG,
         )
         already_affixed = is_generated_affix_name(current_name, names_config=server.NAMES_CONFIG)
-        is_generic = bool(canonical_source) or is_npc_name_generic(current_name, server.GENERIC_CONFIG)
+        is_generic = bool(canonical_source) or is_npc_name_generic(
+            current_name, server.GENERIC_CONFIG
+        )
 
         if is_generic:
             if is_canon_character_name(current_name, server.CANON_CHARACTERS):
@@ -164,7 +166,9 @@ def register_identity_routes(app, server):
                 generic_config=server.GENERIC_CONFIG,
                 names_config=server.NAMES_CONFIG,
             )
-            already_affixed = is_generated_affix_name(current_name, names_config=server.NAMES_CONFIG)
+            already_affixed = is_generated_affix_name(
+                current_name, names_config=server.NAMES_CONFIG
+            )
             is_generic = is_generic_client or is_npc_name_generic(
                 current_name, server.GENERIC_CONFIG
             )

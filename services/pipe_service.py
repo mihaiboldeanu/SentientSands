@@ -1,6 +1,6 @@
 import logging
 
-PIPE_PATH = r"\\.\pipe\SentientSands"
+from config import PIPE_PATH
 
 
 def send_to_pipe(cmd, pipe_path=PIPE_PATH):

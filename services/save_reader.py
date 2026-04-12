@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+from services.utils import sanitize_storage_name
 
 
 def get_save_root(local_app_data=None):
@@ -102,7 +103,7 @@ def ensure_registry_entries_for_index(index, registry_dir):
         os.makedirs(registry_dir)
 
     for name, platoons in index.items():
-        clean_name = re.sub(r"[^\w\s-]", "", name).strip()
+        clean_name = sanitize_storage_name(name)
         if not clean_name:
             continue
 

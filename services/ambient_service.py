@@ -5,11 +5,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from config import AMBIENT_CONFIG
-from services.chat_history_service import append_history_line
+from services.utils import append_history_line, dedupe_preserve_latest
 from services.context_render_service import collect_relevant_factions
 from services.profile_identity_service import can_join_group_interaction
 from services.prompt_service import build_system_prompt
-from services.utils import dedupe_preserve_latest
 
 MAX_NPCS = AMBIENT_CONFIG["max_npcs"]
 MAX_PROFILE_HISTORY = AMBIENT_CONFIG["max_profile_history"]

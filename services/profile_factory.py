@@ -11,11 +11,12 @@ from services.utils import (
     clean_string,
     deterministic_choice,
     is_meaningful_value,
+    meaningful_storage_id,
+    normalize_profile_lookup,
+    sanitize_storage_name,
 )
 
 __all__ = [
-    "sanitize_storage_name",
-    "meaningful_storage_id",
     "build_character_profile_path",
     "resolve_storage_id",
     "resolved_record_fields",
@@ -44,26 +45,12 @@ SPEECH_QUIRKS = _backstory_data["speech_quirks"]
 BACKSTORY_TEMPLATES = _backstory_data["backstory_templates"]
 
 
-def sanitize_storage_name(value: Any) -> str:
-    return "".join(char for char in str(value) if char.isalnum() or char in (" ", "_", "-")).strip()
-
-
-def meaningful_storage_id(value: Any) -> str:
-    cleaned = clean_string(value)
-    if not is_meaningful_value(cleaned):
-        return ""
-    if cleaned.lower() in {"none", "null", "nil", "unknown"}:
-        return ""
-    return sanitize_storage_name(cleaned)
-
-
 def build_character_profile_path(characters_dir: str, storage_id: Any) -> str:
     safe_filename = sanitize_storage_name(storage_id)
     return os.path.join(characters_dir, f"{safe_filename}.json")
 
 
 def resolve_storage_id(name: Any, char_id: Any = None) -> str:
-    from services.utils import normalize_profile_lookup
 
     preferred_id = meaningful_storage_id(char_id)
     if preferred_id:

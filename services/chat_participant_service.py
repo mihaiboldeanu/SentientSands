@@ -11,6 +11,7 @@ from services.profile_identity_service import (
     register_primary_live_context,
 )
 from services.profile_store import get_profile_file_status
+from config import DEFAULT_NPC_PROFILE_TEMPLATE
 
 
 @dataclass
@@ -115,15 +116,9 @@ def _load_listener_profiles(
 
 def _ensure_profile_defaults(primary_npc, npcs, char_datas):
     def _fallback_profile(name):
-        return {
-            "Name": name,
-            "Personality": "A generic NPC.",
-            "Backstory": "Unknown",
-            "ConversationHistory": [],
-            "Race": "Unknown",
-            "Faction": "Unknown",
-            "Job": "None",
-        }
+        profile = DEFAULT_NPC_PROFILE_TEMPLATE.copy()
+        profile["Name"] = name
+        return profile
 
     for name in npcs:
         if name not in char_datas or not char_datas[name]:

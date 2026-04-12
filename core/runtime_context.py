@@ -1,6 +1,5 @@
 import logging
 import os
-import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -12,7 +11,7 @@ from core.initialization import init_server_state as init_server_state_core
 from core.initialization import load_campaign_config as load_campaign_config_core
 from core.initialization import load_configs as load_configs_core
 from core.initialization import migrate_to_campaigns as migrate_to_campaigns_core
-from core.initialization import refresh_world_index as refresh_world_index_core
+from core.initialization import update_world_index as update_world_index_core
 from services.event_service import (
     generate_global_narrative_thread as generate_global_narrative_thread_service,
 )
@@ -218,7 +217,7 @@ class ServerRuntime:
         return format_mission_brief_service(mission, heading=heading)
 
     def update_world_index(self):
-        self.WORLD_INDEX = refresh_world_index_core(self)
+        self.WORLD_INDEX = update_world_index_core()
         return self.WORLD_INDEX
 
     def apply_mission_actions(
@@ -237,23 +236,6 @@ class ServerRuntime:
             live_contexts=self.LIVE_CONTEXTS,
             request_id=request_id,
         )
-
-    def is_future_timestamp(self, line, cur_day, cur_hour, cur_minute):
-        match = re.search(r"\[Day (\d+)(?:, (\d+):(\d+))?\]", line)
-        if not match:
-            return False
-        day = int(match.group(1))
-        hour = int(match.group(2)) if match.group(2) else 0
-        minute = int(match.group(3)) if match.group(3) else 0
-        if day > cur_day:
-            return True
-        if day < cur_day:
-            return False
-        if hour > cur_hour:
-            return True
-        if hour < cur_hour:
-            return False
-        return minute > cur_minute
 
     def init_server_state(self):
         init_server_state_core(self)
@@ -452,7 +434,7 @@ class ServerRuntime:
             self.LIVE_CONTEXTS.clear()
             self.EVENT_HISTORY = []
             self.load_campaign_config()
-            self.WORLD_INDEX = refresh_world_index_core(self)
+            self.WORLD_INDEX = update_world_index_core()
             self.load_world_state()
             self.reconcile_world_state()
             return True

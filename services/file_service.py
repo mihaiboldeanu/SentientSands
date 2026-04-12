@@ -15,6 +15,19 @@ def read_json_file(path, default=None, log_label=None):
         return default
 
 
+def load_json_with_defaults(path, default, log_label=None):
+    from copy import deepcopy
+
+    if not os.path.exists(path):
+        return deepcopy(default)
+    data = read_json_file(path, default=None, log_label=log_label or os.path.basename(path))
+    if not isinstance(data, dict):
+        return deepcopy(default)
+    merged = deepcopy(default)
+    merged.update(data)
+    return merged
+
+
 def write_json_file(path, data, *, indent=2, ensure_ascii=False, log_label=None):
     try:
         parent = os.path.dirname(path)

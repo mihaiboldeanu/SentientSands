@@ -6,12 +6,12 @@ import services.file_service as fs
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 KENSHI_SERVER_DIR = os.path.dirname(SCRIPT_DIR)
 KENSHI_MOD_DIR = os.path.dirname(KENSHI_SERVER_DIR)
-KENSHI_ROOT = os.path.dirname(os.path.dirname(KENSHI_MOD_DIR))
 DATA_DIR = os.path.join(SCRIPT_DIR, "data")
 INI_PATH = fs.resolve_mod_file(KENSHI_MOD_DIR, "SentientSands_Config.ini")
 MODELS_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "models.json")
 PROVIDERS_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "providers.json")
 LOCALIZATION_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "localization.json")
+PIPE_PATH = r"\\.\pipe\SentientSands"
 CAMPAIGNS_DIR = os.path.join(KENSHI_SERVER_DIR, "campaigns")
 NAMES_PATH = os.path.join(DATA_DIR, "names.json")
 GENERIC_NAMES_PATH = os.path.join(DATA_DIR, "generic_names.json")
@@ -93,6 +93,119 @@ ACTION_INTENT_CONFIG = {
 }
 
 
+INTENT_PHRASES = {
+    "recruit_intent": ["join", "recruit", "follow", "ally", "with me", "my squad", "come with"],
+    "violent_intent": ["attack", "kill", "fight", "die", "bleed", "rob", "murder", "slaughter"],
+    "rescue_intent": [
+        "free",
+        "rescue",
+        "release",
+        "break out",
+        "breakout",
+        "save me",
+        "save them",
+        "unlock",
+    ],
+    "aid_intent": [
+        "help",
+        "aid",
+        "heal",
+        "medic",
+        "medicine",
+        "bandage",
+        "first aid",
+        "repair",
+        "fix",
+        "food",
+        "hungry",
+        "starving",
+        "spare",
+        "lend",
+        "gift",
+        "medicine",
+    ],
+    "movement_intent": [
+        "go home",
+        "return home",
+        "go back",
+        "head back",
+        "travel to",
+        "go to",
+        "move to",
+        "move out",
+        "move on",
+        "patrol",
+        "stand guard",
+        "man the shop",
+        "wait here",
+        "stay here",
+        "hold position",
+        "idle",
+        "rest here",
+    ],
+    "raid_intent": [
+        "raid",
+        "siege",
+        "storm",
+        "attack town",
+        "take this city",
+        "burn this town",
+        "assault the town",
+    ],
+    "notify_intent": ["warn", "notify", "inform", "send word", "spread word", "tell them"],
+    "diplomacy_intent": [
+        "relations",
+        "faction relation",
+        "make peace",
+        "truce",
+        "ceasefire",
+        "declare war",
+        "alliance",
+        "diplomacy",
+    ],
+    "theft_intent": ["rob", "steal", "take from", "hand it over", "drop it"],
+}
+
+
+TRADE_INTENT_PHRASES = [
+    "buy",
+    "sell",
+    "trade",
+    "price",
+    "cost",
+    "cats",
+    "deal",
+    "pay",
+    "item",
+    "goods",
+]
+
+
+HELPFUL_KEYWORDS = (
+    "kind",
+    "helpful",
+    "merciful",
+    "generous",
+    "warm",
+    "cooperative",
+    "protective",
+    "loyal",
+    "compassion",
+)
+
+
+HARSH_KEYWORDS = (
+    "cruel",
+    "greedy",
+    "hostile",
+    "cold",
+    "suspicious",
+    "paranoid",
+    "brutal",
+    "ruthless",
+)
+
+
 AMBIENT_CONFIG = {
     "max_npcs": 12,
     "max_profile_history": 15,
@@ -126,6 +239,16 @@ CHAT_CONFIG = {
 }
 
 
+DEBUG_COMMANDS_HELP = (
+    "[DEBUG] Available test commands:\n"
+    "/take, /attack, /follow, /idle, /patrol, /join, /leave, /free, /breakout,\n"
+    "/move, /movefast, /home, /shop, /raid [Town], "
+    "/travel [Town], /medic, /rescue, /repair,\n"
+    "/notify [msg], /give_cats [n], /take_cats [n], /drop [item],\n"
+    "/take_item [item], /spawn [Templ|Name|Desc], /relations [Fact] [n], /task [TASK]"
+)
+
+
 MEMORY_CONFIG = {
     "summary_chunk_lines": 10,
     "summary_tail_lines": 8,
@@ -133,10 +256,16 @@ MEMORY_CONFIG = {
 }
 
 
+ANIMALS_FACTION = "Animals"
+SUFFIX_AFFIX_INCIDENCE = 0.10
+
 LIVE_CONTEXT_CONFIG = {
     "max_noncanon_entries": 400,
     "stale_after_game_days": 2,
 }
+
+LIVE_CONTEXT_MAX_NONCANON = max(1, int(LIVE_CONTEXT_CONFIG.get("max_noncanon_entries", 400)))
+LIVE_CONTEXT_STALE_DAYS = max(1, int(LIVE_CONTEXT_CONFIG.get("stale_after_game_days", 2)))
 
 
 CHARACTER_PROFILE_CONFIG = {
@@ -153,6 +282,89 @@ CHARACTER_PROFILE_CONFIG = {
         "unknown.",
         "their past is unclear.",
     },
+}
+
+PLACEHOLDER_PERSONALITIES = CHARACTER_PROFILE_CONFIG["placeholder_personalities"]
+PLACEHOLDER_BACKSTORIES = CHARACTER_PROFILE_CONFIG["placeholder_backstories"]
+
+
+DEFAULT_NPC_PROFILE_TEMPLATE = {
+    "Personality": "A generic NPC.",
+    "Backstory": "Unknown",
+    "ConversationHistory": [],
+    "Race": "Unknown",
+    "Faction": "Unknown",
+    "Job": "None",
+}
+
+
+SQUAD_PROFILE_TEMPLATE = {
+    "layers": {
+        "CommonKnowledge": "They know the harsh broad truths of the world and "
+        "the daily realities facing the player's faction.",
+        "RegionalKnowledge": "They know the roads, hazards, and local "
+        "pressures affecting the squad's current territory.",
+        "FactionKnowledge": "They know the current needs, loyalties, grudges, "
+        "and practical survival habits of the player's faction and speak from shared experience.",
+        "RoleKnowledge": "They understand the squad's priorities, expectations, "
+        "and the practical burdens of serving under the player's leadership.",
+    },
+    "Personality": "A collective of your loyal companions, each with their own views "
+    "but united in purpose. They are loyal to you and the squad's goals.",
+    "Backstory": "You have traveled together as members of the {player_faction} through "
+    "the harsh lands of Kenshi, surviving against all odds.",
+    "FactionRules": "They follow the player's faction customs, chain of authority, "
+    "and internal expectations.",
+    "HiddenKnowledge": "They keep the faction's weak points, private fears, "
+    "and internal disputes quiet unless they fully trust the listener.",
+    "SpeechQuirks": "Speaks as a representative of the group, "
+    "sometimes mentioning others in the squad.",
+}
+
+
+RACE_INTEGRITY_HINTS = {
+    "shek": [
+        "SHEK: Are a warrior race they inhabit the desert and hate the Holy Nation.",
+        "Prefer honor, clan, battle scars, mercenary service, oathkeeping,",
+        " hard discipline, and warrior culture.",
+    ],
+    "hive": [
+        "- HIVER: Are a insect like species that inhabit many dangerous areas, ",
+        "they are immune to many diseases and to acid rain.",
+        "Prefer hive connection, brood, queen, worker/drone/prince roles, ",
+        "separation from the hive, duty, and instinct.",
+        "They talk about in the third person and don't see themelves as individuals.",
+        "They are organic and insects and talk about themselves as drones or princes.",
+    ],
+    "schorchlander": [
+        "- SCORCHLANDER: Are humans adapted to extreme desert environments."
+        "Dark skinned, with a cultural emphasis on survival, and resourcefulness.",
+        "Prefer desert survival, resourcefulness, scavenging, and adaptability.",
+    ],
+    "greenlander": [
+        "- GREENLANDER: Are humans the most basic of creatures.",
+        "Prefer farming, fishing, and simple village life.",
+        "Good at research and prefer living in towsn and cities",
+    ],
+    "skeleton": [
+        "- SKELETON: Use ancient machine memory, the First Empire, and endurance.",
+        "Do not give skeletons human family origins. They are robots.",
+        "Prefer ancient technology, endurance, and machine logic.",
+        "They do not have human emotions or motivations, "
+        "but may have a sense of duty or purpose tied to their function or past.",
+    ],
+}
+
+
+PROFILE_REGEN_MARKERS = {
+    "personality": [
+        "a guarded ",
+        "after leaving",
+    ],
+    "backstory": [
+        "once known as ",
+        "taking a new name",
+    ],
 }
 
 
@@ -405,6 +617,16 @@ IMPORTANT_BACKSTORY_KEYWORDS = tuple(
 # MISSION SYSTEM (from mission_rules)
 # ============================================================================
 
+MISSION_STATE_VERSION = 1
+DEFAULT_MISSION_STATE = {"version": MISSION_STATE_VERSION, "missions": []}
+DEFAULT_MISSION_ITEMS = {
+    "version": 1,
+    "item_families": {},
+    "categories": {},
+    "supply_buckets": {},
+    "item_values": {},
+}
+
 MISSION_GIVER_DISALLOWED_KEYWORDS = frozenset(
     [
         "bandit",
@@ -432,7 +654,6 @@ MISSION_GIVER_ALLOWED_KEYWORDS = frozenset(
     | ROLE_TOKENS["leader"]
 )
 
-MISSION_TYPES = frozenset(["delivery", "purchase_order", "information", "elimination", "rescue"])
 
 MISSION_TRIGGER_ACTIONS = frozenset(
     [
@@ -441,25 +662,6 @@ MISSION_TRIGGER_ACTIONS = frozenset(
     ]
 )
 
-# ============================================================================
-# RELATIONS & THRESHOLDS (from context_render)
-# ============================================================================
-
-FACTION_RELATION_THRESHOLDS = {
-    "allied": 50,
-    "friendly": 0,
-    "neutral": 0,
-    "unfriendly": -30,
-    "hostile": -30,
-}
-
-PERSONAL_RELATION_THRESHOLDS = {
-    "warm": 60,
-    "cooperative": 20,
-    "guarded": -10,
-    "cold": -40,
-    "hostile": -40,
-}
 
 # ============================================================================
 # RAW NPC STATS (confirmed from /context payloads)
@@ -489,7 +691,6 @@ EVENT_CONFIG = {
     "ignored_event_types": frozenset(["looting"]),
 }
 
-EVENT_TYPES = frozenset(["combat", "death", "imprisonment", "looting", "rumor", "banter", "chat"])
 
 EVENT_KEYWORDS = {
     "dead": (
@@ -543,45 +744,6 @@ STATE_NOTE_TEMPLATES = {
     "observed": "{name}{faction} was recently observed.",
 }
 
-# ============================================================================
-# AMBIENT SYSTEM (from ambient_service)
-# ============================================================================
-
-AMBIENT_EVENT_TYPES = frozenset(["BANTER", "CHAT"])
-
-# ============================================================================
-# PROMPT SYSTEM (from prompt_service)
-# ============================================================================
-
-PROMPT_MODES = frozenset(["talk", "whisper", "yell"])
-
-MODE_CONFIG = {
-    "talk": {"include_concealed": True, "compact": True, "max_sentences": 3},
-    "whisper": {"include_concealed": True, "compact": True, "max_sentences": 2},
-    "yell": {"include_concealed": False, "compact": False, "max_sentences": 10},
-}
-
-# ============================================================================
-# PROFILE SYSTEM (from profile_persistence, profile_identity)
-# ============================================================================
-
-PROFILE_FIELDS = {
-    "REQUIRED": ["Name", "Race", "Faction", "Job"],
-    "KNOWLEDGE": [
-        "Knowledge",
-        "CommonKnowledge",
-        "RegionalKnowledge",
-        "FactionKnowledge",
-        "RoleKnowledge",
-        "HiddenKnowledge",
-    ],
-    "METADATA": ["ConversationHistory", "MemorySummary", "Relation", "ProfileTier"],
-    "RESERVED": ["ConversationHistory", "MemorySummary", "_profile_source"],
-}
-
-PROFILE_SOURCES = frozenset(["fallback", "llm", "deterministic"])
-
-PROFILE_GENERATION_FLAGS = frozenset(["NeedsProfileGeneration"])
 
 NONE_VALUE = "None"
 
@@ -591,7 +753,6 @@ UNKNOWN = "Unknown"
 # STATE & LIFECYCLE (from world_state, context_render)
 # ============================================================================
 
-LIFECYCLE_STATES = frozenset(["alive", "dead", "missing", "imprisoned", "enslaved", "unconscious"])
 
 WORLD_STATE_BLOCKED_LIFECYCLES = frozenset(["dead", "missing", "imprisoned", "enslaved"])
 

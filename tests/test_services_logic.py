@@ -7,13 +7,13 @@ from types import SimpleNamespace
 
 from services.action_intent_service import extract_recent_direct_conversation
 from services.action_registry import (
-    dedupe_actions,
     format_action_tag,
     judgment_to_faction_delta,
     resolve_command_alias,
     resolve_parse_alias,
     uncategorized_actions,
 )
+from services.utils import dedupe_actions
 from services.profile_identity_service import (
     apply_rename_affixes,
     can_join_group_interaction,
@@ -2209,7 +2209,10 @@ class ServiceLogicTests(unittest.TestCase):
             messages,
             [
                 {"role": "user", "content": "Drifter [ACTION: ADDRESSES GROUP]: Anyone here?"},
-                {"role": "assistant", "content": "Ruka: Keep your voice down.\nBeep: Beep hears you!"},
+                {
+                    "role": "assistant",
+                    "content": "Ruka: Keep your voice down.\nBeep: Beep hears you!",
+                },
             ],
         )
 
@@ -2224,7 +2227,11 @@ class ServiceLogicTests(unittest.TestCase):
             GEOGRAPHY_DATA={"locations": []},
             WORLD_STATE={},
             KENSHI_SERVER_DIR=tempfile.gettempdir(),
-            load_settings=lambda: {"language": "English", "global_events_count": 5, "enable_debug_logs": True},
+            load_settings=lambda: {
+                "language": "English",
+                "global_events_count": 5,
+                "enable_debug_logs": True,
+            },
             load_prompt_component=lambda name, default="": {
                 "prompt_chat_template.txt": "[SYSTEM CORE]\n{system_prompt}\n[CURRENT CHARACTER: {primary_npc}]\n{npc_profiles}\n[MEMORY SUMMARY]\n{memory_summary}\n[FINAL INSTRUCTION]\n{final_instruction}",
                 "character_bio.txt": "",
@@ -2287,7 +2294,11 @@ class ServiceLogicTests(unittest.TestCase):
             GENERIC_CONFIG={},
             CANON_CHARACTERS={},
             EVENT_HISTORY=[],
-            PLAYER_CONTEXT={"faction": "Nameless", "environment": {"town_name": "Stack"}, "inventory": []},
+            PLAYER_CONTEXT={
+                "faction": "Nameless",
+                "environment": {"town_name": "Stack"},
+                "inventory": [],
+            },
             GEOGRAPHY_DATA={"locations": []},
             WORLD_STATE={},
             KENSHI_SERVER_DIR=tempfile.gettempdir(),
@@ -2350,7 +2361,11 @@ class ServiceLogicTests(unittest.TestCase):
             GENERIC_CONFIG={},
             CANON_CHARACTERS={},
             EVENT_HISTORY=[],
-            PLAYER_CONTEXT={"faction": "Nameless", "environment": {"town_name": "Bad Teeth"}, "inventory": []},
+            PLAYER_CONTEXT={
+                "faction": "Nameless",
+                "environment": {"town_name": "Bad Teeth"},
+                "inventory": [],
+            },
             GEOGRAPHY_DATA={"locations": []},
             WORLD_STATE={},
             KENSHI_SERVER_DIR=tempfile.gettempdir(),

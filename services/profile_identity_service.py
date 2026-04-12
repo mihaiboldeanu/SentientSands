@@ -9,14 +9,20 @@ from typing import Any
 
 from config import (
     ANIMAL_RACES,
+    ANIMALS_FACTION,
     CHARACTER_PROFILE_CONFIG,
     GENERIC_KEYWORDS,
     GENERIC_NAMES,
     GENERIC_PREFIXES,
     KENSHI_NAME_POOL,
     LIVE_CONTEXT_CONFIG,
+    LIVE_CONTEXT_MAX_NONCANON,
+    LIVE_CONTEXT_STALE_DAYS,
     NAME_AFFIXES,
     NONE_VALUE,
+    PLACEHOLDER_BACKSTORIES,
+    PLACEHOLDER_PERSONALITIES,
+    SUFFIX_AFFIX_INCIDENCE,
     UNKNOWN,
 )
 from services.profile_factory import (
@@ -25,7 +31,6 @@ from services.profile_factory import (
     meaningful_storage_id,
     resolve_existing_storage_id,
     resolve_storage_id,
-    sanitize_storage_name,
     try_migrate_renamed_profile_file,
 )
 from services.utils import (
@@ -33,16 +38,9 @@ from services.utils import (
     first_meaningful_value,
     is_meaningful_value,
     normalize_profile_lookup,
+    sanitize_storage_name,
 )
-from services.world_state_service import get_character_lifecycle_state, is_canon_character
-
-ANIMALS_FACTION = "Animals"
-LIVE_CONTEXT_MAX_NONCANON = max(1, int(LIVE_CONTEXT_CONFIG.get("max_noncanon_entries", 400)))
-LIVE_CONTEXT_STALE_DAYS = max(1, int(LIVE_CONTEXT_CONFIG.get("stale_after_game_days", 2)))
-
-PLACEHOLDER_PERSONALITIES = CHARACTER_PROFILE_CONFIG["placeholder_personalities"]
-PLACEHOLDER_BACKSTORIES = CHARACTER_PROFILE_CONFIG["placeholder_backstories"]
-SUFFIX_AFFIX_INCIDENCE = 0.10
+from services.world_state_service import get_lifecycle, is_canon_character
 
 
 def _gender_key(gender: Any) -> str:
@@ -131,7 +129,7 @@ def _resolve_live_character_state(
     if not is_canon_character(name, canon_characters):
         return str(entry.get("character_state", "") or "").strip().lower()
 
-    lifecycle = get_character_lifecycle_state(world_state or {}, name) or {}
+    lifecycle = get_lifecycle(world_state or {}, name) or {}
     lifecycle_state = str(lifecycle.get("state", "") or "").strip().lower()
     if lifecycle_state and lifecycle_state != "unknown":
         return lifecycle_state
@@ -1237,7 +1235,6 @@ __all__ = [
     "resolve_profile_context",
     "resolve_existing_storage_id",
     "resolve_job_source",
-    "sanitize_storage_name",
     "seed_renamed_generic_profile",
     "upsert_live_context",
 ]

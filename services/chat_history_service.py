@@ -3,16 +3,7 @@ import traceback
 
 from services.conversation_support import split_speaker_line
 from services.memory_service import maybe_rollup_character_memory
-
-
-def trim_history(data_obj, limit=250):
-    if len(data_obj.get("ConversationHistory", [])) > limit:
-        data_obj["ConversationHistory"] = data_obj["ConversationHistory"][-limit:]
-
-
-def append_history_line(data_obj, line, limit=250):
-    data_obj.setdefault("ConversationHistory", []).append(line)
-    trim_history(data_obj, limit=limit)
+from services.utils import append_history_line, trim_history
 
 
 def load_character_profile(
@@ -241,4 +232,4 @@ def persist_chat_history(
             logging.debug(traceback.format_exc())
 
 
-__all__ = ["append_history_line", "load_character_profile", "persist_chat_history", "trim_history"]
+__all__ = ["load_character_profile", "persist_chat_history"]

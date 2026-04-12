@@ -3,12 +3,15 @@ import re
 
 from services.action_registry import (
     ITEM_COUNT_ACTION_CANONICALS,
-    append_unique_action,
-    dedupe_actions,
     format_action_tag,
     judgment_to_faction_delta,
     resolve_parse_alias,
 )
+from services.utils import (
+    append_unique_action,
+    dedupe_actions,
+)
+
 
 IGNORED_RESPONSE_PREFIXES = [
     "thought:",

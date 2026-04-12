@@ -1,7 +1,7 @@
 import logging
 import os
 
-from services.action_intent_service import _extract_speaker_and_text
+from services.utils import extract_speaker_and_text
 from services.file_service import read_json_file, write_text_file
 from services.profile_generation_service import regenerate_profile
 
@@ -75,7 +75,7 @@ def _has_direct_conversation(char_data, player_name="Drifter"):
     for line in history:
         if not isinstance(line, str):
             continue
-        speaker, _ = _extract_speaker_and_text(line)
+        speaker, _ = extract_speaker_and_text(line)
         if not speaker:
             continue
         if speaker.lower() != player_lower:

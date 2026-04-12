@@ -3,7 +3,13 @@ import json
 import logging
 import os
 
-from config import NONE_VALUE, UNKNOWN
+from config import (
+    NONE_VALUE,
+    UNKNOWN,
+    RACE_INTEGRITY_HINTS,
+    SQUAD_PROFILE_TEMPLATE,
+    PROFILE_REGEN_MARKERS,
+)
 from services.debug_log_service import debug_logs_enabled, write_llm_debug_log
 from services.file_service import read_json_file
 from services.llm_service import robust_json_parse
@@ -109,51 +115,10 @@ def _build_species_integrity_block(race, name=""):
         "- Treat the species biology as hard canon.",
         "- Use the current race and faction/job as the anchor for the backstory.",
     ]
-    if "shek" in race_text:
-        lines.extend(
-            [
-                "SHEK: Are a warrior race they inhabit the desert and hate the Holy Nation.",
-                "Prefer honor, clan, battle scars, mercenary service, oathkeeping,",
-                " hard discipline, and warrior culture.",
-            ]
-        )
-    elif "hive" in race_text:
-        lines.extend(
-            [
-                "- HIVER: Are a insect like species that inhabit many dangerous areas, ",
-                "they are immune to many diseases and to acid rain.",
-                "Prefer hive connection, brood, queen, worker/drone/prince roles, ",
-                "separation from the hive, duty, and instinct.",
-                "They talk about in the third person and don't see themelves as individuals.",
-                "They are organic and insects and talk about themselves as drones or princes.",
-            ]
-        )
-    elif "schorchlander" in race_text:
-        lines.extend(
-            [
-                "- SCORCHLANDER: Are humans adapted to extreme desert environments."
-                "Dark skinned, with a cultural emphasis on survival, and resourcefulness.",
-                "Prefer desert survival, resourcefulness, scavenging, and adaptability.",
-            ]
-        )
-    elif "greenlander" in race_text:
-        lines.extend(
-            [
-                "- GREENLANDER: Are humans the most basic of creatures.",
-                "Prefer farming, fishing, and simple village life.",
-                "Good at research and prefer living in towsn and cities",
-            ]
-        )
-    elif "skeleton" in race_text:
-        lines.extend(
-            [
-                "- SKELETON: Use ancient machine memory, the First Empire, and endurance.",
-                "Do not give skeletons human family origins. They are robots.",
-                "Prefer ancient technology, endurance, and machine logic.",
-                "They do not have human emotions or motivations, "
-                "but may have a sense of duty or purpose tied to their function or past.",
-            ]
-        )
+    for key, hints in RACE_INTEGRITY_HINTS.items():
+        if key in race_text:
+            lines.extend(hints)
+            break
     else:
         lines.append("- Backstory should fit the current race and faction.")
 
@@ -399,29 +364,14 @@ def is_player_squad_name(lower_name: str) -> bool:
 
 def build_player_squad_profile(player_context):
     player_faction = player_context.get("faction", "Nameless")
-    layers = {
-        "CommonKnowledge": "They know the harsh broad truths of the world and "
-        "the daily realities facing the player's faction.",
-        "RegionalKnowledge": "They know the roads, hazards, and local "
-        "pressures affecting the squad's current territory.",
-        "FactionKnowledge": "They know the current needs, loyalties, grudges, "
-        "and practical survival habits of the player's faction and speak from shared experience.",
-        "RoleKnowledge": "They understand the squad's priorities, expectations, "
-        "and the practical burdens of serving under the player's leadership.",
-    }
     return {
-        "Personality": "A collective of your loyal companions, each with their own views "
-        "but united in purpose. They are loyal to you and the squad's goals.",
-        "Backstory": f"You have traveled together as members of the {player_faction} through "
-        "the harsh lands of Kenshi, surviving against all odds.",
-        "Knowledge": layers["FactionKnowledge"],
-        **layers,
-        "FactionRules": "They follow the player's faction customs, chain of authority, "
-        "and internal expectations.",
-        "HiddenKnowledge": "They keep the faction's weak points, private fears, "
-        "and internal disputes quiet unless they fully trust the listener.",
-        "SpeechQuirks": "Speaks as a representative of the group, "
-        "sometimes mentioning others in the squad.",
+        "Personality": SQUAD_PROFILE_TEMPLATE["Personality"],
+        "Backstory": SQUAD_PROFILE_TEMPLATE["Backstory"].format(player_faction=player_faction),
+        "Knowledge": SQUAD_PROFILE_TEMPLATE["layers"]["FactionKnowledge"],
+        **SQUAD_PROFILE_TEMPLATE["layers"],
+        "FactionRules": SQUAD_PROFILE_TEMPLATE["FactionRules"],
+        "HiddenKnowledge": SQUAD_PROFILE_TEMPLATE["HiddenKnowledge"],
+        "SpeechQuirks": SQUAD_PROFILE_TEMPLATE["SpeechQuirks"],
         "Race": "Mixed",
         "Faction": player_faction,
         "Sex": "Mixed",
@@ -1126,11 +1076,8 @@ def profile_needs_direct_generation(data):
 
     personality = str(data.get("Personality", "")).strip().lower()
     backstory = str(data.get("Backstory", "")).strip().lower()
-    return (
-        personality.startswith("a guarded ")
-        or "after leaving" in personality
-        or backstory.startswith("once known as ")
-        or "taking a new name" in backstory
+    return any(marker in personality for marker in PROFILE_REGEN_MARKERS["personality"]) or any(
+        marker in backstory for marker in PROFILE_REGEN_MARKERS["backstory"]
     )
 
 

@@ -274,7 +274,7 @@ GENDER: {player_gender}
 
 
 def _build_critical_roleplay_rules_block():
-    return """- If the player is heavily armed (swords, crossbows WORN), 
+    return """- If the player is heavily armed (weapons WORN, armours WORN), 
     comment on it if appropriate.
 - If they are starving or injured, reflect that in your tone.
 You can SEE the player's VISIBLE equipment, but you CANNOT see what is inside their BAG/PACK.

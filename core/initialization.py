@@ -178,7 +178,7 @@ def bootstrap_server_runtime(server):
     """Run the standard startup sequence in one place."""
     load_configs(server)
     init_server_state(server)
-    server.WORLD_INDEX = refresh_world_index(server)
+    server.WORLD_INDEX = update_world_index()
     populate_initial_registry(server.WORLD_INDEX, server.get_campaign_dir)
     if hasattr(server, "load_world_state"):
         server.load_world_state()
@@ -194,11 +194,6 @@ def update_world_index():
     except Exception as exc:
         logging.error(f"Failed to update world index: {exc}")
         return {}
-
-
-def refresh_world_index(server):
-    world_index = update_world_index()
-    return world_index
 
 
 def populate_initial_registry(world_index, get_campaign_dir):

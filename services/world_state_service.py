@@ -11,8 +11,14 @@ from config import (
 )
 from services.domain_records import normalize_world_state_record
 from services.faction_service import load_faction_metadata
-from services.file_service import read_json_file, write_json_file
-from services.utils import display_name, normalize_key, normalize_whitespace
+from services.file_service import read_json_file, write_json_file, load_json_with_defaults
+from services.utils import (
+    display_name,
+    normalize_key,
+    normalize_whitespace,
+    now_iso,
+    contains_any_keyword,
+)
 
 WORLD_STATE_VERSION = 1
 WORLD_STATE_FILENAME = "world_state.json"
@@ -25,14 +31,6 @@ DEFAULT_WORLD_STATE = {
     "character_lifecycles": {},
     "observations": [],
 }
-
-
-def now_iso() -> str:
-    return datetime.now(UTC).isoformat()
-
-
-def matches_any(text: str, keywords) -> bool:
-    return any(token in text for token in keywords)
 
 
 def world_state_path(campaign_dir: str) -> str:
@@ -57,36 +55,30 @@ def ensure_world_state_file(campaign_dir: str) -> None:
         )
 
 
-def load_json_file(path: str, default: dict) -> dict:
-    if not os.path.exists(path):
-        return deepcopy(default)
-    data = read_json_file(path, default=None, log_label=os.path.basename(path))
-    if not isinstance(data, dict):
-        return deepcopy(default)
-    merged = deepcopy(default)
-    merged.update(data)
-    return merged
-
-
-def save_json_file(path: str, data: dict) -> None:
-    write_json_file(path, data, indent=2, ensure_ascii=False, log_label=os.path.basename(path))
-
-
 def load_world_state(get_campaign_dir) -> dict:
     with _WORLD_STATE_LOCK:
         campaign_dir = get_campaign_dir()
         ensure_world_state_file(campaign_dir)
-        return normalized_state(load_json_file(world_state_path(campaign_dir), DEFAULT_WORLD_STATE))
+        return normalized_state(
+            load_json_with_defaults(world_state_path(campaign_dir), DEFAULT_WORLD_STATE)
+        )
 
 
 def save_world_state(get_campaign_dir, state: dict) -> None:
     with _WORLD_STATE_LOCK:
         campaign_dir = get_campaign_dir()
         ensure_world_state_file(campaign_dir)
-        save_json_file(world_state_path(campaign_dir), normalized_state(state))
+        write_json_file(
+            world_state_path(campaign_dir),
+            normalized_state(state),
+            indent=2,
+            ensure_ascii=False,
+            log_label=WORLD_STATE_FILENAME,
+        )
 
 
 def looks_like_leader(name: str, profile: dict | None) -> bool:
+
     profile = profile or {}
     text = " ".join(
         [
@@ -96,7 +88,7 @@ def looks_like_leader(name: str, profile: dict | None) -> bool:
             normalize_whitespace(profile.get("Title")),
         ]
     ).lower()
-    return matches_any(text, ROLE_TOKENS["leader"])
+    return contains_any_keyword(text, ROLE_TOKENS["leader"])
 
 
 def looks_important(profile: dict | None) -> bool:
@@ -109,7 +101,7 @@ def looks_important(profile: dict | None) -> bool:
             normalize_whitespace(profile.get("Personality")),
         ]
     ).lower()
-    return matches_any(text, IMPORTANT_BACKSTORY_KEYWORDS) or looks_like_leader(
+    return contains_any_keyword(text, IMPORTANT_BACKSTORY_KEYWORDS) or looks_like_leader(
         profile.get("Name"), profile
     )
 
@@ -137,10 +129,6 @@ def is_character_important(
 def get_lifecycle(world_state: dict, name: str) -> dict:
     state = normalized_state(world_state)
     return state.get("character_lifecycles", {}).get(normalize_key(name), {})
-
-
-def get_character_lifecycle_state(world_state: dict, name: str) -> dict:
-    return get_lifecycle(world_state, name)
 
 
 def get_faction_primary_leader(world_state: dict, faction: str) -> str:

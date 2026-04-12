@@ -253,27 +253,6 @@ def parse_action_tag(action):
     return keyword.strip().upper(), args.strip()
 
 
-def dedupe_actions(actions):
-    seen = set()
-    ordered = []
-    for action in actions or []:
-        text = str(action or "").strip()
-        if not text or text in seen:
-            continue
-        seen.add(text)
-        ordered.append(text)
-    return ordered
-
-
-def append_unique_action(actions, action):
-    text = str(action or "").strip()
-    if not text:
-        return actions
-    if text not in set(str(existing or "").strip() for existing in actions or []):
-        actions.append(text)
-    return actions
-
-
 def judgment_to_faction_delta(judgment):
     if judgment >= 5:
         return 2

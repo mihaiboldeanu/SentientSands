@@ -1,141 +1,14 @@
-import re
-
-from config import ACTION_INTENT_CONFIG
+from config import (
+    ACTION_INTENT_CONFIG,
+    INTENT_PHRASES,
+    TRADE_INTENT_PHRASES,
+    HELPFUL_KEYWORDS,
+    HARSH_KEYWORDS,
+)
+from services.utils import extract_speaker_and_text, parse_game_timestamp
 
 MAX_DIRECT_HISTORY_LINES = ACTION_INTENT_CONFIG["direct_history_lines"]
 MAX_DIRECT_HISTORY_AGE_MINUTES = ACTION_INTENT_CONFIG["direct_history_age_minutes"]
-
-INTENT_PHRASES = {
-    "recruit_intent": ["join", "recruit", "follow", "ally", "with me", "my squad", "come with"],
-    "violent_intent": ["attack", "kill", "fight", "die", "bleed", "rob", "murder", "slaughter"],
-    "rescue_intent": [
-        "free",
-        "rescue",
-        "release",
-        "break out",
-        "breakout",
-        "save me",
-        "save them",
-        "unlock",
-    ],
-    "aid_intent": [
-        "help",
-        "aid",
-        "heal",
-        "medic",
-        "medicine",
-        "bandage",
-        "first aid",
-        "repair",
-        "fix",
-        "food",
-        "hungry",
-        "starving",
-        "spare",
-        "lend",
-        "gift",
-    ],
-    "movement_intent": [
-        "go home",
-        "return home",
-        "go back",
-        "head back",
-        "travel to",
-        "go to",
-        "move to",
-        "move out",
-        "move on",
-        "patrol",
-        "stand guard",
-        "man the shop",
-        "wait here",
-        "stay here",
-        "hold position",
-        "idle",
-        "rest here",
-    ],
-    "raid_intent": [
-        "raid",
-        "siege",
-        "storm",
-        "attack town",
-        "take this city",
-        "burn this town",
-        "assault the town",
-    ],
-    "notify_intent": ["warn", "notify", "inform", "send word", "spread word", "tell them"],
-    "diplomacy_intent": [
-        "relations",
-        "faction relation",
-        "make peace",
-        "truce",
-        "ceasefire",
-        "declare war",
-        "alliance",
-        "diplomacy",
-    ],
-    "theft_intent": ["rob", "steal", "take from", "hand it over", "drop it"],
-}
-
-TRADE_INTENT_PHRASES = [
-    "buy",
-    "sell",
-    "trade",
-    "price",
-    "cost",
-    "cats",
-    "deal",
-    "pay",
-    "item",
-    "goods",
-]
-
-
-HELPFUL_KEYWORDS = (
-    "kind",
-    "helpful",
-    "merciful",
-    "generous",
-    "warm",
-    "cooperative",
-    "protective",
-    "loyal",
-    "compassion",
-)
-HARSH_KEYWORDS = (
-    "cruel",
-    "greedy",
-    "hostile",
-    "cold",
-    "suspicious",
-    "paranoid",
-    "brutal",
-    "ruthless",
-)
-
-
-def _parse_game_timestamp(text):
-    match = re.search(r"\[Day (\d+)(?:, (\d+):(\d+))?\]", str(text or ""))
-    if not match:
-        return None
-    day = int(match.group(1))
-    hour = int(match.group(2) or 0)
-    minute = int(match.group(3) or 0)
-    return (day * 24 * 60) + (hour * 60) + minute
-
-
-def _extract_speaker_and_text(history_line):
-    cleaned = re.sub(r"^\[Day \d+(?:, \d+:\d+)?\]\s*", "", str(history_line or "")).strip()
-    if cleaned.startswith("(Overheard) "):
-        return None, None
-    if ":" not in cleaned:
-        return None, None
-    speaker, text = cleaned.split(":", 1)
-    speaker = re.sub(r"\[\s*(?:ACTION|TASK):[^\]]+\]", "", speaker).strip()
-    speaker = re.sub(r"\s+", " ", speaker).strip()
-    speaker = speaker.split(" [", 1)[0].strip()
-    text = re.sub(r"\[\s*(?:ACTION|TASK):[^\]]+\]", "", text).strip()
-    return speaker, text
 
 
 def extract_recent_direct_conversation(
@@ -147,19 +20,19 @@ def extract_recent_direct_conversation(
     max_lines=MAX_DIRECT_HISTORY_LINES,
     max_age_minutes=MAX_DIRECT_HISTORY_AGE_MINUTES,
 ):
-    now_minutes = _parse_game_timestamp(current_time_prefix)
+    now_minutes = parse_game_timestamp(current_time_prefix)
     player_lower = str(player_name or "").strip().lower()
     npc_lower = str(npc_name or "").strip().lower()
     selected = []
 
     for line in reversed(history_lines or []):
-        speaker, text = _extract_speaker_and_text(line)
+        speaker, text = extract_speaker_and_text(line)
         if not speaker or not text:
             continue
         speaker_lower = speaker.lower()
         if speaker_lower not in {player_lower, npc_lower}:
             continue
-        line_minutes = _parse_game_timestamp(line)
+        line_minutes = parse_game_timestamp(line)
         if now_minutes is not None and line_minutes is not None:
             age = now_minutes - line_minutes
             if age > max_age_minutes:

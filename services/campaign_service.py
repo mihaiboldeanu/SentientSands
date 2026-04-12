@@ -1,8 +1,9 @@
 import logging
 import os
 
-from core.initialization import refresh_world_index as refresh_world_index_core
+from core.initialization import update_world_index
 from services.file_service import read_json_file, read_text_lines, write_json_file, write_text_file
+from services.utils import is_future_timestamp
 
 
 def list_campaigns_payload(server):
@@ -75,9 +76,7 @@ def cull_campaign(server):
                 new_history = [
                     line
                     for line in history
-                    if not server.is_future_timestamp(
-                        line, current_day, current_hour, current_minute
-                    )
+                    if not is_future_timestamp(line, current_day, current_hour, current_minute)
                 ]
                 if len(new_history) != len(history):
                     char_data["ConversationHistory"] = new_history
@@ -99,7 +98,7 @@ def cull_campaign(server):
             new_event_data = [
                 line
                 for line in event_data
-                if not server.is_future_timestamp(line, current_day, current_hour, current_minute)
+                if not is_future_timestamp(line, current_day, current_hour, current_minute)
             ]
             if len(new_event_data) != len(event_data):
                 write_json_file(
@@ -124,7 +123,7 @@ def cull_campaign(server):
             new_lines = [
                 line
                 for line in lines
-                if not server.is_future_timestamp(line, current_day, current_hour, current_minute)
+                if not is_future_timestamp(line, current_day, current_hour, current_minute)
             ]
             if len(new_lines) != len(lines):
                 write_text_file(world_events_path, "".join(new_lines), log_label="world_events.txt")
@@ -142,7 +141,7 @@ def reset_server_state(server):
     try:
         server.LIVE_CONTEXTS.clear()
         server.load_configs()
-        server.WORLD_INDEX = refresh_world_index_core(server)
+        server.WORLD_INDEX = update_world_index()
         logging.info("Server reset complete (Cache cleared, configs reloaded).")
         return "NOTIFY: Server Reset Complete (Identity cache cleared and configs reloaded).", 200
     except Exception as exc:

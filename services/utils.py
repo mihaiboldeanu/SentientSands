@@ -5,8 +5,19 @@ This module centralizes frequently-used helper functions to reduce
 code duplication and improve maintainability.
 """
 
+from datetime import UTC, datetime
 import re
 from typing import Any
+
+
+def parse_game_timestamp(text: Any) -> int | None:
+    match = re.search(r"\[Day (\d+)(?:, (\d+):(\d+))?\]", str(text or ""))
+    if not match:
+        return None
+    day = int(match.group(1))
+    hour = int(match.group(2) or 0)
+    minute = int(match.group(3) or 0)
+    return (day * 24 * 60) + (hour * 60) + minute
 
 
 def normalize_faction_key(faction_name: Any) -> str:
@@ -87,6 +98,10 @@ def clean_string(value: Any, default: str = "") -> str:
     return text or default
 
 
+def sanitize_storage_name(value: Any) -> str:
+    return re.sub(r"[^a-zA-Z0-9 _-]", "", str(value)).strip()
+
+
 def clip_text(text: str, max_chars: int = 120) -> str:
     text = normalize_whitespace(text)
     if len(text) <= max_chars:
@@ -103,7 +118,26 @@ def clip_text(text: str, max_chars: int = 120) -> str:
     return text[: max_chars - 3].strip() + "..."
 
 
+def extract_speaker_and_text(history_line: Any) -> tuple[str | None, str | None]:
+    raw_str = str(history_line or "")
+    # Must check for Overheard before cleaning, as clean_memory_line removes the tag
+    if "(Overheard)" in raw_str:
+        return None, None
+
+    cleaned = clean_memory_line(raw_str)
+    if ":" not in cleaned:
+        return None, None
+
+    speaker, text = cleaned.split(":", 1)
+
+    # Remove trailing bracketed info from speaker (e.g., "Name [Faction]" -> "Name")
+    speaker = speaker.split(" [", 1)[0].strip()
+
+    return speaker, text.strip()
+
+
 def clean_memory_line(line: Any) -> str:
+
     text = re.sub(r"\[Day \d+(?:, \d+:\d+)?\]\s*", "", str(line or "")).strip()
     text = text.replace("(Overheard) ", "")
     text = re.sub(r"\[\s*(?:ACTION|TASK|TAG):[^\]]+\]", "", text).strip()
@@ -112,7 +146,9 @@ def clean_memory_line(line: Any) -> str:
 
 def normalize_list_value(value: Any) -> list[Any]:
     if isinstance(value, list):
-        return list(value)
+        return [str(item).strip() for item in value if str(item).strip()]
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
     return []
 
 
@@ -217,6 +253,27 @@ def dedupe_preserve_latest(items: list) -> list:
     return list(reversed(result_reversed))
 
 
+def dedupe_actions(actions):
+    seen = set()
+    ordered = []
+    for action in actions or []:
+        text = str(action or "").strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        ordered.append(text)
+    return ordered
+
+
+def append_unique_action(actions, action):
+    text = str(action or "").strip()
+    if not text:
+        return actions
+    if text not in set(str(existing or "").strip() for existing in actions or []):
+        actions.append(text)
+    return actions
+
+
 def get_character_role_type(ctx_or_profile: dict) -> str:
     from config import ROLE_TOKENS
 
@@ -247,6 +304,51 @@ def normalize_profile_lookup(
     return parts[0], char_id
 
 
+def meaningful_storage_id(value: Any) -> str:
+    cleaned = clean_string(value)
+    if not is_meaningful_value(cleaned):
+        return ""
+    if cleaned.lower() in {"none", "null", "nil", "unknown"}:
+        return ""
+    return sanitize_storage_name(cleaned)
+
+
+def trim_history(data_obj: dict, limit: int = 250):
+    if len(data_obj.get("ConversationHistory", [])) > limit:
+        data_obj["ConversationHistory"] = data_obj["ConversationHistory"][-limit:]
+
+
+def append_history_line(data_obj: dict, line: Any, limit: int = 250):
+    data_obj.setdefault("ConversationHistory", []).append(line)
+    trim_history(data_obj, limit=limit)
+
+
+def is_future_timestamp(line: Any, cur_day: int, cur_hour: int, cur_minute: int) -> bool:
+    line_minutes = parse_game_timestamp(line)
+    if line_minutes is None:
+        return False
+    current_minutes = (cur_day * 24 * 60) + (cur_hour * 60) + cur_minute
+    return line_minutes > current_minutes
+
+
+def normalize_value(value: Any, default_value: Any) -> Any:
+    if isinstance(default_value, bool):
+        return coerce_bool(value, default=default_value)
+    if isinstance(default_value, int) and not isinstance(default_value, bool):
+        return coerce_int(value, default=default_value)
+    if isinstance(default_value, float):
+        return coerce_float(value, default=default_value)
+    if isinstance(default_value, list):
+        return normalize_list_value(value)
+    if value is None:
+        return default_value
+    return value
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
 __all__ = [
     "normalize_faction_key",
     "extract_environment_fields",
@@ -274,6 +376,15 @@ __all__ = [
     "display_faction",
     "dedupe_preserve_order",
     "dedupe_preserve_latest",
+    "dedupe_actions",
+    "append_unique_action",
     "get_character_role_type",
     "normalize_profile_lookup",
+    "extract_speaker_and_text",
+    "sanitize_storage_name",
+    "meaningful_storage_id",
+    "trim_history",
+    "append_history_line",
+    "is_future_timestamp",
+    "now_iso",
 ]

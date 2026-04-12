@@ -23,7 +23,9 @@ from services.file_service import load_canon_characters as load_canon_characters
 from services.lore_geography_service import load_geography_data
 from services.mission_service import apply_mission_actions as apply_mission_actions_service
 from services.mission_service import format_mission_brief as format_mission_brief_service
-from services.mission_service import get_active_mission_for_npc as get_active_mission_for_npc_service
+from services.mission_service import (
+    get_active_mission_for_npc as get_active_mission_for_npc_service,
+)
 from services.profile_generation_service import (
     generate_character_profile as generate_character_profile_service,
 )

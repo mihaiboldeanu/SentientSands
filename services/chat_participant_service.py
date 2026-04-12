@@ -1,5 +1,5 @@
-import logging
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -104,7 +104,11 @@ def _load_listener_profiles(
                 request_id=request_id,
             )
         except Exception as exc:
-            detail = "missing/stale profile" if (not status["exists"] or status["needs_generation"]) else "profile load"
+            detail = (
+                "missing/stale profile"
+                if (not status["exists"] or status["needs_generation"])
+                else "profile load"
+            )
             logging.error("[%s] %s failed for %s: %s", request_id, detail, name, exc)
     return char_datas
 

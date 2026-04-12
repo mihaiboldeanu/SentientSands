@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import os
@@ -19,10 +20,9 @@ from services.profile_identity_service import (
     build_character_profile_path,
     is_animal_entity,
     relation_from_context,
-    resolve_existing_storage_id,
     resolve_effective_job,
+    resolve_existing_storage_id,
     resolve_original_generic_role,
-    resolve_job_source,
     resolve_profile_context,
 )
 from services.profile_store import (
@@ -76,7 +76,9 @@ def _pick_backstory_template(seed):
     return deterministic_choice(seed, BACKSTORY_TEMPLATES) or ""
 
 
-def get_deterministic_profile_texts(name, original_generic_role, race, faction, origin_faction, job):
+def get_deterministic_profile_texts(
+    name, original_generic_role, race, faction, origin_faction, job
+):
     seed = build_seed_string(name, original_generic_role, race, faction, origin_faction, job)
 
     display_role = str(job or "").strip() or str(original_generic_role or "").strip() or "traveler"
@@ -461,19 +463,28 @@ def is_player_squad_name(lower_name: str) -> bool:
 def build_player_squad_profile(player_context):
     player_faction = player_context.get("faction", "Nameless")
     layers = {
-        "CommonKnowledge": "They know the harsh broad truths of Kenshi and the daily realities facing the player's faction.",
-        "RegionalKnowledge": "They know the roads, hazards, and local pressures affecting the squad's current territory.",
-        "FactionKnowledge": "They know the current needs, loyalties, grudges, and practical survival habits of the player's faction and speak from shared experience.",
-        "RoleKnowledge": "They understand the squad's priorities, expectations, and the practical burdens of serving under the player's leadership.",
+        "CommonKnowledge": "They know the harsh broad truths of the world and "
+        "the daily realities facing the player's faction.",
+        "RegionalKnowledge": "They know the roads, hazards, and local "
+        "pressures affecting the squad's current territory.",
+        "FactionKnowledge": "They know the current needs, loyalties, grudges, "
+        "and practical survival habits of the player's faction and speak from shared experience.",
+        "RoleKnowledge": "They understand the squad's priorities, expectations, "
+        "and the practical burdens of serving under the player's leadership.",
     }
     return {
-        "Personality": "A collective of your loyal companions, each with their own views but united in purpose. They are loyal to you and the squad's goals.",
-        "Backstory": f"You have traveled together as members of the {player_faction} through the harsh lands of Kenshi, surviving against all odds.",
+        "Personality": "A collective of your loyal companions, each with their own views "
+        "but united in purpose. They are loyal to you and the squad's goals.",
+        "Backstory": f"You have traveled together as members of the {player_faction} through "
+        "the harsh lands of Kenshi, surviving against all odds.",
         "Knowledge": layers["FactionKnowledge"],
         **layers,
-        "FactionRules": "They follow the player's faction customs, chain of authority, and internal expectations.",
-        "HiddenKnowledge": "They keep the faction's weak points, private fears, and internal disputes quiet unless they fully trust the listener.",
-        "SpeechQuirks": "Speaks as a representative of the group, sometimes mentioning others in the squad.",
+        "FactionRules": "They follow the player's faction customs, chain of authority, "
+        "and internal expectations.",
+        "HiddenKnowledge": "They keep the faction's weak points, private fears, "
+        "and internal disputes quiet unless they fully trust the listener.",
+        "SpeechQuirks": "Speaks as a representative of the group, "
+        "sometimes mentioning others in the squad.",
         "Race": "Mixed",
         "Faction": player_faction,
         "Sex": "Mixed",
@@ -552,7 +563,9 @@ def generate_character_profile(
 
 def create_deterministic_profile(name, ctx_data, *, generic_config=None):
     ctx_data = dict(ctx_data or {})
-    is_renamed_generic = bool(ctx_data.get("is_renamed_generic") or ctx_data.get("IsRenamedGeneric"))
+    is_renamed_generic = bool(
+        ctx_data.get("is_renamed_generic") or ctx_data.get("IsRenamedGeneric")
+    )
     original_generic_role = resolve_original_generic_role(
         name,
         ctx_data.get("original_generic_role", "") or ctx_data.get("OriginalGenericRole", ""),
@@ -569,7 +582,7 @@ def create_deterministic_profile(name, ctx_data, *, generic_config=None):
         generic_config,
         is_renamed_generic=is_renamed_generic,
     )
-    knowledge_seed = hash(name)
+    knowledge_seed = int(hashlib.sha256(str(name).encode()).hexdigest(), 16)
     fallback_fields = build_default_knowledge_fields(
         resolved["race"],
         resolved["faction"],
@@ -788,6 +801,8 @@ def build_generated_character_record(storage_id, name, profile, ctx_data, seed_p
         "HasLLMProfile": True,
         "ProfileTier": "llm",
     }
+
+
 def _apply_generated_profile(
     storage_id,
     name,
@@ -904,7 +919,9 @@ def get_character_data(
 
         enhanced = False
         if not skip_generate and data.get("NeedsProfileGeneration"):
-            generation_context = build_generation_context_for_existing_profile(data, profile_context)
+            generation_context = build_generation_context_for_existing_profile(
+                data, profile_context
+            )
             generated_profile = generate_character_profile_fn(
                 name,
                 generation_context,
@@ -1168,7 +1185,7 @@ def build_fallback_generated_profile(
     ctx_data,
     name=UNKNOWN,
 ):
-    knowledge_seed = hash(name) if name else None
+    knowledge_seed = int(hashlib.sha256(str(name).encode()).hexdigest(), 16) if name else None
     fallback_knowledge = build_default_knowledge_fields(
         race,
         faction,
@@ -1222,9 +1239,7 @@ def profile_needs_direct_generation(data):
     if data.get("NeedsProfileGeneration") or data.get("_transient"):
         return True
 
-    original_markers = bool(
-        str(data.get("OriginalGenericRole", "")).strip()
-    )
+    original_markers = bool(str(data.get("OriginalGenericRole", "")).strip())
     if not original_markers:
         return False
     history = data.get("ConversationHistory", []) or []

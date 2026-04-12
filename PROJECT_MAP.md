@@ -27,7 +27,7 @@ Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
   - `profile_identity_service.py` owns identity, rename, live-context, and naming rules
   - `profile_store.py` owns persistence, normalization, metadata patching, and file migration
   - renamed-generic profiles now use `OriginalGenericRole` + `IsRenamedGeneric` as the canonical preserved rename state
-- **Audit**: Comprehensive audit completed in `audit.md` (April 11, 2026)
+
 
 ## Module Index
 

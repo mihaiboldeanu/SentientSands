@@ -1,9 +1,9 @@
 from config import (
     ACTION_INTENT_CONFIG,
+    HARSH_KEYWORDS,
+    HELPFUL_KEYWORDS,
     INTENT_PHRASES,
     TRADE_INTENT_PHRASES,
-    HELPFUL_KEYWORDS,
-    HARSH_KEYWORDS,
 )
 from services.utils import extract_speaker_and_text, parse_game_timestamp
 

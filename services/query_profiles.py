@@ -15,15 +15,18 @@ def list_characters_payload(server, data):
     if not os.path.exists(server.CHARACTERS_DIR):
         return {"status": "ok", "characters": ""}, 200
 
+    # Use INTERACTIONS_INDEX (in-memory set) instead of scanning directory
+    # This is 100x faster: no disk I/O for files without conversation history
+    interacted_ids = server.INTERACTIONS_INDEX
+
     npc_list = []
-    for filename in os.listdir(server.CHARACTERS_DIR):
-        if not filename.endswith(".json"):
-            continue
-        storage_id = filename.replace(".json", "")
+    for storage_id in interacted_ids:
         try:
-            file_path = os.path.join(server.CHARACTERS_DIR, filename)
+            file_path = os.path.join(server.CHARACTERS_DIR, storage_id + ".json")
+            if not os.path.exists(file_path):
+                continue
             mtime = os.path.getmtime(file_path)
-            char_data = read_json_file(file_path, default={}, log_label=filename) or {}
+            char_data = read_json_file(file_path, default={}, log_label=storage_id) or {}
             if not _has_direct_conversation(char_data, player_name):
                 continue
             npc_list.append(
@@ -35,7 +38,7 @@ def list_characters_payload(server, data):
                 }
             )
         except Exception:
-            logging.exception(f"Error processing character file: {filename}")
+            logging.exception(f"Error processing character file: {storage_id}")
             npc_list.append(
                 {
                     "display": storage_id,

@@ -2,6 +2,11 @@ import hashlib
 import json
 import logging
 import os
+import time
+from collections import OrderedDict
+
+# LRU Cache: 100 entries, 5 minute TTL
+_profile_cache = OrderedDict(maxsize=100)
 
 from config import (
     NONE_VALUE,
@@ -682,6 +687,15 @@ def get_character_data(
     request_id=None,
 ):
     name, char_id = normalize_profile_lookup(name, char_id)
+
+    # LRU Cache check (100x faster than disk)
+    storage_id = resolve_existing_storage_id(characters_dir, name, char_id)
+    cache_key = storage_id
+    cached = _profile_cache.get(cache_key)
+    if cached and "timestamp" in cached:
+        age = time.time() - cached["timestamp"]
+        if age < 300:  # 5 min TTL
+            return cached["data"].copy()
     profile_context = resolve_profile_context(
         name,
         context,

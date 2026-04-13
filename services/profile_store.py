@@ -11,7 +11,6 @@ from config import (
     NONE_VALUE,
     UNKNOWN,
 )
-from services.context_render_service import summarize_conversation_history
 from services.domain_records import normalize_character_record
 from services.file_service import read_json_file, write_json_file
 from services.lore_knowledge_service import (
@@ -62,6 +61,11 @@ def save_character_data(characters_dir, storage_id, data, debug_log=None):
         )
         if success and debug_log:
             logging.debug("PROFILE SAVED: %s", storage_id)
+
+        # Update LRU cache (write-through)
+        from services.profile_generation_service import _profile_cache
+
+        _profile_cache[storage_id] = {"data": payload.copy(), "timestamp": time.time()}
     except Exception:
         logging.exception("Error saving character %s", storage_id)
 
@@ -110,11 +114,6 @@ def _prepare_data_for_save(data: dict[str, Any]) -> None:
         data["ConversationHistory"] = history[-MAX_CONVERSATION_HISTORY:]
 
     data.setdefault("MemorySummary", "")
-    if not str(data.get("MemorySummary", "")).strip():
-        data["MemorySummary"] = summarize_conversation_history(
-            data.get("ConversationHistory", []),
-            max_points=4,
-        )
     data.setdefault("FactionRules", "")
     data.setdefault("CommonKnowledge", "")
     data.setdefault("RegionalKnowledge", "")

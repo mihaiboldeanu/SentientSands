@@ -174,6 +174,33 @@ def init_server_state(server):
         logging.error(f"INIT: Critical state init failure: {exc}")
 
 
+def seed_interactions_index(server):
+    """Scan characters directory at startup to populate INTERACTIONS_INDEX.
+    This ensures old campaigns don't start empty."""
+    characters_dir = hasattr(server, "CHARACTERS_DIR") and server.CHARACTERS_DIR
+    if not characters_dir or not os.path.exists(characters_dir):
+        return
+
+    import os
+
+    interacted_count = 0
+    for filename in os.listdir(characters_dir):
+        if not filename.endswith(".json"):
+            continue
+        storage_id = filename.replace(".json", "")
+        try:
+            file_path = os.path.join(characters_dir, filename)
+            from services.file_service import read_json_file
+
+            char_data = read_json_file(file_path, default={}, log_label=filename) or {}
+            if char_data.get("ConversationHistory"):
+                server.INTERACTIONS_INDEX.add(storage_id)
+                interacted_count += 1
+        except Exception:
+            pass
+    logging.info(f"SEED: Loaded {interacted_count} interactions from disk into index.")
+
+
 def bootstrap_server_runtime(server):
     """Run the standard startup sequence in one place."""
     load_configs(server)
@@ -184,6 +211,9 @@ def bootstrap_server_runtime(server):
         server.load_world_state()
         if hasattr(server, "reconcile_world_state"):
             server.reconcile_world_state()
+
+    # Seed the interactions index from disk (for old campaigns)
+    seed_interactions_index(server)
 
 
 def update_world_index():

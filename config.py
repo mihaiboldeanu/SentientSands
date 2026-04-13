@@ -89,7 +89,7 @@ DEFAULT_SETTINGS = {
 
 ACTION_INTENT_CONFIG = {
     "direct_history_lines": 6,
-    "direct_history_age_minutes": 180,
+    "direct_history_age_minutes": 320,
 }
 
 
@@ -220,8 +220,8 @@ AMBIENT_CONFIG = {
 
 CHAT_CONFIG = {
     "safe_handoff_distance": 10.0,
-    "prompt_budget_talk": 18000,
-    "prompt_budget_yell": 18000,
+    "prompt_budget_talk": 20000,
+    "prompt_budget_yell": 20000,
     "prompt_budget_animal": 8000,
     "npc_profile_history_lines": 10,
     "system_prompt_max_chars": 8000,
@@ -230,7 +230,7 @@ CHAT_CONFIG = {
     "npc_profiles_max_chars_multi": 10000,
     "npc_profiles_min_chars_single": 1200,
     "npc_profiles_min_chars_multi": 2200,
-    "memory_summary_max_chars": 700,
+    "memory_summary_max_chars": 1000,
     "memory_summary_min_chars": 0,
     "recent_history_max_chars": 1500,
     "recent_history_min_chars": 300,
@@ -251,7 +251,7 @@ DEBUG_COMMANDS_HELP = (
 
 MEMORY_CONFIG = {
     "summary_chunk_lines": 10,
-    "summary_tail_lines": 8,
+    "summary_tail_lines": 10,
     "summary_bullet_limit": 5,
 }
 
@@ -412,7 +412,7 @@ LLM_REQUEST_PROFILES = {
         "enable_thinking": True,
     },
     "npc_memory_summary": {
-        "max_tokens": 220,
+        "max_tokens": 256,
         "temperature": 0.2,
         "top_p": 0.9,
         "top_k": 20,

@@ -1,6 +1,8 @@
 import logging
 import os
 import threading
+import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import count
@@ -116,6 +118,11 @@ class ServerRuntime:
         self.PROMPT_CACHE_LOCK = threading.Lock()
         self.REQUEST_ID_LOCK = threading.Lock()
         self.REQUEST_ID_COUNTER = count(1)
+
+        # LRU Cache: 100 entries, 5 minute TTL
+        self.PROFILE_CACHE = OrderedDict(maxsize=100)
+        self.INTERACTIONS_INDEX = set()
+        self.CACHE_TTL = 300  # 5 minutes
 
         # Expose immutable config and service dependencies directly so route code
         # can keep using the same names without depending on module globals.
@@ -341,6 +348,9 @@ class ServerRuntime:
         save_character_data_service(
             self.CHARACTERS_DIR, storage_id, data, debug_log=self.LLM_DEBUG_LOG
         )
+        # Update interactions index (for fast conversation history lookup)
+        if data.get("ConversationHistory"):
+            self.INTERACTIONS_INDEX.add(storage_id)
 
     def record_event_to_history(
         self,

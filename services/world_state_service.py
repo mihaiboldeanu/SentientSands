@@ -1,7 +1,5 @@
 import os
 import threading
-from copy import deepcopy
-from datetime import UTC, datetime
 
 from config import (
     EVENT_STATE_RULES,
@@ -11,13 +9,13 @@ from config import (
 )
 from services.domain_records import normalize_world_state_record
 from services.faction_service import load_faction_metadata
-from services.file_service import read_json_file, write_json_file, load_json_with_defaults
+from services.file_service import load_json_with_defaults, write_json_file
 from services.utils import (
+    contains_any_keyword,
     display_name,
     normalize_key,
     normalize_whitespace,
     now_iso,
-    contains_any_keyword,
 )
 
 WORLD_STATE_VERSION = 1
@@ -327,7 +325,7 @@ def _check_subject_validity(subject: str, faction: str) -> dict | None:
 
 def _match_state_from_keywords(text: str, subject_name: str, faction: str) -> dict | None:
     for state_value, keywords in EVENT_STATE_RULES:
-        if matches_any(text, keywords):
+        if contains_any_keyword(text, keywords):
             return _build_observation_result(
                 True, f"matched_{state_value}", subject_name, state_value, faction
             )

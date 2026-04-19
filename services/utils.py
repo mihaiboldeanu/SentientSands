@@ -98,7 +98,7 @@ def clean_string(value: Any, default: str = "") -> str:
     return text or default
 
 
-def sanitize_storage_name(value: Any) -> str:
+def sanitize_name(value: Any) -> str:
     return re.sub(r"[^a-zA-Z0-9 _-]", "", str(value)).strip()
 
 
@@ -291,26 +291,26 @@ def get_character_role_type(ctx_or_profile: dict) -> str:
     return "unknown"
 
 
-def normalize_profile_lookup(
-    name: str | None, char_id: str | None = None
-) -> tuple[str, str | None]:
+def normalize_profile_lookup(name: str | None, id: str | None = None) -> tuple[str, str | None]:
     name = normalize_whitespace(name)
     if "|" not in name:
-        return name, char_id
+        return name, id
 
     parts = [part.strip() for part in name.split("|")]
-    if char_id in (None, "") and len(parts) > 1:
-        char_id = parts[1]
-    return parts[0], char_id
+    if id in (None, "") and len(parts) > 1:
+        id = parts[1]
+    return parts[0], id
 
 
-def meaningful_storage_id(value: Any) -> str:
+def meaningful_id(value: Any) -> str:
     cleaned = clean_string(value)
     if not is_meaningful_value(cleaned):
         return ""
     if cleaned.lower() in {"none", "null", "nil", "unknown"}:
         return ""
-    return sanitize_storage_name(cleaned)
+    # Strip game prefixes like "hand_" that create duplicate profiles
+    cleaned = re.sub(r"^(hand_|hand_|npc_|npc_)", "", cleaned, flags=re.IGNORECASE)
+    return sanitize_name(cleaned)
 
 
 def trim_history(data_obj: dict, limit: int = 250):
@@ -381,10 +381,31 @@ __all__ = [
     "get_character_role_type",
     "normalize_profile_lookup",
     "extract_speaker_and_text",
-    "sanitize_storage_name",
-    "meaningful_storage_id",
+    "sanitize_name",
+    "meaningful_id",
     "trim_history",
     "append_history_line",
     "is_future_timestamp",
     "now_iso",
 ]
+
+
+def log_id_tracking(name: str, id: int, source: str, context: str = ""):
+    """Log NPC name and ID for debugging - writes to logs/id_tracking.txt"""
+    import os
+    import time
+
+    from config import KENSHI_SERVER_DIR
+
+    log_path = os.path.join(KENSHI_SERVER_DIR, "logs", "id_tracking.log")
+    try:
+        log_dir = os.path.dirname(log_path)
+        if not os.path.exists(log_dir):
+            os.makedirs(log_dir)
+        timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        log_entry = f"{timestamp} | {source} | name={name} | id={id} | context={context}\n"
+
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(log_entry)
+    except Exception:
+        logging.exception("Failed to write ID tracking log for %s", name)

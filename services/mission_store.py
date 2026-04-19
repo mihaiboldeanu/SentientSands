@@ -1,15 +1,13 @@
 import os
 import threading
-from copy import deepcopy
 
 from config import (
-    MISSION_ITEMS_PATH,
-    MISSION_STATE_VERSION,
-    DEFAULT_MISSION_STATE,
     DEFAULT_MISSION_ITEMS,
+    DEFAULT_MISSION_STATE,
+    MISSION_ITEMS_PATH,
 )
 from services.domain_records import normalize_mission_state
-from services.file_service import read_json_file, write_json_file, load_json_with_defaults
+from services.file_service import load_json_with_defaults, write_json_file
 
 _MISSION_ITEMS_CACHE = None
 

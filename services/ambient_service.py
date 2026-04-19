@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from config import AMBIENT_CONFIG
-from services.utils import append_history_line, dedupe_preserve_latest
 from services.context_render_service import collect_relevant_factions
 from services.profile_identity_service import can_join_group_interaction
 from services.prompt_service import build_system_prompt
+from services.utils import append_history_line, dedupe_preserve_latest
 
 MAX_NPCS = AMBIENT_CONFIG["max_npcs"]
 MAX_PROFILE_HISTORY = AMBIENT_CONFIG["max_profile_history"]
@@ -36,8 +36,7 @@ class AmbientNpc:
 class ProfileLookup:
     name: str
     context: Any = ""
-    storage_id: str = ""
-    char_id: Any = None
+    id: Any = None  # Primary ID field (numeric ID from game)
 
 
 class CharacterDataCache:
@@ -49,14 +48,15 @@ class CharacterDataCache:
         key = (
             lookup.name,
             str(lookup.context or ""),
-            str(lookup.char_id or ""),
+            str(lookup.id or ""),
             skip_generate,
         )
         if key not in self._cache:
+            logging.debug(f"CHAR_CACHE_GET: {lookup.name} -> id={lookup.id}")
             self._cache[key] = self.server.get_character_data(
                 lookup.name,
                 context=lookup.context,
-                char_id=lookup.char_id,
+                id=lookup.id,
                 skip_generate=skip_generate,
             )
         return self._cache[key]
@@ -114,6 +114,7 @@ class PromptData:
     char_profiles: str
     name_to_id: dict[str, int]
     recent_dialogue: list[str]
+    npc_name_map: dict[str, list[int]]  # name -> list of npc_ids (for disambiguation)
 
 
 def _normalize_npcs(raw_npcs: Any) -> list[AmbientNpc]:
@@ -132,16 +133,26 @@ def _normalize_npcs(raw_npcs: Any) -> list[AmbientNpc]:
 
 def _normalize_single_npc(raw_npc: Any) -> AmbientNpc | None:
     if isinstance(raw_npc, dict):
-        name = str(raw_npc.get("name", "Unknown")).strip()
+        name = str(raw_npc.get("name", "")).strip()
         if not name:
             return None
-        race = str(raw_npc.get("race", "Unknown"))
+
+        race = str(raw_npc.get("race", "Unknown")).strip()
         if not can_join_group_interaction(name, race):
             return None
 
+        # Match chat flow: prefer id, fall back to storage_id
+        raw_id = raw_npc.get("id") or raw_npc.get("storage_id")
+        npc_id = _safe_int(raw_id, default=0)
+
+        # ID TRACKING: Log when parsing ambient NPC
+        from services.utils import log_id_tracking
+
+        log_id_tracking(name, npc_id, "AMBIENT_PARSE", context="")
+
         return AmbientNpc(
             name=name,
-            npc_id=_safe_int(raw_npc.get("id", 0), default=0),
+            npc_id=npc_id,
             raw_context=json.dumps(raw_npc),
             structured=True,
             gender=str(raw_npc.get("gender", "Unknown")),
@@ -164,8 +175,13 @@ def _normalize_single_npc(raw_npc: Any) -> AmbientNpc | None:
 
 
 def _safe_int(value: Any, default: int = 0) -> int:
+    import re
+
+    text = str(value or "").strip()
+    # Strip game prefixes like "hand_" before converting to int
+    text = re.sub(r"^(hand_|npc_)", "", text, flags=re.IGNORECASE)
     try:
-        return int(value)
+        return int(text)
     except (TypeError, ValueError):
         return default
 
@@ -176,15 +192,19 @@ def _collect_prompt_data(
 ) -> PromptData:
     profile_lines: list[str] = []
     name_to_id: dict[str, int] = {}
+    npc_name_map: dict[str, list[int]] = {}
     recent_dialogue: list[str] = []
 
     for npc in nearby_npcs:
-        data_obj = character_cache.get(
-            ProfileLookup(name=npc.name, context=npc.raw_context, storage_id=npc.name),
-            skip_generate=True,
-        )
+        lookup = ProfileLookup(name=npc.name, context=npc.raw_context, id=npc.npc_id)
+        logging.debug(f"AMBIENT_GET: {npc.name} -> id={npc.npc_id}")
+        data_obj = character_cache.get(lookup, skip_generate=True)
 
         name_to_id[npc.name] = npc.npc_id
+
+        if npc.name not in npc_name_map:
+            npc_name_map[npc.name] = []
+        npc_name_map[npc.name].append(npc.npc_id)
 
         history = data_obj.get("ConversationHistory", [])[-MAX_PROFILE_HISTORY:]
         if history:
@@ -196,6 +216,7 @@ def _collect_prompt_data(
         char_profiles="\n".join(profile_lines),
         name_to_id=name_to_id,
         recent_dialogue=recent_dialogue,
+        npc_name_map=npc_name_map,
     )
 
 
@@ -397,19 +418,30 @@ def _process_banter_line(
     memories: dict[str, dict[str, Any]],
     server,
     request_id: str,
+    npc_name_map: dict[str, list[int]] | None = None,
 ) -> None:
     parsed = _parse_banter_memory_line(line)
     if not parsed:
         return
 
     speaker_name, message = parsed
+    speaker_id = _extract_id_from_header(line)
+
+    # Find the correct memory for this specific NPC instance
+    target_data = _find_banter_target(speaker_name, speaker_id, memories, npc_name_map)
+    if target_data is None:
+        logging.debug(
+            "AMBIENT: No matching profile for banter line: %s (id=%s)",
+            speaker_name,
+            speaker_id,
+        )
+        return
+
     time_prefix = server.get_current_time_prefix()
     processed_msg = f"{time_prefix}{speaker_name}: {message}"
+    append_history_line(target_data, processed_msg)
 
-    for data_obj in memories.values():
-        append_history_line(data_obj, processed_msg)
-
-    speaker_faction = memories.get(speaker_name, {}).get("Faction", DEFAULT_FACTION)
+    speaker_faction = target_data.get("Faction", DEFAULT_FACTION)
     server.record_event_to_history(
         "BANTER",
         speaker_name,
@@ -420,9 +452,86 @@ def _process_banter_line(
     )
 
 
-def _save_updated_memories(memories: dict[str, dict[str, Any]], server) -> None:
-    for name, data_obj in memories.items():
-        storage_id = data_obj.get("ID", name)
+def _extract_id_from_header(line: str) -> int | None:
+    """Extract the numeric ID from a banter line header like 'Name|12345: message'."""
+    if "|" not in line:
+        return None
+    header = line.split(":", 1)[0]
+    parts = header.split("|")
+    if len(parts) >= 2:
+        try:
+            return int(parts[1].strip())
+        except (ValueError, TypeError):
+            return None
+    return None
+
+
+def _find_banter_target(
+    speaker_name: str,
+    speaker_id: int | None,
+    memories: dict[str, dict[str, Any]],
+    npc_name_map: dict[str, list[int]] | None,
+) -> dict[str, Any] | None:
+    """Find the correct memory dict for a banter speaker.
+
+    Strategy:
+    1. If speaker_id is provided, try instance key lookup first.
+    2. If speaker_id is missing and the name is unique among nearby NPCs, use name-only key.
+    3. If speaker_id is missing and the name is NOT unique, skip (can't disambiguate).
+    """
+    # Strategy 1: Try exact instance key match
+    if speaker_id:
+        instance_key = f"{speaker_name}|{speaker_id}"
+        if instance_key in memories:
+            return memories[instance_key]
+
+    # Strategy 2: Try name-only key
+    name_key = speaker_name
+    if name_key in memories:
+        # Only use name-only key if this name is unique among nearby NPCs
+        if npc_name_map and speaker_name in npc_name_map:
+            ids = npc_name_map[speaker_name]
+            # If only one NPC has this name, name-only key is safe
+            if len(ids) <= 1:
+                return memories[name_key]
+            # Multiple NPCs share this name but no ID was provided — skip
+            logging.debug(
+                "AMBIENT: Skipping banter for '%s' — multiple instances but no ID provided",
+                speaker_name,
+            )
+            return None
+        # No name_map provided (legacy), fall through to name-only match
+        return memories[name_key]
+
+    return None
+
+
+def _save_updated_memories(
+    memories: dict[str, dict[str, Any]], server, nearby_npcs: list[AmbientNpc] = None
+) -> None:
+    # Build name -> id mapping from nearby_npcs for fallback
+    name_to_id = {}
+    if nearby_npcs:
+        for npc in nearby_npcs:
+            if npc.npc_id:
+                name_to_id[npc.name] = npc.npc_id
+
+    for instance_key, data_obj in memories.items():
+        # Extract the ID from the instance key (name|id format)
+        storage_id = None
+        if "|" in instance_key:
+            parts = instance_key.split("|", 1)
+            try:
+                storage_id = int(parts[1])
+            except (ValueError, IndexError):
+                pass
+
+        # Fallback: use name-to-id map or profile's ID field
+        if not storage_id:
+            speaker_name = instance_key.split("|")[0] if "|" in instance_key else instance_key
+            storage_id = name_to_id.get(speaker_name)
+        if not storage_id:
+            storage_id = data_obj.get("ID", instance_key)
         server.save_character_data(storage_id, data_obj)
 
 
@@ -435,10 +544,18 @@ def _store_banter_and_save(
     request_id = getattr(server, "new_request_id", lambda *_: None)("ambient")
     memories = _load_memories(nearby_npcs, character_cache)
 
-    for line in lines:
-        _process_banter_line(line, memories, server, request_id)
+    # Build name -> [ids] map for disambiguation in _process_banter_line
+    npc_name_map: dict[str, list[int]] = {}
+    for npc in nearby_npcs:
+        if npc.npc_id:
+            if npc.name not in npc_name_map:
+                npc_name_map[npc.name] = []
+            npc_name_map[npc.name].append(npc.npc_id)
 
-    _save_updated_memories(memories, server)
+    for line in lines:
+        _process_banter_line(line, memories, server, request_id, npc_name_map)
+
+    _save_updated_memories(memories, server, nearby_npcs)
 
 
 def _load_memories(
@@ -448,8 +565,11 @@ def _load_memories(
     memories: dict[str, dict[str, Any]] = {}
 
     for npc in nearby_npcs:
-        memories[npc.name] = character_cache.get(
-            ProfileLookup(name=npc.name, context=npc.raw_context, storage_id=npc.name),
+        # Use instance key (name|id) so each NPC instance has its own memory
+        instance_key = f"{npc.name}|{npc.npc_id}" if npc.npc_id else npc.name
+        npc_id = npc.npc_id if npc.npc_id else None
+        memories[instance_key] = character_cache.get(
+            ProfileLookup(name=npc.name, context=npc.raw_context, id=npc_id),
             skip_generate=True,
         )
 

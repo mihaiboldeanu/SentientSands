@@ -19,8 +19,8 @@ from services.lore_knowledge_service import (
     normalize_knowledge_fields,
 )
 from services.profile_factory import (
-    build_character_profile_path,
-    resolve_existing_storage_id,
+    build_profile_path,
+    resolve_id_for_file,
 )
 from services.profile_identity_service import (
     PLACEHOLDER_BACKSTORIES,
@@ -28,7 +28,6 @@ from services.profile_identity_service import (
     is_animal_entity,
     is_renamed_generic_profile,
     relation_from_context,
-    resolve_effective_job,
     resolve_job_source,
     resolve_original_generic_role,
 )
@@ -38,8 +37,9 @@ MAX_CONVERSATION_HISTORY = MEMORY_LIMITS["max_conversation_history"]
 PROFILE_GENERATION_TIMEOUT = CHARACTER_PROFILE_CONFIG["profile_generation_timeout_seconds"]
 
 
-def save_character_data(characters_dir, storage_id, data, debug_log=None):
-    path = build_character_profile_path(characters_dir, storage_id)
+def save_character_data(characters_dir, id, data, debug_log=None):
+    logging.info(f"SAVE_PROFILE: id={id}, name={data.get('Name') if data else 'N/A'}")
+    path = build_profile_path(characters_dir, id)
     if data is None:
         return
 
@@ -57,22 +57,17 @@ def save_character_data(characters_dir, storage_id, data, debug_log=None):
             payload,
             indent=2,
             ensure_ascii=False,
-            log_label=f"character:{storage_id}",
+            log_label=f"character:{id}",
         )
         if success and debug_log:
-            logging.debug("PROFILE SAVED: %s", storage_id)
-
-        # Update LRU cache (write-through)
-        from services.profile_generation_service import _profile_cache
-
-        _profile_cache[storage_id] = {"data": payload.copy(), "timestamp": time.time()}
+            logging.debug("PROFILE SAVED: %s", id)
     except Exception:
-        logging.exception("Error saving character %s", storage_id)
+        logging.exception("Error saving character %s", id)
 
 
-def get_profile_file_status(characters_dir: str, name: Any, char_id: Any = None) -> dict[str, Any]:
-    storage_id = resolve_existing_storage_id(characters_dir, name, char_id)
-    path = build_character_profile_path(characters_dir, storage_id)
+def get_profile_file_status(characters_dir: str, name: Any, id: Any = None) -> dict[str, Any]:
+    storage_id = resolve_id_for_file(characters_dir, name, id)
+    path = build_profile_path(characters_dir, storage_id)
     data = (
         read_json_file(path, default=None, log_label=f"profile-status:{storage_id}")
         if os.path.exists(path)
@@ -113,7 +108,6 @@ def _prepare_data_for_save(data: dict[str, Any]) -> None:
     if isinstance(history, list) and len(history) > MAX_CONVERSATION_HISTORY:
         data["ConversationHistory"] = history[-MAX_CONVERSATION_HISTORY:]
 
-    data.setdefault("MemorySummary", "")
     data.setdefault("FactionRules", "")
     data.setdefault("CommonKnowledge", "")
     data.setdefault("RegionalKnowledge", "")
@@ -170,13 +164,17 @@ def _apply_canonical_patch(data, canonical, ctx_data, name):
         data["Faction"],
     )
 
-    for key in ("Job", "Personality", "Backstory", "SpeechQuirks"):
+    # Canonical Job becomes OriginalGenericRole for canon characters
+    if not data.get("OriginalGenericRole") and canonical.get("Job"):
+        data["OriginalGenericRole"] = canonical.get("Job")
+
+    for key in ("Personality", "Backstory", "SpeechQuirks"):
         if canonical.get(key):
             data[key] = canonical[key]
 
 
-def prepare_existing_character_data(data, name, storage_id, ctx_data, canon_characters):
-    del storage_id  # kept for signature symmetry
+def prepare_existing_character_data(data, name, id, ctx_data, canon_characters):
+    del id  # kept for signature symmetry
 
     lower_name = name.lower()
     canon_profile = canon_characters.get(lower_name) if canon_characters else None
@@ -187,7 +185,6 @@ def prepare_existing_character_data(data, name, storage_id, ctx_data, canon_char
         needs_save = True
 
     data.setdefault("ConversationHistory", [])
-    data.setdefault("MemorySummary", "")
 
     before = {
         "Knowledge": str(data.get("Knowledge", "")),
@@ -222,14 +219,14 @@ def prepare_existing_character_data(data, name, storage_id, ctx_data, canon_char
         data["OriginalGenericRole"] = canonical_role
         needs_save = True
 
-    recovered_job = resolve_effective_job(
-        name,
-        data.get("Job", NONE_VALUE),
-        data.get("OriginalGenericRole", ""),
-        is_renamed_generic=is_renamed_generic,
-    )
-    if recovered_job != data.get("Job", NONE_VALUE):
-        data["Job"] = recovered_job
+     # Job from stored OriginalGenericRole (canon chars get this from canon JSON)
+    # or from game context job field
+    data_job = data.get("Job", NONE_VALUE)
+    stored_role = data.get("OriginalGenericRole", "")
+    ctx_job = ctx_data.get("job", NONE_VALUE)
+    resolved_job = resolve_job_source(ctx_job, stored_role)
+    if resolved_job not in (NONE_VALUE, UNKNOWN) and resolved_job != data_job:
+        data["Job"] = resolved_job
         needs_save = True
 
     after = {
@@ -287,21 +284,12 @@ def _update_basic_metadata_fields(data, current):
 
 def _update_job_field(data, name, current):
     needs_save = False
-    current_job = current["job"]
-
-    if data.get("Job") in (NONE_VALUE, UNKNOWN) and current_job not in (NONE_VALUE, UNKNOWN):
-        data["Job"] = current_job
-        needs_save = True
-    resolved_job = resolve_effective_job(
-        name,
-        data.get("Job", current_job),
-        data.get("OriginalGenericRole", current["original_generic_role"]),
-        is_renamed_generic=bool(data.get("IsRenamedGeneric") or current["is_renamed_generic"]),
-    )
+    ctx_job = current.get("job", NONE_VALUE)
+    original_role = data.get("OriginalGenericRole", "")
+    resolved_job = resolve_job_source(ctx_job, original_role)
     if resolved_job not in (NONE_VALUE, UNKNOWN) and resolved_job != data.get("Job"):
         data["Job"] = resolved_job
         needs_save = True
-
     return needs_save
 
 
@@ -364,23 +352,23 @@ def update_existing_character_metadata_from_context(data, name, ctx_data):
 
 
 @contextmanager
-def profile_generation_guard(storage_id, progress_lock, profiles_in_progress):
+def profile_generation_guard(id, progress_lock, profiles_in_progress):
     current_time = time.time()
     with progress_lock:
         stale_names = [name for name, t in profiles_in_progress.items() if current_time - t > 300]
         for stale_name in stale_names:
             profiles_in_progress.pop(stale_name, None)
 
-        if storage_id in profiles_in_progress:
+        if id in profiles_in_progress:
             yield False
             return
-        profiles_in_progress[storage_id] = current_time
+        profiles_in_progress[id] = current_time
 
     try:
         yield True
     finally:
         with progress_lock:
-            profiles_in_progress.pop(storage_id, None)
+            profiles_in_progress.pop(id, None)
 
 
 __all__ = [

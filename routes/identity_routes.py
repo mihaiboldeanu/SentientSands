@@ -21,7 +21,7 @@ from services.utils import append_history_line
 
 
 def register_identity_routes(app, server):
-    def _seed_generic_identity(payload, current_name, source_name, gender, race):
+    def _seed_generic_identity(payload, current_name, source_name, gender, race, serial=None):
         already_affixed = is_generated_affix_name(current_name, names_config=server.NAMES_CONFIG)
         new_name = current_name
         if not already_affixed:
@@ -50,6 +50,8 @@ def register_identity_routes(app, server):
             generic_config=server.GENERIC_CONFIG,
             names_config=server.NAMES_CONFIG,
             canon_characters=server.CANON_CHARACTERS,
+            serial=serial,
+            characters_dir=server.CHARACTERS_DIR,
         )
         return new_name, already_affixed
 
@@ -60,13 +62,30 @@ def register_identity_routes(app, server):
             return jsonify({"status": "error"}), 400
 
         npc_name = data.get("npc", "Someone")
+        clean_npc_name = npc_name.split("|")[0] if "|" in npc_name else npc_name
+        npc_id_token = (
+            npc_name.split("|")[1] if "|" in npc_name and len(npc_name.split("|")) > 1 else None
+        )
         player_name = data.get("player", "Drifter")
         player_message = data.get("message", "")
         npc_response = data.get("response", "")
         context = data.get("context", "")
         npc_id = extract_id_from_context(context)
+        if not npc_id or not str(npc_id).lstrip("-").isdigit():
+            if npc_id_token:
+                npc_id = npc_id_token
+            else:
+                live_ctx = (
+                    server.LIVE_CONTEXTS.get(clean_npc_name, {})
+                    if hasattr(server, "LIVE_CONTEXTS")
+                    else {}
+                )
+                raw_id = live_ctx.get("storage_id") or live_ctx.get("id")
+                from services.profile_identity_service import _extract_numeric_id
 
-        char_data = server.get_character_data(npc_name, context, char_id=npc_id)
+                npc_id = _extract_numeric_id(raw_id)
+
+        char_data = server.get_character_data(npc_name, context, id=npc_id)
         storage_id = char_data.get("ID") or npc_name
         time_prefix = server.get_current_time_prefix()
 
@@ -90,6 +109,7 @@ def register_identity_routes(app, server):
             return jsonify({"status": "error"}), 400
 
         current_name = data.get("name", "Someone")
+        serial = data.get("serial")
         gender = data.get("gender", "Neutral")
         race = data.get("race", UNKNOWN)
         if is_animal_entity(current_name, race):
@@ -123,6 +143,7 @@ def register_identity_routes(app, server):
                 source_name,
                 gender,
                 race,
+                serial=serial,
             )
             if already_affixed:
                 logging.info(
@@ -191,6 +212,7 @@ def register_identity_routes(app, server):
                     source_name,
                     gender,
                     race,
+                    serial=serial,
                 )
                 if already_affixed:
                     results.append(
@@ -236,5 +258,6 @@ def register_identity_routes(app, server):
             generic_config=server.GENERIC_CONFIG,
             characters_dir=server.CHARACTERS_DIR,
             canon_characters=server.CANON_CHARACTERS,
+            names_config=server.NAMES_CONFIG,
         )
         return jsonify(payload), status

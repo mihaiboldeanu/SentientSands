@@ -138,6 +138,8 @@ def _build_action_catalog_lines(selected_actions, compact=False):
 
 def _build_compact_action_guidance_lines(intent_context, mission=None):
     compact_actions = list(get_actions_for_categories(("basic",)))
+    if intent_context.get("is_trader") and intent_context.get("in_shop"):
+        compact_actions = [a for a in compact_actions if a != "TAKE_CATS"]
     if mission:
         compact_actions.append("UPDATE_MISSION")
     elif intent_context.get("can_offer_mission"):
@@ -156,11 +158,7 @@ def _build_compact_action_guidance_lines(intent_context, mission=None):
         lines.append(
             "- If the exchange clearly becomes trade, travel, combat, aid, recruitment, "
             "or diplomacy, use only the most obvious matching tags after "
-            "clear agreement or a concrete act. It could be one or more ex:"
-            " - [ACTION: GIVE_ITEM:...] [ACTION: TAKE_CATS:...] for a sale,"
-            " - [ACTION: TAKE_ITEM:...] [ACTION: GIVE_CATS:...] for a purchase,"
-            " - [ACTION: TAKE_CATS:...] [ACTION: JOIN_PARTY] for paid recruitment,"
-            " - [ACTION: TAKE_CATS:...] [ACTION: FOLLOW_PLAYER] for paid temporary recruitment,"
+            "clear agreement or a concrete act."
         )
     return lines
 

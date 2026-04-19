@@ -2,7 +2,7 @@ import json
 import logging
 import os
 
-from services.utils import coerce_bool, coerce_float, coerce_int, clean_string
+from services.utils import clean_string, coerce_bool, coerce_float, coerce_int
 
 
 def build_settings_payload(server):

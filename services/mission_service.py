@@ -26,7 +26,6 @@ from services.mission_store import (
     load_mission_state,
     save_mission_state,
 )
-from services.utils import sanitize_storage_name
 from services.utils import (
     build_seed_string,
     contains_any_keyword,
@@ -37,6 +36,7 @@ from services.utils import (
     get_list_field,
     get_text_field,
     is_within_distance,
+    sanitize_name,
 )
 from services.world_state_service import get_lifecycle
 
@@ -482,9 +482,7 @@ def _generate_mission_id(state, giver_name, mission_type):
         )
         + 1
     )
-    return (
-        f"{sanitize_storage_name(giver_name).replace(' ', '_').lower()}_{mission_type}_{serial:03d}"
-    )
+    return f"{sanitize_name(giver_name).replace(' ', '_').lower()}_{mission_type}_{serial:03d}"
 
 
 def create_mission(

@@ -35,10 +35,7 @@ def _bootstrap_log(message):
         with open(_BOOTSTRAP_LOG_FILE, "a", encoding="utf-8") as handle:
             handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} | {message}\n")
     except Exception:
-        pass
-
-
-_bootstrap_log("Import start: kenshi_llm_server.py")
+        logging.exception("Failed to write bootstrap log")
 
 if _BOOTSTRAP_SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _BOOTSTRAP_SCRIPT_DIR)
@@ -96,7 +93,7 @@ def configure_logging():
         try:
             os.makedirs(_LOG_DIR)
         except Exception:
-            pass
+            logging.exception("Failed to create log directory: %s", _LOG_DIR)
 
     try:
         file_handler = logging.handlers.RotatingFileHandler(
@@ -185,7 +182,7 @@ def register_error_handler(app, debug_logger):
             if request.json:
                 debug_logger.debug(f"Offending Request JSON: {json.dumps(request.json, indent=2)}")
         except Exception:
-            pass
+            debug_logger.exception("Failed to log offending request JSON")
         return jsonify({"error": str(exc), "status": "error"}), 500
 
 

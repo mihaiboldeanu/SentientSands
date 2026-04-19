@@ -2,20 +2,18 @@ import hashlib
 import json
 import logging
 import os
+import threading
 import time
 from collections import OrderedDict
 
-# LRU Cache: 100 entries, 5 minute TTL
-_profile_cache = OrderedDict(maxsize=100)
-
 from config import (
     NONE_VALUE,
-    UNKNOWN,
+    PROFILE_REGEN_MARKERS,
     RACE_INTEGRITY_HINTS,
     SQUAD_PROFILE_TEMPLATE,
-    PROFILE_REGEN_MARKERS,
+    STATIC_PROFILES_PATH,
+    UNKNOWN,
 )
-from services.debug_log_service import debug_logs_enabled, write_llm_debug_log
 from services.file_service import read_json_file
 from services.llm_service import robust_json_parse
 from services.lore_geography_service import get_effective_faction_context
@@ -26,19 +24,19 @@ from services.lore_knowledge_service import (
     build_profile_world_knowledge_context,
     normalize_knowledge_fields,
 )
+from services.memory_service import render_memory_summary
 from services.profile_factory import (
+    build_profile_path,
     create_deterministic_profile,
     get_deterministic_profile_texts,
     pick_story_hook,
+    resolve_id_for_file,
     resolved_record_fields,
 )
 from services.profile_identity_service import (
-    build_animal_profile,
-    build_character_profile_path,
     is_animal_entity,
     relation_from_context,
-    resolve_effective_job,
-    resolve_existing_storage_id,
+    resolve_job_source,
     resolve_original_generic_role,
     resolve_profile_context,
 )
@@ -49,12 +47,15 @@ from services.profile_store import (
     update_existing_character_metadata_from_context,
 )
 from services.utils import (
-    clip_text,
     extract_environment_fields,
     first_meaningful_value,
     is_meaningful_value,
     normalize_profile_lookup,
 )
+
+# LRU Cache: 100 entries, 5 minute TTL
+_profile_cache = OrderedDict(maxsize=100)
+_profile_cache_lock = threading.Lock()
 
 
 def _build_profile_seed_summary(
@@ -94,7 +95,7 @@ def _build_profile_seed_summary(
         if is_meaningful_value(relation):
             lines.append(f"- PlayerRelation: {relation}")
 
-        memory_summary = str(ctx_data.get("MemorySummary", "")).strip()
+        memory_summary = render_memory_summary(ctx_data)
         if memory_summary:
             lines.append(f"- MemorySummary: {memory_summary}")
 
@@ -170,14 +171,6 @@ def _special_generated_profile(
 ):
     if is_player_squad_name(lower_name):
         return build_player_squad_profile(player_context)
-    if resolved["is_animal"]:
-        return build_animal_profile(
-            name=name,
-            race=resolved["race"],
-            gender=resolved["gender"],
-            faction=resolved["faction"],
-            relation=profile_context.get("relation", profile_context.get("Relation", 0)),
-        )
     if lower_name in canon_characters:
         logging.info("[%s] Found canon match for %s", request_id or "profile", name)
         return build_canon_profile(
@@ -221,58 +214,6 @@ def _build_local_context(ctx_data):
     if biome:
         return f"This NPC is currently in the {biome} region."
     return "Unknown local context."
-
-
-def _build_profile_context_summary(name, resolved, ctx_data):
-    ctx_data = ctx_data or {}
-    town, biome = extract_environment_fields(ctx_data)
-    indoors = bool(ctx_data.get("indoors"))
-    in_shop = bool(ctx_data.get("in_shop"))
-    relation = ctx_data.get("relation", ctx_data.get("Relation", ""))
-
-    location_bits = []
-    if town:
-        location_bits.append(town)
-    if biome and biome != town:
-        location_bits.append(biome)
-    if indoors:
-        location_bits.append("indoors")
-    if in_shop:
-        location_bits.append("in shop")
-
-    lines = [
-        f"- Name: {name}",
-        f"- Race: {resolved.get('race', UNKNOWN)}",
-        f"- Sex: {resolved.get('gender', UNKNOWN)}",
-        f"- Faction: {resolved.get('faction', UNKNOWN)}",
-        f"- OriginFaction: {resolved.get('origin_faction', UNKNOWN)}",
-        f"- Job: {resolved.get('job', UNKNOWN)}",
-    ]
-    if location_bits:
-        lines.append(f"- Location: {' / '.join(location_bits)}")
-    if is_meaningful_value(relation):
-        lines.append(f"- Relation: {relation}")
-
-    original_generic_role = first_meaningful_value(
-        ctx_data.get("original_generic_role", ""),
-        ctx_data.get("OriginalGenericRole", ""),
-        default="",
-    )
-    if is_meaningful_value(original_generic_role):
-        lines.append(f"- OriginalGenericRole: {original_generic_role}")
-    if ctx_data.get("is_trader"):
-        lines.append("- RoleFlag: trader")
-    if ctx_data.get("is_leader"):
-        lines.append("- RoleFlag: leader")
-    if ctx_data.get("is_incapacitated"):
-        lines.append("- RoleFlag: incapacitated")
-    if ctx_data.get("is_animal"):
-        lines.append("- RoleFlag: animal")
-
-    memory_summary = str(ctx_data.get("MemorySummary", "")).strip()
-    if memory_summary:
-        lines.append(f"- MemorySummary: {clip_text(memory_summary, 220)}")
-    return "PROFILE CONTEXT:\n" + "\n".join(lines)
 
 
 def _resolve_faction_prompt_context(
@@ -394,7 +335,6 @@ def generate_character_profile(
     call_llm,
     get_faction_info,
     generic_config,
-    debug_log=None,
     existing_profile=None,
     request_id=None,
 ):
@@ -435,7 +375,6 @@ def generate_character_profile(
         get_faction_info=get_faction_info,
         canon_characters=canon_characters,
         existing_profile=existing_profile,
-        debug_log=debug_log,
         request_id=request_id,
     )
     if normalized is not None:
@@ -480,14 +419,9 @@ def build_canon_profile(name, canonical, resolved, ctx_data, generic_config):
     profile["Sex"] = profile.get("Sex", resolved["gender"])
     profile["Faction"] = profile.get("Faction", resolved["faction"])
     profile["OriginFaction"] = profile.get("OriginFaction", profile["Faction"])
-    profile["Job"] = resolve_effective_job(
-        profile.get("Name", name),
+    profile["Job"] = resolve_job_source(
         profile.get("Job", resolved["job"]),
         profile.get("OriginalGenericRole", resolved.get("original_generic_role", "")),
-        generic_config,
-        is_renamed_generic=bool(
-            profile.get("IsRenamedGeneric", resolved.get("is_renamed_generic"))
-        ),
     )
     normalize_knowledge_fields(
         profile,
@@ -538,10 +472,13 @@ def build_generation_context_for_existing_profile(data: dict, ctx_data: dict) ->
         if not is_meaningful_value(merged.get(ctx_key)) and is_meaningful_value(value):
             merged[ctx_key] = value
 
-    for key in ("Personality", "Backstory", "SpeechQuirks", "MemorySummary", "Relation"):
+    for key in ("Personality", "Backstory", "SpeechQuirks", "Relation"):
         value = data.get(key)
         if is_meaningful_value(value) or (key == "Relation" and value not in (None, "")):
             merged[f"existing_{key.lower()}"] = value
+    existing_mem = render_memory_summary(data)
+    if existing_mem:
+        merged["existing_memorysummary"] = existing_mem
 
     return merged
 
@@ -549,17 +486,13 @@ def build_generation_context_for_existing_profile(data: dict, ctx_data: dict) ->
 def build_generated_character_record(storage_id, name, profile, ctx_data, seed_profile=None):
     race = profile.get("Race", UNKNOWN)
     faction = profile.get("Faction", UNKNOWN)
-    job = profile.get("Job", NONE_VALUE)
-    original_generic_role = first_meaningful_value(
-        profile.get("OriginalGenericRole", ""),
-        (seed_profile or {}).get("OriginalGenericRole", ""),
-        ctx_data.get("original_generic_role", ""),
-        ctx_data.get("OriginalGenericRole", ""),
-        default="",
-    )
+    seed = seed_profile or {}
+
+    # Preserve OriginalGenericRole and Job from seed - never from LLM
+    original_generic_role = seed.get("OriginalGenericRole", "")
+    job = seed.get("Job", NONE_VALUE)
     is_renamed_generic = bool(
-        profile.get("IsRenamedGeneric")
-        or (seed_profile or {}).get("IsRenamedGeneric")
+        seed.get("IsRenamedGeneric")
         or ctx_data.get("is_renamed_generic")
         or ctx_data.get("IsRenamedGeneric")
     )
@@ -573,12 +506,7 @@ def build_generated_character_record(storage_id, name, profile, ctx_data, seed_p
                 "gender": profile.get("Sex", UNKNOWN),
                 "faction": faction,
                 "origin_faction": profile.get("OriginFaction", UNKNOWN),
-                "job": resolve_effective_job(
-                    name,
-                    job,
-                    original_generic_role,
-                    is_renamed_generic=is_renamed_generic,
-                ),
+                "job": job,
                 "original_generic_role": original_generic_role,
                 "is_renamed_generic": is_renamed_generic,
                 "is_animal": bool(ctx_data.get("is_animal")),
@@ -601,7 +529,6 @@ def build_generated_character_record(storage_id, name, profile, ctx_data, seed_p
         ),
         "SpeechQuirks": profile.get("SpeechQuirks", ""),
         "ConversationHistory": [],
-        "MemorySummary": "",
         "memories": dict(
             first_meaningful_value(
                 profile.get("memories", {}),
@@ -635,8 +562,9 @@ def _apply_generated_profile(
     )
     if preserve_existing and isinstance(seed_profile, dict):
         data["ConversationHistory"] = list(seed_profile.get("ConversationHistory", []))
-        data["MemorySummary"] = seed_profile.get("MemorySummary", "")
         data["Relation"] = seed_profile.get("Relation", relation_from_context(profile_context))
+        data["Job"] = seed_profile.get("Job", NONE_VALUE)
+        data["OriginalGenericRole"] = seed_profile.get("OriginalGenericRole", "")
         data.pop("NeedsProfileGeneration", None)
     return data
 
@@ -670,10 +598,39 @@ def _apply_generation_result(
     ), True
 
 
+def resolve_static_profile(name, race, profile_context):
+    """Check if the character matches a static template and return it if so."""
+    static_data = read_json_file(STATIC_PROFILES_PATH, default={}, log_label="static_profiles")
+    if not static_data:
+        return None
+
+    templates = static_data.get("templates", {})
+    mappings = static_data.get("mappings", {})
+
+    # 1. Keyword match (Highest priority - covers generic names)
+    keyword_mappings = mappings.get("keywords", {})
+    for kw, template_id in keyword_mappings.items():
+        if kw.lower() in name.lower():
+            return templates.get(template_id)
+
+    # 2. Race match (Lower priority - covers race-wide static profiles)
+    race_mappings = mappings.get("races", {})
+    if race and race in race_mappings:
+        # Only apply race template if the name is not "Unique"
+        # For now, we consider it unique if it's not in the keywords list
+        # and doesn't match a common generic pattern.
+        # To keep it simple: if it matched a race but not a keyword,
+        # and it's not in the generic names pool, it's unique.
+        # But let's just use the race mapping as a fallback.
+        return templates.get(race_mappings[race])
+
+    return None
+
+
 def get_character_data(
     name,
     context,
-    char_id,
+    id,
     skip_generate,
     canon_characters,
     live_contexts,
@@ -686,47 +643,75 @@ def get_character_data(
     should_save_profile_fn,
     request_id=None,
 ):
-    name, char_id = normalize_profile_lookup(name, char_id)
+    # DEBUG: Log incoming id
+    logging.info(
+        f"GET_CHAR_DATA: name={name}, id={id}, type={type(id)}, skip_generate={skip_generate}"
+    )
 
-    # LRU Cache check (100x faster than disk)
-    storage_id = resolve_existing_storage_id(characters_dir, name, char_id)
-    cache_key = storage_id
-    cached = _profile_cache.get(cache_key)
-    if cached and "timestamp" in cached:
-        age = time.time() - cached["timestamp"]
-        if age < 300:  # 5 min TTL
-            return cached["data"].copy()
+    name, id = normalize_profile_lookup(name, id)
+
+    # ID TRACKING: Log when loading profile
+    from services.utils import log_id_tracking
+
+    log_id_tracking(name, id, "PROFILE_LOAD", context=request_id or "")
+
+    storage_id = resolve_id_for_file(characters_dir, name, id)
     profile_context = resolve_profile_context(
         name,
         context,
         live_contexts,
-        char_id=char_id,
+        id=id,
         characters_dir=characters_dir,
         canon_characters=canon_characters,
     )
 
-    if profile_context.get("is_animal"):
-        return build_animal_profile(
-            name=profile_context.get("name", UNKNOWN),
-            race=profile_context.get("race", UNKNOWN),
-            gender=profile_context.get("gender", UNKNOWN),
-            faction=profile_context.get("faction", "Animals"),
-            relation=profile_context.get("relation", profile_context.get("Relation", 0)),
-        )
-
-    storage_id = profile_context.get("storage_id") or resolve_existing_storage_id(
-        characters_dir, name, char_id
+    # STATIC PROFILE RESOLUTION: Bypass LLM for animals, hive, etc.
+    static_template = resolve_static_profile(
+        name=profile_context.get("name", UNKNOWN),
+        race=profile_context.get("race", UNKNOWN),
+        profile_context=profile_context,
     )
-    path = build_character_profile_path(characters_dir, storage_id)
+    if static_template:
+        # Use id as ID if available, otherwise use name
+        static_id = id if id and str(id).isdigit() else name
+        # Merge template with context for final profile
+        return {
+            **static_template,
+            "ID": static_id,
+            "Name": profile_context.get("name", UNKNOWN),
+            "Race": profile_context.get("race", UNKNOWN),
+            "Sex": profile_context.get("gender", UNKNOWN),
+            "Faction": profile_context.get("faction", "Animals"),
+            "Job": "Animal" if static_template.get("SpeechStyle") == "ANIMAL_NOISE" else None,
+            "Knowledge": "",
+            "HiddenKnowledge": "",
+            "FactionRules": "",
+            "Relation": relation_from_context({"relation": profile_context.get("Relation", 0)}),
+            "IsAnimal": static_template.get("SpeechStyle") == "ANIMAL_NOISE",
+            "_transient": True,
+        }
+
+    raw_id = profile_context.get("id")
+    if raw_id:
+        from services.utils import meaningful_id
+
+        storage_id = meaningful_id(raw_id)
+        if not storage_id:
+            storage_id = resolve_id_for_file(characters_dir, name, id)
+    else:
+        storage_id = resolve_id_for_file(characters_dir, name, id)
+    path = build_profile_path(characters_dir, storage_id)
     data = (
         read_json_file(path, default=None, log_label=f"character:{storage_id}")
         if os.path.exists(path)
         else None
     )
 
+    # No name-based fallback — profiles are stored by ID only
+
     if data:
         data, needs_save = prepare_existing_character_data(
-            storage_id=storage_id,
+            id=storage_id,
             data=data,
             name=name,
             ctx_data=profile_context,
@@ -739,9 +724,14 @@ def get_character_data(
         )
         if not skip_generate and profile_needs_direct_generation(data):
             data["NeedsProfileGeneration"] = True
+            logging.info(
+                f"PROFILE_GEN: {name} needs generation (storage_id={storage_id}, "
+                f"ProfileTier={data.get('ProfileTier')})"
+            )
 
         enhanced = False
         if not skip_generate and data.get("NeedsProfileGeneration"):
+            logging.info(f"PROFILE_GEN: Starting generation for {name} (storage_id={storage_id})")
             generation_context = build_generation_context_for_existing_profile(
                 data, profile_context
             )
@@ -750,6 +740,9 @@ def get_character_data(
                 generation_context,
                 existing_profile=data,
                 request_id=request_id,
+            )
+            logging.info(
+                f"PROFILE_GEN: Got generated profile for {name}: {generated_profile is not None}"
             )
             data, enhanced = _apply_generation_result(
                 storage_id=storage_id,
@@ -760,9 +753,18 @@ def get_character_data(
                 preserve_existing=True,
                 request_id=request_id,
             )
+            logging.info(f"PROFILE_GEN: Applied result for {name}, enhanced={enhanced}")
 
         if needs_save or metadata_changed or enhanced:
             save_character_data_fn(storage_id, data)
+            _saved_this_call = True
+        else:
+            _saved_this_call = False
+        # Always cache the repaired data
+        with _profile_cache_lock:
+            _profile_cache[storage_id] = {"data": data.copy(), "timestamp": time.time()}
+            while len(_profile_cache) > 100:
+                _profile_cache.popitem(last=False)
     else:
         resolved = resolve_profile_inputs(name, profile_context, generic_config=None)
         original_generic_role = resolve_original_generic_role(
@@ -771,18 +773,15 @@ def get_character_data(
             generic_config=None,
             is_renamed_generic=resolved["is_renamed_generic"],
         )
-        fallback_job = resolve_effective_job(
-            name,
+        fallback_job = resolve_job_source(
             profile_context.get("job", NONE_VALUE),
             original_generic_role,
-            generic_config=None,
-            is_renamed_generic=resolved["is_renamed_generic"],
         )
         relation = relation_from_context(profile_context)
 
         data = create_deterministic_profile(
             name,
-            {**profile_context, "storage_id": storage_id},
+            {**profile_context, "id": storage_id},
             resolved=resolved,
             original_generic_role=original_generic_role,
             fallback_job=fallback_job,
@@ -790,12 +789,16 @@ def get_character_data(
         )
         if skip_generate:
             save_character_data_fn(storage_id, data)
+            _saved_this_call = True
         else:
             with profile_generation_guard(
                 storage_id, progress_lock, profiles_in_progress
             ) as should_generate:
                 if should_generate:
                     save_character_data_fn(storage_id, data)
+                    _saved_this_call = True
+                else:
+                    _saved_this_call = False
                     generation_context = build_generation_context_for_existing_profile(
                         data, profile_context
                     )
@@ -816,7 +819,7 @@ def get_character_data(
 
     if name in world_index:
         data["SourcePlatoons"] = world_index[name]
-    if should_save_profile_fn(name, storage_id, data):
+    if not _saved_this_call and should_save_profile_fn(name, storage_id, data):
         save_character_data_fn(storage_id, data)
     return data
 
@@ -833,7 +836,6 @@ def generate_llm_profile_result(
     get_faction_info,
     canon_characters,
     existing_profile=None,
-    debug_log=None,
     request_id=None,
 ):
     prompt = _build_single_profile_prompt(
@@ -847,36 +849,22 @@ def generate_llm_profile_result(
         canon_characters=canon_characters,
         existing_profile=existing_profile,
     )
-    debug_enabled = debug_logs_enabled(load_settings_fn=load_settings)
-    context_summary = _build_profile_context_summary(name, resolved, profile_context)
     _log_profile_prompt("PROFILE PROMPT", name, prompt, request_id=request_id)
-    if debug_log:
-        write_llm_debug_log(
-            debug_log,
-            name,
-            "npc_profile",
-            prompt,
-            context_summary,
-            player_message_label="PROFILE CONTEXT",
-            request_id=request_id,
-            enabled=debug_enabled,
-        )
 
+    logging.info(
+        "[%s] PROFILE LLM CALL: name=%s, request_type=npc_profile, prompt_len=%d",
+        request_id or "profile",
+        name,
+        len(prompt),
+    )
     response_text = call_llm([{"role": "user", "content": prompt}], request_type="npc_profile")
     _log_profile_response("PROFILE RAW RESPONSE", name, response_text, request_id=request_id)
-    if debug_log:
-        write_llm_debug_log(
-            debug_log,
-            name,
-            "npc_profile",
-            prompt,
-            context_summary,
-            content=response_text,
-            player_message_label="PROFILE CONTEXT",
-            request_id=request_id,
-            enabled=debug_enabled,
-        )
     if not response_text:
+        logging.warning(
+            "[%s] PROFILE LLM RETURNED EMPTY for %s — seed profile kept",
+            request_id or "profile",
+            name,
+        )
         return None
     try:
         result = robust_json_parse(response_text)
@@ -902,24 +890,15 @@ def _load_profile_for_regen(path, sid):
 
 def _refresh_profile_identity_for_regen(server, char_data, sid):
     live_ctx = server.LIVE_CONTEXTS.get(char_data.get("Name", sid), {}) or {}
-    original_generic_role = resolve_original_generic_role(
-        char_data.get("Name", sid),
-        char_data.get("OriginalGenericRole") or live_ctx.get("original_generic_role") or "",
-        getattr(server, "GENERIC_CONFIG", None),
-        is_renamed_generic=bool(char_data.get("IsRenamedGeneric")),
-    )
-
-    resolved_job = resolve_effective_job(
-        char_data.get("Name", sid),
-        live_ctx.get("job", char_data.get("Job", NONE_VALUE)),
+    # Preserve OriginalGenericRole - set and forget
+    original_generic_role = char_data.get("OriginalGenericRole", "")
+    # Job from live_ctx or OriginalGenericRole
+    resolved_job = resolve_job_source(
+        live_ctx.get("job", NONE_VALUE),
         original_generic_role,
-        generic_config=getattr(server, "GENERIC_CONFIG", None),
-        is_renamed_generic=bool(char_data.get("IsRenamedGeneric")),
     )
     if resolved_job not in (NONE_VALUE, UNKNOWN):
         char_data["Job"] = resolved_job
-    if original_generic_role:
-        char_data["OriginalGenericRole"] = original_generic_role
 
 
 def _build_regen_messages(server, char_data, history, sid):
@@ -965,7 +944,7 @@ def regenerate_profile(server, data):
     if not sid:
         return {"status": "error", "message": "Missing NPC ID (sid)"}, 400
 
-    path = build_character_profile_path(server.CHARACTERS_DIR, sid)
+    path = build_profile_path(server.CHARACTERS_DIR, sid)
     if not os.path.exists(path):
         logging.error("REGEN: Profile not found at %s", path)
         return {"status": "error", "message": "Profile not found"}, 404
@@ -1079,6 +1058,10 @@ def profile_needs_direct_generation(data):
     if data.get("HasLLMProfile") or profile_tier in {"llm", "extended", "canon"}:
         return False
     if data.get("NeedsProfileGeneration") or data.get("_transient"):
+        return True
+
+    # If profile is still "seed" tier, it needs generation even with history
+    if profile_tier == "seed":
         return True
 
     original_markers = bool(str(data.get("OriginalGenericRole", "")).strip())

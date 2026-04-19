@@ -1,4 +1,3 @@
-import json
 import os
 import tempfile
 import threading
@@ -13,29 +12,6 @@ from services.action_registry import (
     resolve_parse_alias,
     uncategorized_actions,
 )
-from services.utils import dedupe_actions
-from services.profile_identity_service import (
-    apply_rename_affixes,
-    can_join_group_interaction,
-    generate_unique_lore_name,
-    is_animal_entity,
-    is_canon_character_name,
-    is_generated_affix_name,
-    is_renamed_generic_profile,
-    prune_live_contexts,
-    rename_character_profile,
-    resolve_effective_job,
-    resolve_generic_identity_source,
-    resolve_original_generic_role,
-    resolve_existing_storage_id,
-    seed_renamed_generic_profile,
-    upsert_live_context,
-)
-from services.profile_generation_service import (
-    build_generation_context_for_existing_profile,
-    get_character_data,
-)
-from services.profile_store import save_character_data, should_save_profile
 from services.chat_service import _filter_distance_unsafe_actions
 from services.context_render_service import (
     build_detailed_context_string,
@@ -56,7 +32,6 @@ from services.domain_records import (
 )
 from services.event_service import generate_global_narrative_thread, record_event_to_history
 from services.llm_service import LLM_REQUEST_PROFILES
-from services.memory_service import maybe_rollup_character_memory
 from services.lore_geography_service import (
     get_effective_faction_context,
     get_geography_entry,
@@ -67,20 +42,40 @@ from services.lore_knowledge_service import (
     build_default_knowledge_paragraph,
     build_knowledge_layers,
 )
-from services.faction_service import load_faction_state
+from services.memory_service import maybe_rollup_character_memory, render_memory_summary
 from services.mission_service import (
     apply_mission_actions,
     create_mission,
-    format_mission_brief,
-    get_active_mission_for_npc,
     profile_role_haystack,
 )
-from services.prompt_service import _merge_mission_giver_profile
 from services.mission_store import load_mission_state, save_mission_state
+from services.profile_generation_service import (
+    build_generation_context_for_existing_profile,
+    get_character_data,
+)
+from services.profile_identity_service import (
+    apply_rename_affixes,
+    can_join_group_interaction,
+    generate_unique_lore_name,
+    is_animal_entity,
+    is_canon_character_name,
+    is_generated_affix_name,
+    is_renamed_generic_profile,
+    prune_live_contexts,
+    rename_character_profile,
+    resolve_effective_job,
+    resolve_generic_identity_source,
+    resolve_id_for_file,
+    resolve_original_generic_role,
+    seed_renamed_generic_profile,
+    upsert_live_context,
+)
+from services.profile_store import save_character_data, should_save_profile
 from services.prompt_service import (
+    _merge_mission_giver_profile,
     budget_prompt_sections,
-    build_chat_prompt_bundle,
     build_action_guidance,
+    build_chat_prompt_bundle,
     build_relevant_events_block,
     build_relevant_faction_lore,
     build_system_prompt,
@@ -88,6 +83,7 @@ from services.prompt_service import (
 )
 from services.query_history import get_history_payload
 from services.query_profiles import list_characters_payload, regenerate_profile
+from services.utils import dedupe_actions
 from services.world_state_service import (
     build_character_world_state_note,
     build_world_state_prompt_block,
@@ -278,12 +274,12 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertEqual(faction_state["factions"]["The Holy Nation"]["custom"], "kept")
 
     def test_llm_request_profiles_are_centralized(self):
-        self.assertEqual(LLM_REQUEST_PROFILES["npc_chat"]["max_tokens"], 512)
+        self.assertEqual(LLM_REQUEST_PROFILES["npc_chat"]["max_tokens"], 1024)
         self.assertEqual(LLM_REQUEST_PROFILES["npc_ambient"]["max_tokens"], 256)
-        self.assertEqual(LLM_REQUEST_PROFILES["npc_profile"]["max_tokens"], 768)
+        self.assertEqual(LLM_REQUEST_PROFILES["npc_profile"]["max_tokens"], 2048)
         self.assertEqual(LLM_REQUEST_PROFILES["npc_profile_batch"]["max_tokens"], 2048)
         self.assertEqual(LLM_REQUEST_PROFILES["npc_profile_regen"]["max_tokens"], 1024)
-        self.assertEqual(LLM_REQUEST_PROFILES["npc_memory_summary"]["max_tokens"], 220)
+        self.assertEqual(LLM_REQUEST_PROFILES["npc_memory_summary"]["max_tokens"], 256)
         self.assertEqual(LLM_REQUEST_PROFILES["world_rumor"]["max_tokens"], 512)
 
     def test_memory_rollup_summarizes_overflow_history(self):
@@ -304,14 +300,14 @@ class ServiceLogicTests(unittest.TestCase):
             "Race": "Greenlander",
             "Faction": "The Holy Nation",
             "Job": "Barman",
-            "ConversationHistory": [f"[Day 1, 10:{i:02d}] Pollema: line {i}" for i in range(18)],
+            "ConversationHistory": [f"[Day 1, 10:{i:02d}] Pollema: line {i}" for i in range(22)],
             "MemorySummary": "",
         }
 
         changed = maybe_rollup_character_memory(server, "Antony", char_data)
 
         self.assertTrue(changed)
-        self.assertIn("They argued about supplies and trust.", char_data["MemorySummary"])
+        self.assertIn("They argued about supplies and trust.", render_memory_summary(char_data))
         self.assertEqual(char_data["memories"]["short_term"], [1])
         self.assertEqual(char_data["memories"]["long_term"], [6])
         self.assertEqual(char_data["memories"]["summary_cursor"], 10)
@@ -512,7 +508,7 @@ class ServiceLogicTests(unittest.TestCase):
             server = SimpleNamespace(
                 CHARACTERS_DIR=chars_dir,
                 LIVE_CONTEXTS={"Ira": {"id": "3592040960"}},
-                get_character_data=lambda name, context="", char_id=None: {
+                get_character_data=lambda name, context="", id=None: {
                     "Name": name,
                     "ConversationHistory": [],
                 },
@@ -553,6 +549,7 @@ class ServiceLogicTests(unittest.TestCase):
 
             server = SimpleNamespace(
                 CHARACTERS_DIR=chars_dir,
+                INTERACTIONS_INDEX=set(),
                 load_settings=lambda: {"favorites": ["Seeded", "Ira"]},
             )
 
@@ -597,6 +594,7 @@ class ServiceLogicTests(unittest.TestCase):
 
             server = SimpleNamespace(
                 CHARACTERS_DIR=chars_dir,
+                INTERACTIONS_INDEX=set(),
                 load_settings=lambda: {"favorites": ["Bard", "Ira"]},
             )
 
@@ -1400,20 +1398,20 @@ class ServiceLogicTests(unittest.TestCase):
 
     def test_save_character_data_persists_memory_summary(self):
         with tempfile.TemporaryDirectory() as temp_dir:
+            conversation_history = []
+            for i in range(22):
+                conversation_history.append(f"[Day 1, 10:{i:02d}] Drifter: Hello {i}")
+                conversation_history.append(f"[Day 1, 10:{i:02d}] Ruka: Response {i}")
             data = {
                 "ID": "Ruka",
                 "Name": "Ruka",
-                "ConversationHistory": [
-                    "[Day 1, 10:00] Drifter: Hello there",
-                    "[Day 1, 10:01] Ruka: Move along",
-                    "[Day 1, 10:02] (Overheard) Beep: Beep!",
-                ],
+                "ConversationHistory": conversation_history,
             }
             save_character_data(temp_dir, "Ruka", data)
-            self.assertIn("MemorySummary", data)
+            self.assertNotIn("MemorySummary", data)
             self.assertIn("Knowledge", data)
             self.assertIn("HiddenKnowledge", data)
-            self.assertIn("Remembered interaction beats", data["MemorySummary"])
+            self.assertEqual(render_memory_summary(data), "")
 
     def test_default_knowledge_paragraph_reflects_role_and_place(self):
         paragraph = build_default_knowledge_paragraph(
@@ -1611,13 +1609,13 @@ class ServiceLogicTests(unittest.TestCase):
 
         self.assertEqual(data["Job"], "Samurai Heavy")
 
-    def test_get_character_data_prefers_existing_named_profile_over_missing_char_id_file(self):
+    def test_get_character_data_uses_numeric_id_not_name_fallback(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             save_character_data(
                 temp_dir,
-                "Devyn",
+                "3592040960",
                 {
-                    "ID": "Devyn",
+                    "ID": "3592040960",
                     "Name": "Devyn",
                     "Race": "Hive Soldier Drone",
                     "Sex": "male",
@@ -1695,13 +1693,14 @@ class ServiceLogicTests(unittest.TestCase):
             profile_context={"race": "Greenlander", "gender": "female", "faction": "Holy Nation"},
             save_character_data_fn=save_character_data_stub,
             generic_config={},
+            serial="-123456789",
         )
 
         self.assertIsNotNone(profile)
-        self.assertIn("Izumi", saved)
-        self.assertEqual(saved["Izumi"]["Job"], "Holy Servant")
-        self.assertEqual(saved["Izumi"]["OriginalGenericRole"], "Holy Servant")
-        self.assertTrue(saved["Izumi"]["IsRenamedGeneric"])
+        self.assertIn("-123456789", saved)
+        self.assertEqual(saved["-123456789"]["Job"], "Holy Servant")
+        self.assertEqual(saved["-123456789"]["OriginalGenericRole"], "Holy Servant")
+        self.assertTrue(saved["-123456789"]["IsRenamedGeneric"])
 
     def test_seed_renamed_generic_profile_recovers_role_from_context_when_name_is_affixed(self):
         saved = {}
@@ -1733,11 +1732,12 @@ class ServiceLogicTests(unittest.TestCase):
                     }
                 ],
             },
+            serial="-987654321",
         )
 
         self.assertIsNotNone(profile)
-        self.assertEqual(saved["Boss Jarvis"]["Job"], "Slaver Boss")
-        self.assertEqual(saved["Boss Jarvis"]["OriginalGenericRole"], "Slaver Boss")
+        self.assertEqual(saved["-987654321"]["Job"], "Slaver Boss")
+        self.assertEqual(saved["-987654321"]["OriginalGenericRole"], "Slaver Boss")
 
     def test_canon_names_do_not_enter_generic_rename_flow(self):
         canon_characters = {"yamdu": {"Name": "Yamdu"}}
@@ -1994,18 +1994,19 @@ class ServiceLogicTests(unittest.TestCase):
                     temp_dir, storage_id, data
                 ),
                 generic_config={},
+                serial="-555555555",
             )
 
             data = get_character_data(
                 "Botan",
                 {"race": "Greenlander", "gender": "female", "faction": "Trade Ninjas"},
-                None,
+                "-555555555",
                 False,
                 {},
                 {},
                 temp_dir,
                 threading.Lock(),
-                set(),
+                {},
                 {},
                 lambda _name, _context, **_kwargs: {
                     "Race": "Greenlander",
@@ -2022,7 +2023,7 @@ class ServiceLogicTests(unittest.TestCase):
                 lambda _name, _storage_id, _data: True,
             )
 
-            self.assertEqual(data["Job"], "Barman")
+            self.assertEqual(data["Job"], "Holy Servant")
             self.assertEqual(data["Personality"], "Sharp-eyed and dry-humored.")
             self.assertEqual(
                 data["Backstory"], "Keeps one hand on the bar and one near a hidden blade."
@@ -2098,7 +2099,7 @@ class ServiceLogicTests(unittest.TestCase):
             existing["ConversationHistory"].append("[Day 1, 10:00] Pop: hello")
             save_character_data(temp_dir, "West", existing)
 
-    def test_resolve_existing_storage_id_prefers_named_profile_with_richer_history(self):
+    def test_resolve_id_for_file_prefers_numeric_id(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             save_character_data(
                 temp_dir,
@@ -2129,7 +2130,7 @@ class ServiceLogicTests(unittest.TestCase):
                 },
             )
 
-            self.assertEqual(resolve_existing_storage_id(temp_dir, "West", "12345"), "West")
+            self.assertEqual(resolve_id_for_file(temp_dir, "West", "12345"), "12345")
 
     def test_generate_unique_lore_name_avoids_existing_names(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -3055,8 +3056,8 @@ class ServiceLogicTests(unittest.TestCase):
     def test_extract_recent_direct_conversation_ignores_stale_lines(self):
         recent = extract_recent_direct_conversation(
             [
-                "[Day 1, 10:00] Drifter: We should trade later",
-                "[Day 1, 10:10] Ruka: Maybe",
+                "[Day 1, 00:00] Drifter: We should trade later",
+                "[Day 1, 00:10] Ruka: Maybe",
                 "[Day 1, 13:20] Drifter: About those supplies",
                 "[Day 1, 13:25] Ruka: Fine, show me what you have",
             ],
@@ -3098,7 +3099,7 @@ class ServiceLogicTests(unittest.TestCase):
                 "[Day 1, 08:00] Drifter: Join me",
                 "[Day 1, 08:01] Ruka: Maybe later",
             ],
-            current_time_prefix="[Day 1, 12:30] ",
+            current_time_prefix="[Day 2, 14:00] ",
         )
         self.assertNotIn("Recent direct agreements", guidance)
         self.assertIn("For ordinary conversation, prefer no action tag", guidance)

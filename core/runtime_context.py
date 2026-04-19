@@ -1,8 +1,6 @@
 import logging
 import os
 import threading
-import time
-from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import count
@@ -111,7 +109,6 @@ class ServerRuntime:
             CANON_CHARACTERS=load_canon_characters_file(CANON_CHARACTERS_PATH),
             GEOGRAPHY_DATA=load_geography_data(),
         )
-        self.LLM_DEBUG_LOG = os.path.join(kenshi_server_dir, "logs", "llm_debug.log")
         self.PROGRESS_LOCK = threading.Lock()
         self.THROTTLE_LOCK = threading.Lock()
         self.STATE_LOCK = threading.Lock()
@@ -119,10 +116,8 @@ class ServerRuntime:
         self.REQUEST_ID_LOCK = threading.Lock()
         self.REQUEST_ID_COUNTER = count(1)
 
-        # LRU Cache: 100 entries, 5 minute TTL
-        self.PROFILE_CACHE = OrderedDict(maxsize=100)
+        # Interactions index for fast conversation history lookup
         self.INTERACTIONS_INDEX = set()
-        self.CACHE_TTL = 300  # 5 minutes
 
         # Expose immutable config and service dependencies directly so route code
         # can keep using the same names without depending on module globals.
@@ -316,18 +311,15 @@ class ServerRuntime:
             self.call_llm,
             self.get_faction_info,
             self.GENERIC_CONFIG,
-            debug_log=self.LLM_DEBUG_LOG,
             existing_profile=existing_profile,
             request_id=request_id,
         )
 
-    def get_character_data(
-        self, name, context="", char_id=None, skip_generate=False, request_id=None
-    ):
+    def get_character_data(self, name, context="", id=None, skip_generate=False, request_id=None):
         return get_character_data_service(
             name,
             context,
-            char_id,
+            id,
             skip_generate,
             self.CANON_CHARACTERS,
             self.LIVE_CONTEXTS,
@@ -344,12 +336,11 @@ class ServerRuntime:
     def should_save_profile(self, name, storage_id, data):
         return should_save_profile_service(name, storage_id, data)
 
-    def save_character_data(self, storage_id, data):
-        save_character_data_service(
-            self.CHARACTERS_DIR, storage_id, data, debug_log=self.LLM_DEBUG_LOG
-        )
+    def save_character_data(self, storage_id, data, mode=None):
+        save_character_data_service(self.CHARACTERS_DIR, storage_id, data)
         # Update interactions index (for fast conversation history lookup)
-        if data.get("ConversationHistory"):
+        # Only add to index for direct conversations (talk/whisper), not yelling or overheard
+        if data.get("ConversationHistory") and mode in ("talk", "whisper"):
             self.INTERACTIONS_INDEX.add(storage_id)
 
     def record_event_to_history(

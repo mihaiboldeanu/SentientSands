@@ -15,6 +15,7 @@ PIPE_PATH = r"\\.\pipe\SentientSands"
 CAMPAIGNS_DIR = os.path.join(KENSHI_SERVER_DIR, "campaigns")
 NAMES_PATH = os.path.join(DATA_DIR, "names.json")
 GENERIC_NAMES_PATH = os.path.join(DATA_DIR, "generic_names.json")
+STATIC_PROFILES_PATH = os.path.join(DATA_DIR, "static_profiles.json")
 TEMPLATES_DIR = os.path.join(DATA_DIR, "templates")
 GEOGRAPHY_PATH = os.path.join(DATA_DIR, "geography.json")
 CANON_CHARACTERS_PATH = os.path.join(DATA_DIR, "canon_characters.json")
@@ -370,7 +371,7 @@ PROFILE_REGEN_MARKERS = {
 
 LLM_REQUEST_PROFILES = {
     "npc_chat": {
-        "max_tokens": 512,
+        "max_tokens": 1024,
         "temperature": 0.6,
         "top_p": 0.95,
         "top_k": 20,
@@ -384,7 +385,7 @@ LLM_REQUEST_PROFILES = {
         "enable_thinking": False,
     },
     "npc_profile": {
-        "max_tokens": 768,
+        "max_tokens": 2048,
         "temperature": 0.7,
         "top_p": 0.95,
         "top_k": 40,

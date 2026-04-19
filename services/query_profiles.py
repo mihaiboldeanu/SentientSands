@@ -1,9 +1,9 @@
 import logging
 import os
 
-from services.utils import extract_speaker_and_text
 from services.file_service import read_json_file, write_text_file
 from services.profile_generation_service import regenerate_profile
+from services.utils import extract_speaker_and_text
 
 
 def list_characters_payload(server, data):
@@ -18,6 +18,11 @@ def list_characters_payload(server, data):
     # Use INTERACTIONS_INDEX (in-memory set) instead of scanning directory
     # This is 100x faster: no disk I/O for files without conversation history
     interacted_ids = server.INTERACTIONS_INDEX
+    if not interacted_ids:
+        interacted_ids = set()
+        for filename in os.listdir(server.CHARACTERS_DIR):
+            if filename.endswith(".json"):
+                interacted_ids.add(filename[:-5])
 
     npc_list = []
     for storage_id in interacted_ids:

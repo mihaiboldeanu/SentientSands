@@ -12,7 +12,6 @@ from services.utils import (
     dedupe_actions,
 )
 
-
 IGNORED_RESPONSE_PREFIXES = [
     "thought:",
     "thinking:",
@@ -96,7 +95,7 @@ def _extract_yell_speaker_tags(content):
                     val = int(judgment_match.group(0))
                     speaker_judgments[speaker] = max(-5, min(5, val))
                 except Exception:
-                    pass
+                    logging.debug("Failed to parse judgment value for %s", speaker)
     return dedupe_actions(per_speaker_actions), speaker_judgments
 
 
@@ -135,7 +134,7 @@ def _extract_global_actions_and_judgment(content, mode, primary_data):
                     global_judgment = max(-5, min(5, int(j_str)))
                     logging.info(f"RELATION: Interaction judged as {global_judgment}")
                 except Exception:
-                    pass
+                    logging.debug("Failed to parse global judgment value: %s", j_val)
 
         matched = resolve_parse_alias(keyword)
         if not matched:
@@ -184,7 +183,10 @@ def _filter_yell_line(line, player_name, name_to_id):
     if actor_name.lower() == player_name.lower():
         logging.info("Hallucination Filter: Discarded LLM attempt to speak as %s", player_name)
         return []
-    full_actor = name_to_id.get(actor_name, actor_name)
+    # Create reverse lookup: id -> name
+    id_to_name = {v: k for k, v in name_to_id.items()}
+    # If actor_name is a numeric ID, look up the name
+    full_actor = id_to_name.get(actor_name, actor_name)
     return [f"{full_actor}: {actor_speech}"]
 
 
@@ -235,12 +237,15 @@ def _extract_multi_speaker_submatches(line, player_name, name_to_id):
     if not sub_matches:
         return None
 
+    # Create reverse lookup: id -> name
+    id_to_name = {v: k for k, v in name_to_id.items()}
     filtered = []
     for actor, speech in sub_matches:
         actor_clean = actor.strip()
         if actor_clean.lower() == player_name.lower():
             continue
-        full_actor = name_to_id.get(actor_clean, actor_clean)
+        # If actor_clean is a numeric ID, look up the name
+        full_actor = id_to_name.get(actor_clean, actor_clean)
         filtered.append(f"{full_actor}: {speech.strip()}")
     return filtered
 

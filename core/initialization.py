@@ -181,8 +181,6 @@ def seed_interactions_index(server):
     if not characters_dir or not os.path.exists(characters_dir):
         return
 
-    import os
-
     interacted_count = 0
     for filename in os.listdir(characters_dir):
         if not filename.endswith(".json"):
@@ -197,7 +195,7 @@ def seed_interactions_index(server):
                 server.INTERACTIONS_INDEX.add(storage_id)
                 interacted_count += 1
         except Exception:
-            pass
+            logging.exception("Failed to load character file for interaction index: %s", filename)
     logging.info(f"SEED: Loaded {interacted_count} interactions from disk into index.")
 
 

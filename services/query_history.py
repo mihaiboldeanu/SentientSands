@@ -4,11 +4,11 @@ import re
 import textwrap
 
 from services.file_service import read_json_file, read_text_lines
+from services.profile_factory import build_profile_path
 from services.profile_identity_service import (
-    build_character_profile_path,
     extract_id_from_context,
     prune_live_contexts,
-    resolve_existing_storage_id,
+    resolve_id_for_file,
     upsert_live_context,
 )
 from services.utils import normalize_profile_lookup
@@ -158,20 +158,31 @@ def get_context_payload(server):
 def _resolve_history_character_data(server, data):
     npc_name = data.get("npc", data.get("name", "Someone"))
     clean_npc_name = npc_name.split("|")[0] if "|" in npc_name else npc_name
+    npc_id_token = (
+        npc_name.split("|")[1] if "|" in npc_name and len(npc_name.split("|")) > 1 else None
+    )
     context = data.get("context", "")
     request_id = data.get("request_id") or getattr(server, "new_request_id", lambda *_: None)(
         "history"
     )
 
-    char_id = extract_id_from_context(context)
-    if not char_id:
-        live_ctx = (
-            server.LIVE_CONTEXTS.get(clean_npc_name, {}) if hasattr(server, "LIVE_CONTEXTS") else {}
-        )
-        char_id = live_ctx.get("storage_id") or live_ctx.get("id")
+    id = extract_id_from_context(context)
+    if not id or not str(id).lstrip("-").isdigit():
+        if npc_id_token:
+            id = npc_id_token
+        else:
+            live_ctx = (
+                server.LIVE_CONTEXTS.get(clean_npc_name, {})
+                if hasattr(server, "LIVE_CONTEXTS")
+                else {}
+            )
+            raw_id = live_ctx.get("storage_id") or live_ctx.get("id")
+            from services.profile_identity_service import _extract_numeric_id
 
-    storage_id = resolve_existing_storage_id(server.CHARACTERS_DIR, clean_npc_name, char_id)
-    direct_path = build_character_profile_path(server.CHARACTERS_DIR, storage_id)
+            id = _extract_numeric_id(raw_id)
+
+    storage_id = resolve_id_for_file(server.CHARACTERS_DIR, clean_npc_name, id)
+    direct_path = build_profile_path(server.CHARACTERS_DIR, storage_id)
 
     char_data = None
     if os.path.exists(direct_path):
@@ -181,7 +192,7 @@ def _resolve_history_character_data(server, data):
         char_data = server.get_character_data(
             clean_npc_name,
             context,
-            char_id=char_id,
+            id=id,
             request_id=request_id,
         )
 

@@ -3,6 +3,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from config import DEFAULT_NPC_PROFILE_TEMPLATE
 from services.chat_history_service import load_character_profile
 from services.profile_identity_service import (
     can_join_group_interaction,
@@ -11,7 +12,6 @@ from services.profile_identity_service import (
     register_primary_live_context,
 )
 from services.profile_store import get_profile_file_status
-from config import DEFAULT_NPC_PROFILE_TEMPLATE
 
 
 @dataclass
@@ -35,18 +35,38 @@ def _build_local_context_getter(
     def get_local_context_and_id(target_name):
         clean_target = target_name.split("|")[0] if "|" in target_name else target_name
         if clean_target == primary_npc:
+            logging.debug(f"GET_LOCAL_CONTEXT: {clean_target} == primary_npc -> id={primary_id}")
             return context, primary_id
 
         for npc in nearby_data:
             npc_name = npc.get("name", "")
             clean_name = npc_name.split("|")[0] if "|" in npc_name else npc_name
             if clean_name == clean_target:
-                return json.dumps(npc), (npc.get("storage_id") or npc.get("id"))
+                raw_id = npc.get("id") or npc.get("storage_id")
+                from services.utils import meaningful_id
+
+                npc_id = meaningful_id(raw_id) if raw_id else ""
+                logging.info(
+                    f"GET_LOCAL_CONTEXT: {clean_target} found in nearby_data -> id={npc_id}"
+                )
+                return json.dumps(npc), npc_id
 
         if clean_target in live_contexts:
             cached = live_contexts[clean_target]
-            return json.dumps(cached), (cached.get("storage_id") or cached.get("id"))
+            raw_cached_id = cached.get("id") or cached.get("storage_id")
+            from services.utils import meaningful_id
 
+            cached_id = meaningful_id(raw_cached_id) if raw_cached_id else ""
+            logging.info(
+                f"GET_LOCAL_CONTEXT (live_ctx): {clean_target} "
+                f"found in live_contexts -> id={cached_id}"
+            )
+            return json.dumps(cached), cached_id
+
+        logging.warning(
+            f"GET_LOCAL_CONTEXT: {clean_target} -> id=None "
+            "(not found in nearby_data or live_contexts)"
+        )
         return "", None
 
     return get_local_context_and_id
@@ -70,13 +90,24 @@ def _build_listeners(server, primary_npc, player_name, mode, nearby_data):
         elif mode == "yell" and dist <= yell_radius:
             npcs_in_radius.append(name)
 
+    # DEBUG: Log nearby_data format
+    if nearby_data and mode == "yell":
+        logging.info(f"NEARBY_DATA: {[(n.get('name'), n.get('id')) for n in nearby_data[:5]]}")
+        logging.info(f"NPCS_IN_RADIUS: {npcs_in_radius}")
+
     raw_listeners = list(set([primary_npc] + npcs_in_radius))
     listeners = []
     for listener in raw_listeners:
         clean_listener = listener.split("|")[0] if "|" in listener else listener
+        # Ensure we're using the name, not a numeric ID
+        if clean_listener.isdigit():
+            logging.warning(
+                f"Numeric ID found as listener name: {clean_listener} - this should be a name!"
+            )
         if clean_listener not in listeners:
             listeners.append(clean_listener)
     npcs = listeners if mode == "yell" else [primary_npc]
+    logging.info(f"BUILT_LISTENERS: mode={mode}, listeners={listeners}, npcs={npcs}")
     return listeners, npcs
 
 
@@ -101,7 +132,7 @@ def _load_listener_profiles(
                 name,
                 get_local_context_and_id,
                 allow_generation=(name in rich_profile_names),
-                char_id=cid,
+                id=cid,
                 request_id=request_id,
             )
         except Exception as exc:
@@ -163,7 +194,7 @@ def prepare_chat_participants(server, request):
         )
 
     live_ctx = server.LIVE_CONTEXTS.get(request.primary_npc, {})
-    primary_id = request.primary_id or live_ctx.get("id")
+    primary_id = request.primary_id or live_ctx.get("storage_id") or live_ctx.get("id")
     listeners, npcs = _build_listeners(
         server,
         request.primary_npc,

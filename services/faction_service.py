@@ -35,7 +35,8 @@ def get_faction_info(faction_name):
                 break
 
     if meta:
-        leader_part = f" (Led by {meta['Leader']})" if meta.get("Leader") else ""
+        leader = meta.get("Leader")
+        leader_part = f" (Led by {leader})" if leader and leader != "None" else ""
         return f"{clean_name}{leader_part}: {meta['Desc']}"
 
     return f"{faction_name}: A minor or specialized group in the wasteland."

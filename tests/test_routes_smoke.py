@@ -22,10 +22,12 @@ else:
     register_data_routes = None
     register_identity_routes = None
 
-from services.mission_service import apply_mission_actions
-from services.mission_service import create_mission
-from services.mission_service import format_mission_brief
-from services.mission_service import get_active_mission_for_npc
+from services.mission_service import (
+    apply_mission_actions,
+    create_mission,
+    format_mission_brief,
+    get_active_mission_for_npc,
+)
 
 
 class _DummyLogger:
@@ -178,11 +180,11 @@ class FakeRuntime:
             "Relation": 0,
         }
 
-    def get_character_data(self, name, context="", char_id=None, skip_generate=False):
+    def get_character_data(self, name, context="", id=None, skip_generate=False):
         clean = name.split("|")[0]
         data = self.character_store.setdefault(clean, self._default_character(clean))
-        if char_id and not data.get("ID"):
-            data["ID"] = char_id
+        if id and not data.get("ID"):
+            data["ID"] = id
         if skip_generate:
             return data
         return data
@@ -207,17 +209,6 @@ class FakeRuntime:
         request_id=None,
     ):
         self.EVENT_HISTORY.append(f"[{etype}] {actor}->{target}: {msg}")
-
-    def get_character_data(
-        self, name, context="", char_id=None, skip_generate=False, request_id=None
-    ):
-        clean = name.split("|")[0]
-        data = self.character_store.setdefault(clean, self._default_character(clean))
-        if char_id and not data.get("ID"):
-            data["ID"] = char_id
-        if skip_generate:
-            return data
-        return data
 
     def get_current_time_prefix(self):
         return "[Day 1, 10:00] "

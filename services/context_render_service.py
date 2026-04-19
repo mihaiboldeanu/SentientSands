@@ -18,6 +18,7 @@ from services.lore_geography_service import (
     load_geography_data,
 )
 from services.lore_knowledge_service import build_faction_lore_summary
+from services.memory_service import render_memory_summary
 from services.utils import clean_memory_line, clip_text, extract_environment_fields, format_distance
 
 _MAJOR_FACTIONS = None
@@ -831,7 +832,7 @@ def build_memory_prompt_sections(data, raw_line_limit=None):
     if raw_line_limit is None:
         raw_line_limit = int(CHAT_CONFIG.get("npc_profile_history_lines", 8))
     history = data.get("ConversationHistory", [])
-    summary = data.get("MemorySummary", "").strip()
+    summary = render_memory_summary(data)
 
     sections = {"summary": "", "recent": ""}
     if summary:

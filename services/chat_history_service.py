@@ -13,17 +13,23 @@ def load_character_profile(
     get_local_context_and_id,
     *,
     allow_generation,
-    char_id=None,
+    id=None,
     request_id=None,
 ):
     if name in char_datas:
         return char_datas[name]
+
+    # ID TRACKING: Log when loading profile for chat
+    from services.utils import log_id_tracking
+
     ctx, local_id = get_local_context_and_id(name)
-    resolved_id = char_id if char_id else local_id
+    resolved_id = id if id else local_id
+    log_id_tracking(name, resolved_id, "CHAT_LOAD", context=request_id or "")
+
     char_datas[name] = server.get_character_data(
         name,
         ctx,
-        char_id=resolved_id,
+        id=resolved_id,
         skip_generate=not allow_generation,
         request_id=request_id,
     )
@@ -48,9 +54,20 @@ def _ensure_listener_profile(
     )
 
 
-def _build_history_lines(primary_npc, content, actions):
+def _build_history_lines(primary_npc, content, actions, name_to_id=None):
+    # Create reverse lookup: id -> name
+    id_to_name = {v: k for k, v in (name_to_id or {}).items()}
+
+    def normalize_speaker(line):
+        """Replace numeric ID speakers with their names"""
+        speaker, speech = split_speaker_line(line)
+        if speaker and speaker.isdigit() and speaker in id_to_name:
+            return f"{id_to_name[speaker]}: {speech}"
+        return line
+
     if "\n" not in content:
         history_line = content if ":" in content else f"{primary_npc}: {content}"
+        history_line = normalize_speaker(history_line)
         history_entry = history_line
         if actions:
             history_entry += f" {' '.join(actions)}"
@@ -62,6 +79,7 @@ def _build_history_lines(primary_npc, content, actions):
         history_line = line.strip()
         if ":" not in history_line:
             history_line = f"{primary_npc}: {history_line}"
+        history_line = normalize_speaker(history_line)
         if index == len(content_lines) - 1 and actions:
             history_line += f" {' '.join(actions)}"
         history_lines.append(history_line)
@@ -138,7 +156,7 @@ def _record_chat_events(
         )
 
 
-def _save_listener_profile(server, name, char_data, request_id=None):
+def _save_listener_profile(server, name, char_data, mode=None, request_id=None):
     storage_id = char_data.get("ID", name)
     has_history = len(char_data.get("ConversationHistory", [])) > 0
     if char_data.get("_transient") and not has_history:
@@ -150,7 +168,8 @@ def _save_listener_profile(server, name, char_data, request_id=None):
         )
         return
     if server.should_save_profile(name, storage_id, char_data):
-        server.save_character_data(storage_id, char_data)
+        # Only add to INTERACTIONS_INDEX for direct conversations (talk/whisper), not yelling
+        server.save_character_data(storage_id, char_data, mode=mode)
 
 
 def persist_chat_history(
@@ -166,7 +185,9 @@ def persist_chat_history(
     actions,
     get_local_context_and_id,
     rich_profile_names,
+    mode=None,
     request_id=None,
+    name_to_id=None,
 ):
     time_prefix = server.get_current_time_prefix()
     player_faction = server.PLAYER_CONTEXT.get("faction", "None")
@@ -181,7 +202,7 @@ def persist_chat_history(
         request_id=request_id,
     )
 
-    history_lines = _build_history_lines(primary_npc, content, actions)
+    history_lines = _build_history_lines(primary_npc, content, actions, name_to_id)
     _record_chat_events(
         server,
         history_lines,
@@ -221,7 +242,7 @@ def persist_chat_history(
                     request_id=request_id,
                 )
             trim_history(char_datas[name])
-            _save_listener_profile(server, name, char_datas[name], request_id=request_id)
+            _save_listener_profile(server, name, char_datas[name], mode=mode, request_id=request_id)
         except Exception as exc:
             logging.error(
                 "[%s] CHAT HISTORY PERSIST FAILED for listener %s: %s",

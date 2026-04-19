@@ -226,11 +226,26 @@ class LLMService:
         last_error = None
         for attempt in range(3):
             try:
-                if self.debug_logger:
-                    self.debug_logger.debug(
-                        "LLM REQUEST [%s] to %s (Payload omitted for security)",
+                logging.info(
+                    "LLM [%s] request_type=%s model=%s attempt=%d url=%s messages=%d payload_keys=%s",
+                    provider_name,
+                    request_type,
+                    model_entry.get("model", "?"),
+                    attempt + 1,
+                    target["url"],
+                    len(payload.get("messages", [])),
+                    list(payload.keys()),
+                )
+                for i, msg in enumerate(payload.get("messages", [])):
+                    role = msg.get("role", "?")
+                    content = str(msg.get("content", ""))
+                    logging.info(
+                        "LLM [%s] msg[%d] role=%s content_len=%d preview=%s",
                         provider_name,
-                        target["url"],
+                        i,
+                        role,
+                        len(content),
+                        content[:300].replace("\n", " ") if len(content) > 300 else content,
                     )
                 start_time = time.time()
                 response = requests.post(target["url"], headers=headers, json=payload, timeout=120)
@@ -238,9 +253,16 @@ class LLMService:
 
                 if response.status_code == 200:
                     logging.info("API Success in %.1fs (Attempt %s)", elapsed, attempt + 1)
-                    return _parse_success_response(
+                    result = _parse_success_response(
                         response, current_model_key, debug_logger=self.debug_logger
                     )
+                    logging.info(
+                        "LLM [%s] response text_len=%d preview=%s",
+                        provider_name,
+                        len(result) if result else 0,
+                        (result or "")[:500].replace("\n", " "),
+                    )
+                    return result
 
                 if response.status_code == 401 and provider_name == "player2":
                     last_error = "API ERROR 401: Unauthorized - attempting local token refresh"
@@ -269,6 +291,13 @@ class LLMService:
                 if attempt < 2:
                     time.sleep(1)
 
+        logging.warning(
+            "LLM [%s] ALL %d ATTEMPTS FAILED for request_type=%s, last_error=%s",
+            provider_name,
+            3,
+            request_type,
+            last_error or "unknown",
+        )
         return None
 
     def refresh_player2_session(self, log_success=False):

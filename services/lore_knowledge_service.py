@@ -178,6 +178,15 @@ def _build_faction_public_knowledge_text(faction, levels, seed=None):
         if practical:
             knowledge_parts.append(practical)
 
+    relations = faction.get("relations", {})
+    if relations:
+        relation_lines = []
+        for rel_key, rel_text in relations.items():
+            display_name = FACTION_DISPLAY_MAP.get(rel_key, rel_key.replace("_", " ").title())
+            relation_lines.append(f"{display_name}: {rel_text}")
+        if relation_lines:
+            knowledge_parts.append("; ".join(relation_lines))
+
     return _join_lore_fragments(knowledge_parts)
 
 

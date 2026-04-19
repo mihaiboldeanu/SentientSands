@@ -55,7 +55,6 @@ class PromptBundle:
     history_message_count: int
     messages: list[dict[str, str]]
     debug_log: str
-    debug_short_log: str
     debug_enabled: bool
 
 
@@ -64,7 +63,7 @@ def _resolve_display_name(raw_name, data_obj):
 
 
 def _merge_mission_giver_profile(data_obj, live_ctx, generic_config=None):
-    from services.profile_identity_service import resolve_effective_job, resolve_job_source
+    from services.profile_identity_service import resolve_job_source
 
     profile = dict(data_obj or {})
     live_ctx = live_ctx or {}
@@ -82,27 +81,22 @@ def _merge_mission_giver_profile(data_obj, live_ctx, generic_config=None):
         if value not in (None, "", []):
             profile[dst_key] = value
 
-    live_job = resolve_job_source(
-        live_ctx.get("job", "None"),
-        live_ctx.get("role", "None"),
-        live_ctx.get("title", "None"),
-    )
-    effective_job = (
-        live_job
-        if str(live_job or "").strip() not in ("", "None", "Unknown")
-        else profile.get("Job", "None")
-    )
-    profile["Job"] = resolve_effective_job(
-        profile.get("Name", ""),
-        explicit_job=effective_job,
-        original_generic_role=profile.get(
-            "OriginalGenericRole", live_ctx.get("original_generic_role", "")
-        ),
-        generic_config=generic_config,
-        is_renamed_generic=bool(
-            profile.get("IsRenamedGeneric", live_ctx.get("is_renamed_generic"))
-        ),
-    )
+    # For renamed generics, OriginalGenericRole protects against poisoned live context
+    is_renamed = profile.get("IsRenamedGeneric")
+    profile_original_role = profile.get("OriginalGenericRole", "")
+    if is_renamed and profile_original_role:
+        profile["Job"] = profile_original_role
+    else:
+        live_job = resolve_job_source(
+            live_ctx.get("job", "None"),
+            live_ctx.get("role", "None"),
+            live_ctx.get("title", "None"),
+        )
+        profile["Job"] = (
+            live_job
+            if str(live_job or "").strip() not in ("", "None", "Unknown")
+            else profile.get("Job", "None")
+        )
     if isinstance(live_ctx.get("inventory"), list):
         profile["inventory"] = live_ctx.get("inventory")
     return profile
@@ -597,6 +591,26 @@ def build_chat_prompt_policy(
     if is_animal:
         return _build_animal_chat_policy(primary_display_name, primary_race)
 
+    # STATIC PROFILE CONSTRAINT: Inject speech style restrictions for LLM
+    speech_style = primary_data.get("SpeechStyle")
+    static_constraints = ""
+    if speech_style == "COLLECTIVE":
+        static_constraints = (
+            "\n[CRITICAL SPEECH CONSTRAINT]\n"
+            "You are a node in a hive mind. "
+            "You MUST speak in the first-person plural ('We', 'Us', 'Our') "
+            "at all times. Your tone must be monotone, "
+            "devoid of individuality, and strictly obedient to the Hive."
+        )
+    elif speech_style == "BROKEN":
+        static_constraints = (
+            "\n[CRITICAL SPEECH CONSTRAINT]\n"
+            "You are a primitive, savage entity. "
+            "Your speech MUST be broken, guttural, and minimal. "
+            "Use short, fragmented phrases and avoid "
+            "complex grammar or sophisticated vocabulary."
+        )
+
     can_offer_mission = _can_offer_mission(
         mode,
         primary_npc,
@@ -634,6 +648,11 @@ def build_chat_prompt_policy(
             primary_mission,
             mission_created_this_turn,
         )
+
+    # Append static constraints to the response notes to ensure the LLM follows them
+    if static_constraints:
+        response_notes += static_constraints
+
     npc_prompt_factions = _collect_npc_prompt_factions(
         server.PLAYER_CONTEXT,
         [char_datas.get(name) for name in npcs],
@@ -922,6 +941,5 @@ def build_chat_prompt_bundle(server, request, participants):
         history_message_count=len(history_messages),
         messages=_build_chat_messages(rich_prompt, history_messages, full_player_entry),
         debug_log=os.path.join(server.KENSHI_SERVER_DIR, "logs", "llm_debug.log"),
-        debug_short_log=os.path.join(server.KENSHI_SERVER_DIR, "logs", "llm_debug_short.log"),
         debug_enabled=debug_enabled,
     )

@@ -55,7 +55,6 @@ class CharacterSnapshot:
     faction_rules: str = ""
     hidden_knowledge: str = ""
     conversation_history: list[str] = field(default_factory=list)
-    memory_summary: str = ""
     memories: dict[str, Any] = field(default_factory=dict)
     relation: int = 0
     needs_profile_generation: bool = False
@@ -93,7 +92,6 @@ class CharacterSnapshot:
             "FactionRules",
             "HiddenKnowledge",
             "ConversationHistory",
-            "MemorySummary",
             "memories",
             "Relation",
             "NeedsProfileGeneration",
@@ -130,7 +128,6 @@ class CharacterSnapshot:
             faction_rules=clean_string(raw.get("FactionRules")),
             hidden_knowledge=clean_string(raw.get("HiddenKnowledge")),
             conversation_history=normalize_list_value(raw.get("ConversationHistory")),
-            memory_summary=clean_string(raw.get("MemorySummary")),
             memories=normalize_dict_value(raw.get("memories")),
             relation=coerce_int(raw.get("Relation")),
             needs_profile_generation=bool(raw.get("NeedsProfileGeneration")),
@@ -163,8 +160,7 @@ class CharacterSnapshot:
             "Knowledge": self.knowledge,
             "FactionRules": self.faction_rules,
             "HiddenKnowledge": self.hidden_knowledge,
-            "ConversationHistory": list(self.conversation_history),
-            "MemorySummary": self.memory_summary,
+        "ConversationHistory": list(self.conversation_history),
             "Relation": self.relation,
         }
         if self.memories:
@@ -252,7 +248,8 @@ class MissionRecord:
             description=clean_string(raw.get("description")),
             requested_items=[
                 normalize_dict_value(entry)
-                for entry in normalize_list_value(raw.get("requested_items"))
+                for entry in (raw.get("requested_items") or [])
+                if isinstance(entry, (dict, list))
             ],
             requested_cats=coerce_int(raw.get("requested_cats")),
             paid_cats=coerce_int(raw.get("paid_cats")),
@@ -407,10 +404,11 @@ def normalize_world_state_record(value: Any) -> WorldStateRecord:
 def normalize_mission_state(state: Any) -> dict[str, Any]:
     payload = normalize_dict_value(state)
     payload["version"] = coerce_int(payload.get("version"), MISSION_STATE_VERSION)
-    payload["missions"] = [
-        _normalize_mission_record(entry).to_dict()
-        for entry in normalize_list_value(payload.get("missions"))
-    ]
+    missions_raw = payload.get("missions") or []
+    if isinstance(missions_raw, list):
+        payload["missions"] = [_normalize_mission_record(entry).to_dict() for entry in missions_raw]
+    else:
+        payload["missions"] = []
     return payload
 
 

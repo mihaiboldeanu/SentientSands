@@ -1,6 +1,7 @@
 import unittest
-from unittest.mock import patch, MagicMock
-from services.profile_identity_service import generate_unique_lore_name, _MarkovNameGenerator
+from unittest.mock import patch
+
+from services.profile_identity_service import _MarkovNameGenerator, generate_unique_lore_name
 
 
 class TestMarkovNaming(unittest.TestCase):

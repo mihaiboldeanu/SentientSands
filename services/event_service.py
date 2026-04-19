@@ -149,7 +149,7 @@ def _append_global_event_log(get_campaign_dir, event_text, capture_summary, requ
         logging.info(prefix + f"{capture_summary} | status=stored")
         logging.info(prefix + f"EVENT: {event_text}")
     except Exception:
-        pass
+        logging.exception("Failed to store global event: %s", capture_summary)
 
 
 def _log_event_status(capture_summary, status, request_id=None):
@@ -230,7 +230,7 @@ def _extract_event_location(event_line):
         if len(parts) > 1:
             return parts[1].split(":")[0].strip()
     except Exception:
-        pass
+        logging.debug("Failed to extract event location from: %s", event_line)
     return "Unknown Region"
 
 

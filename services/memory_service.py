@@ -35,12 +35,25 @@ def _normalize_memory_codes(values, code_map):
     return normalized
 
 
+def render_memory_summary(data):
+    if isinstance(data, dict):
+        bullets = []
+        memories = data.get("memories")
+        if isinstance(memories, dict):
+            bullets = memories.get("summary_bullets", [])
+        if bullets:
+            cleaned = [clip_text(bullet, 220) for bullet in bullets]
+            cleaned = [b for b in cleaned if b]
+            if cleaned:
+                return "Remembered interaction beats:\n" + "\n".join(f"- {b}" for b in cleaned)
+        legacy = data.get("MemorySummary", "")
+        if legacy:
+            return legacy
+    return ""
+
+
 def _render_summary_bullets(bullets):
-    cleaned = [clip_text(bullet, 220) for bullet in bullets or []]
-    cleaned = [bullet for bullet in cleaned if bullet]
-    if not cleaned:
-        return ""
-    return "Remembered interaction beats:\n" + "\n".join(f"- {bullet}" for bullet in cleaned)
+    return render_memory_summary({"memories": {"summary_bullets": bullets}})
 
 
 def _build_memory_prompt(server, name, char_data, chunk_lines, existing_summary="", compact=False):
@@ -213,8 +226,6 @@ def maybe_rollup_character_memory(server, name, char_data, request_id=None):
             )
 
     memories["summary_cursor"] = summary_cursor
-    if memories.get("summary_bullets"):
-        char_data["MemorySummary"] = _render_summary_bullets(memories["summary_bullets"])
     if memories.get("short_term") or memories.get("long_term"):
         char_data["memories"] = memories
     elif "memories" in char_data:

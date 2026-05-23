@@ -19,7 +19,6 @@ def load_character_profile(
     if name in char_datas:
         return char_datas[name]
 
-    # ID TRACKING: Log when loading profile for chat
     from services.utils import log_id_tracking
 
     ctx, local_id = get_local_context_and_id(name)
@@ -36,49 +35,21 @@ def load_character_profile(
     return char_datas[name]
 
 
-def _ensure_listener_profile(
-    server,
-    char_datas,
-    name,
-    get_local_context_and_id,
-    allow_generation,
-    request_id=None,
-):
-    load_character_profile(
-        server,
-        char_datas,
-        name,
-        get_local_context_and_id,
-        allow_generation=allow_generation,
-        request_id=request_id,
-    )
-
-
 def _build_history_lines(primary_npc, content, actions, name_to_id=None):
-    # Create reverse lookup: id -> name
     id_to_name = {v: k for k, v in (name_to_id or {}).items()}
 
     def normalize_speaker(line):
-        """Replace numeric ID speakers with their names"""
         speaker, speech = split_speaker_line(line)
         if speaker and speaker.isdigit() and speaker in id_to_name:
             return f"{id_to_name[speaker]}: {speech}"
         return line
 
-    if "\n" not in content:
-        history_line = content if ":" in content else f"{primary_npc}: {content}"
-        history_line = normalize_speaker(history_line)
-        history_entry = history_line
-        if actions:
-            history_entry += f" {' '.join(actions)}"
-        return [history_entry]
-
-    content_lines = [line for line in content.split("\n") if line.strip()]
     history_lines = []
+    content_lines = [line.strip() for line in str(content or "").splitlines() if line.strip()]
+    if not content_lines:
+        content_lines = ["..."]
     for index, line in enumerate(content_lines):
-        history_line = line.strip()
-        if ":" not in history_line:
-            history_line = f"{primary_npc}: {history_line}"
+        history_line = line if ":" in line else f"{primary_npc}: {line}"
         history_line = normalize_speaker(history_line)
         if index == len(content_lines) - 1 and actions:
             history_line += f" {' '.join(actions)}"
@@ -133,29 +104,6 @@ def _append_listener_history(char_data, player_line, history_lines, time_prefix,
         append_history_line(char_data, f"{time_prefix}{overheard_tag}{history_line}")
 
 
-def _record_chat_events(
-    server,
-    history_lines,
-    primary_npc,
-    player_name,
-    char_datas,
-    primary_faction,
-    player_faction,
-    request_id=None,
-):
-    for history_line in history_lines:
-        _record_response_event(
-            server,
-            history_line,
-            primary_npc,
-            player_name,
-            char_datas,
-            primary_faction,
-            player_faction,
-            request_id=request_id,
-        )
-
-
 def _save_listener_profile(server, name, char_data, mode=None, request_id=None):
     storage_id = char_data.get("ID", name)
     has_history = len(char_data.get("ConversationHistory", [])) > 0
@@ -203,25 +151,26 @@ def persist_chat_history(
     )
 
     history_lines = _build_history_lines(primary_npc, content, actions, name_to_id)
-    _record_chat_events(
-        server,
-        history_lines,
-        primary_npc,
-        player_name,
-        char_datas,
-        primary_faction,
-        player_faction,
-        request_id=request_id,
-    )
+    for history_line in history_lines:
+        _record_response_event(
+            server,
+            history_line,
+            primary_npc,
+            player_name,
+            char_datas,
+            primary_faction,
+            player_faction,
+            request_id=request_id,
+        )
     for name in listeners:
         try:
             allow_generation = name in (rich_profile_names or set())
-            _ensure_listener_profile(
+            load_character_profile(
                 server,
                 char_datas,
                 name,
                 get_local_context_and_id,
-                allow_generation,
+                allow_generation=allow_generation,
                 request_id=request_id,
             )
             _append_listener_history(
@@ -251,6 +200,3 @@ def persist_chat_history(
                 exc,
             )
             logging.debug(traceback.format_exc())
-
-
-__all__ = ["load_character_profile", "persist_chat_history"]

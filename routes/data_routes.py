@@ -71,6 +71,8 @@ def handle_web_command(server, data):
     server.send_to_pipe(cmd)
     logging.info("WEB_CMD: Relayed command: %s", cmd)
     return {"status": "ok"}, 200
+
+
 def register_data_routes(app, server):
     @app.route("/synthesize", methods=["POST"])
     def manual_synthesize_route():

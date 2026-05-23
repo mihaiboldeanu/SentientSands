@@ -1,14 +1,13 @@
 import json
 import logging
 import os
-import time
-from contextlib import contextmanager
 from typing import Any
 
 from config import (
-    CHARACTER_PROFILE_CONFIG,
     MEMORY_LIMITS,
     NONE_VALUE,
+    PLACEHOLDER_BACKSTORIES,
+    PLACEHOLDER_PERSONALITIES,
     UNKNOWN,
 )
 from services.domain_records import normalize_character_record
@@ -20,21 +19,16 @@ from services.lore_knowledge_service import (
 )
 from services.profile_factory import (
     build_profile_path,
-    resolve_id_for_file,
+    resolve_id,
 )
 from services.profile_identity_service import (
-    PLACEHOLDER_BACKSTORIES,
-    PLACEHOLDER_PERSONALITIES,
     is_animal_entity,
-    is_renamed_generic_profile,
+    preserve_canonical_profile_identity,
     relation_from_context,
-    resolve_job_source,
-    resolve_original_generic_role,
 )
 from services.utils import first_meaningful_value
 
 MAX_CONVERSATION_HISTORY = MEMORY_LIMITS["max_conversation_history"]
-PROFILE_GENERATION_TIMEOUT = CHARACTER_PROFILE_CONFIG["profile_generation_timeout_seconds"]
 
 
 def save_character_data(characters_dir, id, data, debug_log=None):
@@ -66,7 +60,7 @@ def save_character_data(characters_dir, id, data, debug_log=None):
 
 
 def get_profile_file_status(characters_dir: str, name: Any, id: Any = None) -> dict[str, Any]:
-    storage_id = resolve_id_for_file(characters_dir, name, id)
+    storage_id = resolve_id(name, id)
     path = build_profile_path(characters_dir, storage_id)
     data = (
         read_json_file(path, default=None, log_label=f"profile-status:{storage_id}")
@@ -82,9 +76,7 @@ def get_profile_file_status(characters_dir: str, name: Any, id: Any = None) -> d
     }
 
 
-def should_save_profile(name, storage_id, data):
-    del storage_id  # API kept for compatibility
-
+def should_save_profile(name, data):
     if not name or name in (UNKNOWN, "Someone"):
         return False
     if is_animal_entity(name, (data or {}).get("Race", "")):
@@ -108,10 +100,8 @@ def _prepare_data_for_save(data: dict[str, Any]) -> None:
     if isinstance(history, list) and len(history) > MAX_CONVERSATION_HISTORY:
         data["ConversationHistory"] = history[-MAX_CONVERSATION_HISTORY:]
 
-    data.setdefault("FactionRules", "")
-    data.setdefault("CommonKnowledge", "")
-    data.setdefault("RegionalKnowledge", "")
-    data.setdefault("FactionKnowledge", "")
+    for field in ("FactionRules", "CommonKnowledge", "RegionalKnowledge", "FactionKnowledge"):
+        data.setdefault(field, "")
     data.setdefault("RoleKnowledge", "")
     data.setdefault(
         "Knowledge",
@@ -173,9 +163,14 @@ def _apply_canonical_patch(data, canonical, ctx_data, name):
             data[key] = canonical[key]
 
 
-def prepare_existing_character_data(data, name, id, ctx_data, canon_characters):
-    del id  # kept for signature symmetry
-
+def prepare_existing_character_data(
+    data,
+    name,
+    ctx_data,
+    canon_characters,
+    *,
+    generic_config=None,
+):
     lower_name = name.lower()
     canon_profile = canon_characters.get(lower_name) if canon_characters else None
     needs_save = False
@@ -209,25 +204,24 @@ def prepare_existing_character_data(data, name, id, ctx_data, canon_characters):
     data.setdefault("OriginalGenericRole", "")
     data.setdefault("IsRenamedGeneric", False)
 
-    is_renamed_generic = is_renamed_generic_profile(data)
-    canonical_role = resolve_original_generic_role(
-        name,
-        data.get("OriginalGenericRole", ""),
-        is_renamed_generic=is_renamed_generic,
-    )
-    if canonical_role and canonical_role != data.get("OriginalGenericRole", ""):
-        data["OriginalGenericRole"] = canonical_role
+    repaired = preserve_canonical_profile_identity(data, ctx_data, generic_config=generic_config)
+    for field in ("OriginalGenericRole", "IsRenamedGeneric", "Job"):
+        if repaired.get(field) != data.get(field):
+            data[field] = repaired.get(field)
+            needs_save = True
+
+    for field, missing_values, incoming in (
+        ("Race", {UNKNOWN}, ctx_data.get("race", UNKNOWN)),
+        ("Sex", {UNKNOWN, None}, ctx_data.get("gender", UNKNOWN)),
+        ("Faction", {UNKNOWN}, ctx_data.get("faction", UNKNOWN)),
+        ("OriginFaction", {UNKNOWN}, ctx_data.get("origin_faction", UNKNOWN)),
+    ):
+        if data.get(field) not in missing_values or incoming in missing_values:
+            continue
+        data[field] = incoming
         needs_save = True
 
-     # Job from stored OriginalGenericRole (canon chars get this from canon JSON)
-    # or from game context job field
-    data_job = data.get("Job", NONE_VALUE)
-    stored_role = data.get("OriginalGenericRole", "")
-    ctx_job = ctx_data.get("job", NONE_VALUE)
-    resolved_job = resolve_job_source(ctx_job, stored_role)
-    if resolved_job not in (NONE_VALUE, UNKNOWN) and resolved_job != data_job:
-        data["Job"] = resolved_job
-        needs_save = True
+    needs_save |= _merge_memories(data, ctx_data.get("memories"))
 
     after = {
         "Knowledge": str(data.get("Knowledge", "")),
@@ -235,62 +229,6 @@ def prepare_existing_character_data(data, name, id, ctx_data, canon_characters):
         "HiddenKnowledge": str(data.get("HiddenKnowledge", "")),
     }
     return data, needs_save or before != after
-
-
-def _extract_metadata_from_context(ctx_data, name):
-    return {
-        "race": ctx_data.get("race", UNKNOWN),
-        "sex": ctx_data.get("gender", UNKNOWN),
-        "faction": ctx_data.get("faction", UNKNOWN),
-        "origin": ctx_data.get("origin_faction", UNKNOWN),
-        "job": resolve_job_source(ctx_data.get("job", NONE_VALUE)),
-        "original_generic_role": resolve_original_generic_role(
-            name,
-            ctx_data.get("original_generic_role", ""),
-            is_renamed_generic=bool(
-                ctx_data.get("is_renamed_generic") or ctx_data.get("IsRenamedGeneric")
-            ),
-        ),
-        "is_renamed_generic": bool(
-            ctx_data.get("is_renamed_generic") or ctx_data.get("IsRenamedGeneric")
-        ),
-    }
-
-
-def _update_basic_metadata_fields(data, current):
-    needs_save = False
-
-    if data.get("Race") == UNKNOWN and current["race"] != UNKNOWN:
-        data["Race"] = current["race"]
-        needs_save = True
-    if data.get("Sex") in (UNKNOWN, None) and current["sex"] not in (UNKNOWN, None):
-        data["Sex"] = current["sex"]
-        needs_save = True
-    if data.get("Faction") == UNKNOWN and current["faction"] != UNKNOWN:
-        data["Faction"] = current["faction"]
-        needs_save = True
-    if data.get("OriginFaction") == UNKNOWN and current["origin"] != UNKNOWN:
-        data["OriginFaction"] = current["origin"]
-        needs_save = True
-    if not str(data.get("OriginalGenericRole", "")).strip() and current["original_generic_role"]:
-        data["OriginalGenericRole"] = current["original_generic_role"]
-        needs_save = True
-    if not data.get("IsRenamedGeneric") and current["is_renamed_generic"]:
-        data["IsRenamedGeneric"] = True
-        needs_save = True
-
-    return needs_save
-
-
-def _update_job_field(data, name, current):
-    needs_save = False
-    ctx_job = current.get("job", NONE_VALUE)
-    original_role = data.get("OriginalGenericRole", "")
-    resolved_job = resolve_job_source(ctx_job, original_role)
-    if resolved_job not in (NONE_VALUE, UNKNOWN) and resolved_job != data.get("Job"):
-        data["Job"] = resolved_job
-        needs_save = True
-    return needs_save
 
 
 def _merge_memories(data, current_memories):
@@ -332,51 +270,3 @@ def _merge_memories(data, current_memories):
         data["memories"] = merged_memories
 
     return memory_changed
-
-
-def update_existing_character_metadata_from_context(data, name, ctx_data):
-    if not ctx_data:
-        return False
-
-    try:
-        current = _extract_metadata_from_context(ctx_data, name)
-
-        needs_save = _update_basic_metadata_fields(data, current)
-        needs_save |= _update_job_field(data, name, current)
-        needs_save |= _merge_memories(data, ctx_data.get("memories"))
-
-        return needs_save
-    except Exception:
-        logging.exception("Error updating character metadata from context for %s", name)
-        return False
-
-
-@contextmanager
-def profile_generation_guard(id, progress_lock, profiles_in_progress):
-    current_time = time.time()
-    with progress_lock:
-        stale_names = [name for name, t in profiles_in_progress.items() if current_time - t > 300]
-        for stale_name in stale_names:
-            profiles_in_progress.pop(stale_name, None)
-
-        if id in profiles_in_progress:
-            yield False
-            return
-        profiles_in_progress[id] = current_time
-
-    try:
-        yield True
-    finally:
-        with progress_lock:
-            profiles_in_progress.pop(id, None)
-
-
-__all__ = [
-    "get_profile_file_status",
-    "MAX_CONVERSATION_HISTORY",
-    "profile_generation_guard",
-    "prepare_existing_character_data",
-    "save_character_data",
-    "should_save_profile",
-    "update_existing_character_metadata_from_context",
-]

@@ -85,9 +85,10 @@ def _extract_yell_speaker_tags(content):
         if not speaker:
             continue
         for speaker_tag in re.findall(r"\[\s*[^\]]+\s*\]", payload):
-            per_speaker_actions.append(f"{speaker}: {speaker_tag}")
-            logging.info(f"YELL ATTRIBUTION: {speaker} took action {speaker_tag}")
-            if "JUDGMENT" not in speaker_tag.upper():
+            keyword, _ = _parse_bracket_tag(speaker_tag)
+            if keyword != "JUDGMENT" and "JUDGMENT" not in keyword:
+                per_speaker_actions.append(f"{speaker}: {speaker_tag}")
+                logging.info(f"YELL ATTRIBUTION: {speaker} took action {speaker_tag}")
                 continue
             judgment_match = re.search(r"-?\d+", speaker_tag)
             if judgment_match:
@@ -135,6 +136,7 @@ def _extract_global_actions_and_judgment(content, mode, primary_data):
                     logging.info(f"RELATION: Interaction judged as {global_judgment}")
                 except Exception:
                     logging.debug("Failed to parse global judgment value: %s", j_val)
+            continue
 
         matched = resolve_parse_alias(keyword)
         if not matched:
@@ -337,12 +339,3 @@ def filter_visible_response(content, mode, npcs, player_name, primary_npc, name_
     if len(visible) > 500:
         visible = visible[:497] + "..."
     return visible
-
-
-__all__ = [
-    "apply_judgment_effects",
-    "extract_action_keyword",
-    "extract_actions_and_judgments",
-    "filter_visible_response",
-    "split_speaker_line",
-]

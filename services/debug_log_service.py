@@ -1,3 +1,4 @@
+import logging
 import time
 
 from config import DEFAULT_SETTINGS
@@ -117,11 +118,3 @@ def format_mission_debug_block(mission_result):
                 bits.append(f"npc_delta={row.get('npc_delta')}")
             lines.append(f"  - {' | '.join(bits)}")
     return "\n".join(lines)
-
-
-__all__ = [
-    "build_prompt_budget_summary",
-    "debug_logs_enabled",
-    "format_mission_debug_block",
-    "write_llm_debug_log",
-]

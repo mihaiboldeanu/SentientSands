@@ -4,11 +4,10 @@ import re
 import textwrap
 
 from services.file_service import read_json_file, read_text_lines
-from services.profile_factory import build_profile_path
+from services.profile_factory import build_profile_path, resolve_id
 from services.profile_identity_service import (
-    extract_id_from_context,
     prune_live_contexts,
-    resolve_id_for_file,
+    resolve_character_id,
     upsert_live_context,
 )
 from services.utils import normalize_profile_lookup
@@ -166,22 +165,14 @@ def _resolve_history_character_data(server, data):
         "history"
     )
 
-    id = extract_id_from_context(context)
-    if not id or not str(id).lstrip("-").isdigit():
-        if npc_id_token:
-            id = npc_id_token
-        else:
-            live_ctx = (
-                server.LIVE_CONTEXTS.get(clean_npc_name, {})
-                if hasattr(server, "LIVE_CONTEXTS")
-                else {}
-            )
-            raw_id = live_ctx.get("storage_id") or live_ctx.get("id")
-            from services.profile_identity_service import _extract_numeric_id
+    id = resolve_character_id(
+        clean_npc_name,
+        context=context,
+        token=npc_id_token,
+        live_contexts=getattr(server, "LIVE_CONTEXTS", {}),
+    )
 
-            id = _extract_numeric_id(raw_id)
-
-    storage_id = resolve_id_for_file(server.CHARACTERS_DIR, clean_npc_name, id)
+    storage_id = resolve_id(clean_npc_name, id)
     direct_path = build_profile_path(server.CHARACTERS_DIR, storage_id)
 
     char_data = None
@@ -278,13 +269,3 @@ def get_history_payload(server, data):
     history = char_data.get("ConversationHistory", [])
     lines = _build_history_lines(server, clean_npc_name, char_data, history)
     return {"status": "ok", "text": "\n".join(lines)}, 200
-
-
-__all__ = [
-    "event_content_payload",
-    "get_context_payload",
-    "get_history_payload",
-    "list_events_payload",
-    "manual_synthesize",
-    "update_context_state",
-]

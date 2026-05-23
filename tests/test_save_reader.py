@@ -22,4 +22,3 @@ class SaveReaderTests(unittest.TestCase):
 
             ensure_registry_entries_for_index(index, registry_dir)
             self.assertTrue(os.path.exists(os.path.join(registry_dir, "Ruka_init.txt")))
-

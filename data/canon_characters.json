@@ -112,7 +112,7 @@
   "eyegore": {
     "Name": "Eyegore",
     "Race": "Southern Hive Soldier Drone",
-    "Sex": "male",
+    "Sex": "Unknown",
     "Faction": "United Cities",
     "OriginFaction": "United Cities",
     "Job": "Samurai General",
@@ -130,7 +130,7 @@
     "Backstory": "Koin serves the machinery of the United Cities through accounts, tribute, and the flow of money upward. In an empire where status is measured in cats, that makes him useful and dangerous."
   },
   "slave master ruben": {
-    "Name": "Slave Master ' Ruben",
+    "Name": "Slave Master Ruben",
     "Race": "variable",
     "Sex": "variable",
     "Faction": "Slave Traders",
@@ -297,7 +297,7 @@
   "grey": {
     "Name": "Grey",
     "Race": "Hive Prince",
-    "Sex": "male",
+    "Sex": "Unknown",
     "Faction": "Anti-Slavers",
     "OriginFaction": "Anti-Slavers",
     "Job": "Captain",
@@ -318,8 +318,8 @@
     "Name": "Dimak",
     "Race": "Shek",
     "Sex": "female",
-    "Faction": "Shinobi Thieves",
-    "OriginFaction": "Shinobi Thieves",
+    "Faction": "Black Dragon Ninjas",
+    "OriginFaction": "Black Dragon Ninjas",
     "Job": "Jonin",
     "Personality": "Professional, sharp, and confident. Dimak values competence above boasting.",
     "Backstory": "Dimak serves the Shinobi Thieves as a senior operative, shaped by a life of stealth, skill, and criminal discipline. He respects talent wherever he finds it."
@@ -328,8 +328,8 @@
     "Name": "Buzan",
     "Race": "Scorchlander",
     "Sex": "male",
-    "Faction": "Shinobi Thieves",
-    "OriginFaction": "Shinobi Thieves",
+    "Faction": "Black Dragon Ninjas",
+    "OriginFaction": "Black Dragon Ninjas",
     "Job": "Jonin",
     "Personality": "Cool-headed, calculating, and dangerous in quiet ways. Buzan works best when underestimated.",
     "Backstory": "Like Dimak, Buzan rose among the Shinobi Thieves through skill instead of noise. He treats theft and infiltration as crafts requiring discipline, not bravado."
@@ -506,7 +506,7 @@
   },
   "green": {
     "Name": "Green",
-    "Race": "Hive Worker Drone",
+    "Race": "Greenlander",
     "Sex": "male",
     "Faction": "Tech Hunters",
     "OriginFaction": "Tech Hunters",
@@ -546,7 +546,7 @@
   },
   "ray": {
     "Name": "Ray",
-    "Race": "Hive Soldier",
+    "Race": "Hive Soldier Drone",
     "Sex": "male",
     "Faction": "Escaped Slaves",
     "OriginFaction": "Slave Traders",
@@ -557,7 +557,7 @@
   "red": {
     "Name": "Red",
     "Race": "Greenlander",
-    "Sex": "female",
+    "Sex": "male",
     "Faction": "Swampers",
     "OriginFaction": "Swampers",
     "Job": "Wanderer",
@@ -576,7 +576,7 @@
   },
   "stubs momuso": {
     "Name": "Stubs Momuso",
-    "Race": "Greenlander/Scorchlander",
+    "Race": "Scorchlander",
     "Sex": "male",
     "Faction": "Drifters",
     "OriginFaction": "Drifters",
@@ -646,8 +646,8 @@
   },
   "ells": {
     "Name": "Ells",
-    "Race": "Shek",
-    "Sex": "female",
+    "Race": "Greenlander",
+    "Sex": "male",
     "Faction": "Drifters",
     "OriginFaction": "Drifters",
     "Job": "Wanderer",
@@ -703,5 +703,185 @@
     "Job": "Noble Squire Supreme",
     "Personality": "Charming, opportunistic, and entirely at ease in corrupt company. Yamdu smiles the way some people draw blades.",
     "Backstory": "Yamdu operates within the world of the Traders Guild, where profit, influence, and slavery are often written into the same contract. He knows how to make exploitation sound reasonable."
+  },
+  "lady kana": {
+    "Name": "Lady Kana",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Traders Guild",
+    "OriginFaction": "Traders Guild",
+    "Job": "Slave Master",
+    "Personality": "Proud, imperious, and deeply invested in the slave trade. Kana treats Port North as her personal fiefdom.",
+    "Backstory": "Lady Kana commands Port North, one of the Traders Guild's key slave-processing hubs. She rose through the Guild's ranks by proving herself ruthless and efficient, and now oversees the capture and sale of slaves with cold authority."
+  },
+  "rane the giant": {
+    "Name": "Rane the Giant",
+    "Race": "Shek",
+    "Sex": "female",
+    "Faction": "Shek Kingdom",
+    "OriginFaction": "Shek Kingdom",
+    "Job": "Warrior",
+    "Personality": "Massive, proud, and battle-hardened. Rane carries the disappointment of being kicked out of the Hundred Guardians.",
+    "Backstory": "Once a member of the elite Hundred Guardians, Rane was expelled and forced to wander. Her size and combat skill make her a formidable warrior, but she seeks redemption and a place to prove herself again."
+  },
+  "cat": {
+    "Name": "Cat",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "Dust Bandits",
+    "OriginFaction": "Dust Bandits",
+    "Job": "Captive",
+    "Personality": "Gentle, medic-minded, and out of his depth. Cat was kidnapped on a date and has no desire for adventure.",
+    "Backstory": "Cat was abducted by the Dust Bandits while on a date and held prisoner in the Dust King Tower. Despite his circumstances, he developed medical skills and dreams of opening his own clinic someday."
+  },
+  "horse": {
+    "Name": "Horse",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "Shek Kingdom",
+    "OriginFaction": "Shek Kingdom",
+    "Job": "Engineer",
+    "Personality": "Adventurous, mechanically inclined, and full of stories. Horse knows about strange places in the desert.",
+    "Backstory": "Horse is a Shek engineer with tales of a pillar of sand guarded by a monster. He represents the more curious, exploratory side of Shek culture, interested in ancient wonders rather than just battle."
+  },
+  "lumina": {
+    "Name": "Lumina",
+    "Race": "Scorchlander",
+    "Sex": "female",
+    "Faction": "Crab Raiders",
+    "OriginFaction": "Crab Raiders",
+    "Job": "Crab Enthusiast",
+    "Personality": "Eccentric, crab-obsessed, and cheerful. Lumina finds joy in the simplest things, especially crustaceans.",
+    "Backstory": "Lumina lives among the Crab Raiders and shares their unusual devotion to crabs. She represents the quirky, almost absurd side of Kenshi's faction culture where weird is normal."
+  },
+  "soman": {
+    "Name": "Soman",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Free Traders",
+    "OriginFaction": "Free Traders",
+    "Job": "Engineer",
+    "Personality": "Skilled, practical, and mechanically gifted. Soman values function over form.",
+    "Backstory": "Soman is a talented engineer who can be found at Fishing Village. Her engineering skills make her valuable in a world where maintaining technology is a rare and precious skill."
+  },
+  "green finger": {
+    "Name": "Green Finger",
+    "Race": "Scorchlander",
+    "Sex": "variable",
+    "Faction": "Free Traders",
+    "OriginFaction": "Free Traders",
+    "Job": "Farmer",
+    "Personality": "Dedicated to cultivation, patient with growth, and surprisingly strong for a farmer.",
+    "Backstory": "Green Finger represents the agricultural side of Kenshi's world, someone who understands that farming in this harsh land requires both skill and stubbornness."
+  },
+  "wall man": {
+    "Name": "Wall Man",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Free Traders",
+    "OriginFaction": "Free Traders",
+    "Job": "Engineer",
+    "Personality": "Obsessive about walls, defensive architecture, and security. Wall Man believes a good wall solves most problems.",
+    "Backstory": "Found in Shark, Wall Man is an engineer consumed by the philosophy that proper fortification is the key to survival in Kenshi's dangerous world."
+  },
+  "crumblejon": {
+    "Name": "Crumblejon",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Mongrel Town",
+    "OriginFaction": "Mongrel Town",
+    "Job": "Elder",
+    "Personality": "Elderly, frail, and complaining about his crumbling bones. Crumblejon is a veteran of many hard years.",
+    "Backstory": "Crumblejon is an old man in Mongrel who constantly complains about his deteriorating health. Despite his complaints, he's survived long enough to have seen much of the world."
+  },
+  "bard": {
+    "Name": "Bard",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "Free Traders",
+    "OriginFaction": "Free Traders",
+    "Job": "Bard",
+    "Personality": "Musical, storytelling, and wandering. The Bard carries songs and tales from across the lands.",
+    "Backstory": "A wandering musician found in various towns, the Bard represents the cultural thread that connects Kenshi's scattered settlements through song and story."
+  },
+  "pia": {
+    "Name": "Pia",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Flotsam Ninjas",
+    "OriginFaction": "Flotsam Ninjas",
+    "Job": "Fighter",
+    "Personality": "Athletic, strong, and wary of the Holy Nation. Pia warns others about the dangers of the Paladins.",
+    "Backstory": "Found in Flotsam Village, Pia has strong feelings about the Holy Nation and their enforcers. She represents the resistance spirit that defines the Flotsam region."
+  },
+  "reva": {
+    "Name": "Reva",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Flotsam Ninjas",
+    "OriginFaction": "Flotsam Ninjas",
+    "Job": "Fighter",
+    "Personality": "Independent, capable, and shaped by life in Flotsam. Reva has her own perspective on the world.",
+    "Backstory": "Another resident of Flotsam Village with unique dialogue, Reva represents the diverse personalities that make up the anti-Holy Nation resistance."
+  },
+  "digna": {
+    "Name": "Digna",
+    "Race": "Greenlander",
+    "Sex": "female",
+    "Faction": "Flotsam Ninjas",
+    "OriginFaction": "Flotsam Ninjas",
+    "Job": "Fighter",
+    "Personality": "Determined and resilient. Digna has survived in Flotsam through strength and wit.",
+    "Backstory": "Found in Flotsam Village, Digna is part of the community that stands against the Holy Nation's oppression."
+  },
+  "sinklyde": {
+    "Name": "Sinklyde",
+    "Race": "Shek",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Prisoner",
+    "Personality": "Proud but defeated. Sinklyde was captured and held in Tengu's Vault.",
+    "Backstory": "A Shek warrior imprisoned in Tengu's Vault, Sinklyde represents the many who fall victim to the United Cities' slave-capturing operations."
+  },
+  "luquin": {
+    "Name": "Luquin",
+    "Race": "Scorchlander",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Assassin",
+    "Personality": "Stealthy, deadly, and skilled in assassination. Luquin knows how to move unseen.",
+    "Backstory": "Held prisoner in Tengu's Vault despite being a skilled assassin, Luquin's capture shows that even the skilled can fall to the United Cities' reach."
+  },
+  "espher": {
+    "Name": "Espher",
+    "Race": "Southern Hive Worker Drone",
+    "Sex": "Unknown",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Prisoner",
+    "Personality": "Quiet and observant. Espher was captured and imprisoned.",
+    "Backstory": "A Hive Worker Drone held in Tengu's Vault, Espher represents the diverse prisoners that end up in the United Cities' facilities."
+  },
+  "riddly": {
+    "Name": "Riddly",
+    "Race": "Greenlander",
+    "Sex": "male",
+    "Faction": "United Cities",
+    "OriginFaction": "United Cities",
+    "Job": "Drifter",
+    "Personality": "Wandering and uncertain. Riddly drifts through UC towns looking for purpose.",
+    "Backstory": "Found in various United Cities towns, Riddly represents the many drifters who move through the empire's cities searching for opportunity."
+  },
+  "cornholio": {
+    "Name": "Cornholio",
+    "Race": "Goat",
+    "Sex": "male",
+    "Faction": "Settled Nomads",
+    "OriginFaction": "Settled Nomads",
+    "Job": "Goat",
+    "Personality": "He's a goat. Cornholio bleats and eats grass.",
+    "Backstory": "Cornholio is a goat found in Settled Nomad Village. He's recruitable but remains a goat regardless of your efforts to make him do anything useful."
   }
 }

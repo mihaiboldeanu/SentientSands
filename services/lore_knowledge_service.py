@@ -375,7 +375,11 @@ def build_common_knowledge(faction_name="", role_job="None", seed=None):
     creatures = lore.get("creatures", {})
     creature_facts = []
     for _, creature_data in creatures.items():
-        desc = creature_data.get("description", "")
+        desc = (
+            creature_data.get("description", "")
+            if isinstance(creature_data, dict)
+            else creature_data
+        )
         if desc:
             creature_facts.append(desc)
     if creature_facts:
@@ -627,23 +631,3 @@ def compress_lore_paragraphs(
     if prefix:
         result = f"{prefix} {result}"
     return result
-
-
-__all__ = [
-    "load_knowledge_data",
-    "get_faction_data",
-    "build_role_knowledge_paragraph",
-    "build_faction_lore_summary",
-    "build_faction_knowledge_bundle",
-    "build_profile_world_knowledge_context",
-    "build_common_knowledge",
-    "build_regional_knowledge",
-    "build_default_hidden_knowledge_paragraph",
-    "build_knowledge_layers",
-    "build_default_knowledge_paragraph",
-    "build_default_knowledge_fields",
-    "normalize_knowledge_fields",
-    "public_knowledge_levels",
-    "opposing_factions_for",
-    "compress_lore_paragraphs",
-]

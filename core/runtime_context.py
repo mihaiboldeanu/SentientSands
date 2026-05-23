@@ -331,10 +331,11 @@ class ServerRuntime:
             self.save_character_data,
             self.should_save_profile,
             request_id=request_id,
+            generic_config=self.GENERIC_CONFIG,
         )
 
     def should_save_profile(self, name, storage_id, data):
-        return should_save_profile_service(name, storage_id, data)
+        return should_save_profile_service(name, data)
 
     def save_character_data(self, storage_id, data, mode=None):
         save_character_data_service(self.CHARACTERS_DIR, storage_id, data)

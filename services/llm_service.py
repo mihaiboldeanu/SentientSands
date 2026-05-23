@@ -227,7 +227,8 @@ class LLMService:
         for attempt in range(3):
             try:
                 logging.info(
-                    "LLM [%s] request_type=%s model=%s attempt=%d url=%s messages=%d payload_keys=%s",
+                    "LLM [%s] request_type=%s model=%s attempt=%d url=%s "
+                    "messages=%d payload_keys=%s",
                     provider_name,
                     request_type,
                     model_entry.get("model", "?"),
@@ -314,9 +315,6 @@ class LLMService:
         except Exception as exc:
             logging.error(f"Failed to refresh Player2 token: {exc}")
         return False
-
-    def ensure_player2_session(self):
-        return self.player2_session_key or self.refresh_player2_session()
 
     def ping_player2_health(self, providers_config):
         provider_config = providers_config.get("player2")

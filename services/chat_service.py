@@ -22,12 +22,11 @@ from services.conversation_support import (
 from services.debug_log_service import (
     write_llm_debug_log,
 )
-from services.profile_identity_service import extract_id_from_context
+from services.profile_identity_service import resolve_character_id
 from services.prompt_service import build_chat_prompt_bundle
 from services.utils import (
     dedupe_actions,
     is_within_distance,
-    meaningful_id,
 )
 
 SAFE_HANDOFF_DISTANCE = CHAT_CONFIG["safe_handoff_distance"]
@@ -193,7 +192,6 @@ def _normalize_npc_targets(raw_npc, raw_npcs, player_name):
     if primary_npc == player_name and npcs:
         primary_npc = npcs[0]
 
-    # DEBUG: Log the raw_npcs format
     if raw_npcs:
         logging.info(f"RAW_NPCS: {raw_npcs[:5]}")
         logging.info(f"NORMALIZED_NPCS: {npcs[:5]}")
@@ -239,14 +237,12 @@ def _parse_chat_request(server, data):
     nearby_data = data.get("nearby", [])
     primary_npc, npcs, name_to_id = _normalize_npc_targets(raw_npc, raw_npcs, player_name)
 
-    # DEBUG: Log raw_npc format and nearby_data
     logging.info(f"PARSE_CHAT: raw_npc={raw_npc}, primary_npc={primary_npc}, mode={mode}")
     logging.info(
         f"PARSE_CHAT: nearby_data has {len(nearby_data)} "
         f"NPCs: {[(n.get('name'), n.get('id')) for n in nearby_data[:10]]}"
     )
 
-    # FIX: If primary_npc is a numeric ID, try to find the name in nearby_data
     if primary_npc.isdigit():
         logging.info(f"PARSE_CHAT: primary_npc is numeric ID {primary_npc}, trying to find name...")
         for npc in nearby_data:
@@ -267,37 +263,16 @@ def _parse_chat_request(server, data):
         return None, early_response
 
     context = data.get("context", "")
-    primary_id = extract_id_from_context(context)
-    logging.info(
-        f"EXTRACT_ID: From context: primary_npc={primary_npc}, "
-        f"primary_id={primary_id}, type={type(primary_id)}"
+    primary_id = resolve_character_id(
+        primary_npc,
+        context=context,
+        live_contexts=getattr(server, "LIVE_CONTEXTS", {}),
+        name_to_id=name_to_id,
+        nearby_data=nearby_data,
     )
-
-    # If primary_id is still None or is the name itself,
-    # try to extract from name_to_id or nearby_data
-    if (
-        not primary_id
-        or primary_id == primary_npc
-        or (isinstance(primary_id, str) and not str(primary_id).lstrip("-").isdigit())
-    ):
-        logging.info(f"EXTRACT_ID: Looking up {primary_npc} in name_to_id and nearby_data...")
-        if primary_npc in name_to_id:
-            raw_id = name_to_id[primary_npc]
-            if raw_id:
-                primary_id = meaningful_id(raw_id)
-                logging.info(f"EXTRACT_ID: Found ID from name_to_id: {primary_id}")
-        if not primary_id:
-            for npc in nearby_data:
-                if isinstance(npc, dict):
-                    npc_name = npc.get("name", "")
-                    npc_id = npc.get("id")
-                    logging.debug(f"EXTRACT_ID: Checking nearby NPC: name={npc_name}, id={npc_id}")
-                    if npc_name == primary_npc and npc_id:
-                        primary_id = meaningful_id(npc_id)
-                        logging.info(f"EXTRACT_ID: Found ID from nearby_data: {primary_id}")
-                        break
-        if not primary_id:
-            logging.warning(f"EXTRACT_ID: Could not find ID for {primary_npc}, will use name")
+    logging.info("EXTRACT_ID: primary_npc=%s, primary_id=%s", primary_npc, primary_id)
+    if not primary_id:
+        logging.warning("EXTRACT_ID: Could not find ID for %s, will use name", primary_npc)
 
     return ChatRequest(
         request_id=request_id,
@@ -417,6 +392,7 @@ def _process_chat_response(server, request, participants, prompt_bundle, content
         participants.rich_profile_names,
         mode=request.mode,
         request_id=request.request_id,
+        name_to_id=request.name_to_id,
     )
     logging.info("[%s] AI RESPONSE: %s | ACTIONS: %s", request.request_id, visible_content, actions)
     return {"text": visible_content, "actions": actions}, 200
@@ -452,14 +428,16 @@ def handle_chat_request(server, data):
 
     participants = prepare_chat_participants(server, request)
 
-    # STATIC PROFILE INTERCEPTION: Bypass LLM only if AllowLLM is false
     primary_profile = participants.char_datas.get(request.primary_npc)
-    if primary_profile and primary_profile.get("ProfileTier") == "static":
-        if not primary_profile.get("AllowLLM", True):
-            static_res = _handle_static_response(primary_profile, request)
-            if static_res:
-                text, status = static_res
-                return {"text": text, "actions": []}, status
+    if (
+        primary_profile
+        and primary_profile.get("ProfileTier") == "static"
+        and not primary_profile.get("AllowLLM", True)
+    ):
+        static_res = _handle_static_response(primary_profile, request)
+        if static_res:
+            text, status = static_res
+            return {"text": text, "actions": []}, status
 
     prompt_bundle = build_chat_prompt_bundle(server, request, participants)
     _log_chat_prompt(server, request, participants, prompt_bundle)
@@ -470,10 +448,3 @@ def handle_chat_request(server, data):
         return _build_postprocess_fallback_payload(
             server, request, participants, prompt_bundle, content, exc
         )
-
-
-__all__ = [
-    "SAFE_HANDOFF_DISTANCE",
-    "handle_chat_request",
-    "test_llm_payload",
-]

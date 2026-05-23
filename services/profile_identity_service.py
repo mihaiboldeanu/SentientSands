@@ -1,34 +1,35 @@
 import json
 import logging
-import os
 import random
 import re
 import time
-from collections import defaultdict
 from typing import Any
 
 from config import (
     ANIMAL_RACES,
-    ANIMALS_FACTION,
     GENERIC_KEYWORDS,
     GENERIC_NAMES,
     GENERIC_PREFIXES,
-    KENSHI_NAME_POOL,
     LIVE_CONTEXT_MAX_NONCANON,
     LIVE_CONTEXT_STALE_DAYS,
     NAME_AFFIXES,
     NONE_VALUE,
-    PLACEHOLDER_BACKSTORIES,
-    PLACEHOLDER_PERSONALITIES,
     SUFFIX_AFFIX_INCIDENCE,
     UNKNOWN,
 )
-from services.file_service import read_json_file
+from services import profile_factory as _profile_factory
+from services.profile_factory import (
+    _get_used_names as _get_used_names,
+)
+from services.profile_factory import (
+    _MarkovNameGenerator as _MarkovNameGenerator,
+)
+from services.profile_factory import (
+    _resolve_name_pool as _resolve_name_pool,
+)
 from services.profile_factory import (
     create_deterministic_profile,
     resolve_id,
-    resolve_id_for_file,
-    try_migrate_renamed_profile_file,
 )
 from services.utils import (
     clean_string,
@@ -40,13 +41,161 @@ from services.utils import (
 from services.world_state_service import get_lifecycle, is_canon_character
 
 
-def _gender_key(gender: Any) -> str:
-    lower = str(gender).lower()
-    if lower == "male":
-        return "Male"
-    if lower == "female":
-        return "Female"
-    return "Neutral"
+def is_npc_name_generic(name, generic_config):
+    if not name:
+        return True
+
+    clean_name = normalize_profile_lookup(name)[0]
+    if any(keyword.lower() in str(name).lower() for keyword in ANIMAL_RACES):
+        return False
+
+    if clean_name in GENERIC_NAMES:
+        return True
+
+    generic_config = generic_config or {}
+    prefixes = generic_config.get("prefixes") or GENERIC_PREFIXES
+    keywords = generic_config.get("keywords") or GENERIC_KEYWORDS
+    lower_clean = clean_name.lower()
+    return any(prefix.lower() in lower_clean for prefix in prefixes) or any(
+        keyword.lower() in lower_clean for keyword in keywords
+    )
+
+
+def is_canon_character_name(name, canon_characters):
+    if not name or not isinstance(canon_characters, dict):
+        return False
+    clean_name = normalize_profile_lookup(name)[0].lower()
+    return bool(clean_name and clean_name in canon_characters)
+
+
+def is_renamed_generic_profile(data) -> bool:
+    return isinstance(data, dict) and bool(
+        data.get("IsRenamedGeneric") or data.get("is_renamed_generic")
+    )
+
+
+def resolve_original_generic_role(
+    name,
+    original_generic_role="",
+    generic_config=None,
+    is_renamed_generic=False,
+):
+    recovered = clean_string(original_generic_role)
+    if recovered:
+        return recovered
+    if is_renamed_generic:
+        return ""
+
+    clean_name = normalize_profile_lookup(name)[0]
+    if clean_name and is_npc_name_generic(clean_name, generic_config or {}):
+        return clean_name
+    return ""
+
+
+def resolve_effective_job(
+    name,
+    explicit_job=NONE_VALUE,
+    original_generic_role="",
+    generic_config=None,
+    is_renamed_generic=False,
+):
+    explicit_job = clean_string(explicit_job, default=NONE_VALUE)
+    if explicit_job.lower() == "animal":
+        explicit_job = NONE_VALUE
+    canonical_original_role = resolve_original_generic_role(
+        name,
+        original_generic_role,
+        generic_config,
+        is_renamed_generic=is_renamed_generic,
+    )
+    clean_name = normalize_profile_lookup(name)[0]
+    if is_renamed_generic and canonical_original_role:
+        return canonical_original_role
+    if is_meaningful_value(explicit_job):
+        return explicit_job
+    if canonical_original_role:
+        return canonical_original_role
+    if is_renamed_generic:
+        return NONE_VALUE
+    if clean_name and is_npc_name_generic(clean_name, generic_config or {}):
+        return clean_name
+    return NONE_VALUE
+
+
+def preserve_canonical_profile_identity(profile, context=None, *, generic_config=None):
+    profile_data = dict(profile or {})
+    ctx_data = context if isinstance(context, dict) else {}
+
+    name = clean_string(
+        profile_data.get("Name", ""),
+        clean_string(ctx_data.get("name", ""), clean_string(ctx_data.get("Name", ""))),
+    )
+    is_renamed_generic = is_renamed_generic_profile(profile_data) or bool(
+        ctx_data.get("is_renamed_generic") or ctx_data.get("IsRenamedGeneric")
+    )
+    original_generic_role = first_meaningful_value(
+        profile_data.get("OriginalGenericRole", ""),
+        profile_data.get("original_generic_role", ""),
+        ctx_data.get("original_generic_role", ""),
+        ctx_data.get("OriginalGenericRole", ""),
+        default="",
+    )
+    original_generic_role = resolve_original_generic_role(
+        name,
+        original_generic_role,
+        generic_config,
+        is_renamed_generic=is_renamed_generic,
+    )
+    explicit_job = resolve_job_source(
+        ctx_data.get("job", NONE_VALUE),
+        ctx_data.get("role", NONE_VALUE),
+        ctx_data.get("title", NONE_VALUE),
+        profile_data.get("Job", NONE_VALUE),
+        profile_data.get("job", NONE_VALUE),
+    )
+    resolved_job = resolve_effective_job(
+        name,
+        explicit_job,
+        original_generic_role,
+        generic_config,
+        is_renamed_generic=is_renamed_generic,
+    )
+
+    if original_generic_role:
+        profile_data["OriginalGenericRole"] = original_generic_role
+    if is_renamed_generic:
+        profile_data["IsRenamedGeneric"] = True
+    if resolved_job not in (NONE_VALUE, UNKNOWN):
+        profile_data["Job"] = resolved_job
+    return profile_data
+
+
+def merge_live_context_profile(profile, live_ctx=None, *, generic_config=None):
+    merged = dict(profile or {})
+    ctx = live_ctx or {}
+
+    for src_key, dst_key in (("faction", "Faction"), ("origin_faction", "OriginFaction")):
+        value = ctx.get(src_key)
+        if value not in (None, "", []):
+            merged[dst_key] = value
+
+    if isinstance(ctx.get("inventory"), list):
+        merged["inventory"] = ctx.get("inventory")
+    return preserve_canonical_profile_identity(merged, ctx, generic_config=generic_config)
+
+
+def resolve_job_source(*sources):
+    result = first_meaningful_value(*sources, default=NONE_VALUE)
+    return result if result not in (NONE_VALUE, UNKNOWN) else NONE_VALUE
+
+
+def is_animal_entity(name="", race=""):
+    haystacks = [str(name or "").lower(), str(race or "").lower()]
+    return any(keyword.lower() in haystack for keyword in ANIMAL_RACES for haystack in haystacks)
+
+
+def can_join_group_interaction(name="", race=""):
+    return not is_animal_entity(name, race)
 
 
 def relation_from_context(ctx_data: dict[str, Any]) -> int:
@@ -72,90 +221,63 @@ def parse_context_data(context) -> dict[str, Any]:
 
     if isinstance(context, dict):
         return _normalize_job_aliases(context)
-
     if isinstance(context, str) and context.strip().startswith("{"):
         try:
             parsed = json.loads(context)
             return _normalize_job_aliases(parsed) if isinstance(parsed, dict) else {}
         except Exception:
             return {}
-
     return {}
 
 
 def _extract_numeric_id(raw_id: Any) -> str | None:
     if not raw_id:
         return None
-    raw_str = str(raw_id)
-    if raw_str.lstrip("-").isdigit():
-        return raw_str
-    if "|" in raw_str:
-        parts = raw_str.split("|")
-        for part in reversed(parts):
-            part = part.strip()
-            if part.lstrip("-").isdigit():
-                return part
+    for part in reversed(str(raw_id).split("|")):
+        part = part.strip()
+        if part.lstrip("-").isdigit():
+            return part
     return None
 
 
-def extract_id_from_context(context_json):
-    if not context_json:
-        return None
-
-    try:
-        context_data = parse_context_data(context_json)
-        if isinstance(context_data, dict):
-            # DEBUG: Log what's in the context
-            logging.debug(f"EXTRACT_ID: context_data keys = {list(context_data.keys())}")
-            logging.debug(
-                f"EXTRACT_ID: storage_id={context_data.get('storage_id')}, id={context_data.get('id')}"
-            )
-
-            storage_id = _extract_numeric_id(context_data.get("storage_id"))
-            if storage_id:
-                return storage_id
-            id_val = _extract_numeric_id(context_data.get("id"))
-            if id_val:
-                return id_val
-    except Exception as e:
-        logging.error(f"EXTRACT_ID: Exception: {e}")
-        return None
-
-    return None
-
-
-def _resolve_current_day(*sources) -> int | None:
-    for source in sources:
-        if not isinstance(source, dict):
-            continue
-        day = source.get("day")
-        if day in (None, ""):
-            continue
-        try:
-            return int(day)
-        except Exception:
-            continue
-    return None
-
-
-def _resolve_live_character_state(
-    name: str,
-    entry: dict[str, Any],
+def resolve_character_id(
+    name: Any,
     *,
-    canon_characters=None,
-    world_state=None,
-) -> str:
-    explicit_state = first_meaningful_value(entry.get("character_state"))
-    if explicit_state:
-        return explicit_state
-    if not is_canon_character(name, canon_characters):
-        return str(entry.get("character_state", "") or "").strip().lower()
+    context: Any = "",
+    token: Any = None,
+    live_contexts: dict[str, dict[str, Any]] | None = None,
+    name_to_id: dict[str, Any] | None = None,
+    nearby_data: list[dict[str, Any]] | None = None,
+) -> str | None:
+    clean_name = normalize_profile_lookup(name)[0]
+    if context:
+        try:
+            context_data = parse_context_data(context)
+            for key in ("storage_id", "id"):
+                context_id = _extract_numeric_id(context_data.get(key))
+                if context_id:
+                    return context_id
+        except Exception as exc:
+            logging.error(f"EXTRACT_ID: Exception: {exc}")
 
-    lifecycle = get_lifecycle(world_state or {}, name) or {}
-    lifecycle_state = str(lifecycle.get("state", "") or "").strip().lower()
-    if lifecycle_state and lifecycle_state != "unknown":
-        return lifecycle_state
-    return "alive"
+    token_id = _extract_numeric_id(token)
+    if token_id:
+        return token_id
+
+    mapped_id = meaningful_id((name_to_id or {}).get(clean_name)) if name_to_id else ""
+    mapped_numeric = _extract_numeric_id(mapped_id)
+    if mapped_numeric:
+        return mapped_numeric
+
+    for npc in nearby_data or []:
+        if not isinstance(npc, dict) or npc.get("name", "") != clean_name:
+            continue
+        nearby_numeric = _extract_numeric_id(meaningful_id(npc.get("id") or npc.get("storage_id")))
+        if nearby_numeric:
+            return nearby_numeric
+
+    entry = lookup_live_context(live_contexts, clean_name)
+    return _extract_numeric_id(entry.get("storage_id") or entry.get("id")) if entry else None
 
 
 def _touch_live_context_metadata(
@@ -167,20 +289,82 @@ def _touch_live_context_metadata(
     world_state=None,
 ) -> dict[str, Any]:
     clean_name = normalize_profile_lookup(name)[0]
-    day = _resolve_current_day(entry, {"day": current_day})
-    if day is not None:
-        entry["_last_seen_day"] = day
+    for source in (entry, {"day": current_day}):
+        if not isinstance(source, dict):
+            continue
+        day = source.get("day")
+        if day in (None, ""):
+            continue
+        try:
+            entry["_last_seen_day"] = int(day)
+            break
+        except Exception:
+            continue
     entry["_last_seen_at"] = time.monotonic()
 
     if is_canon_character(clean_name, canon_characters):
         entry["_pinned_canon"] = True
-        entry["character_state"] = _resolve_live_character_state(
-            clean_name,
-            entry,
-            canon_characters=canon_characters,
-            world_state=world_state,
-        )
+        explicit_state = first_meaningful_value(entry.get("character_state"))
+        if explicit_state:
+            entry["character_state"] = explicit_state
+        else:
+            lifecycle_state = str(
+                (get_lifecycle(world_state or {}, clean_name) or {}).get("state", "") or ""
+            ).strip().lower()
+            entry["character_state"] = (
+                lifecycle_state if lifecycle_state and lifecycle_state != "unknown" else "alive"
+            )
+    elif "character_state" in entry:
+        entry["character_state"] = str(entry.get("character_state", "") or "").strip().lower()
     return entry
+
+
+def build_live_context_key(
+    name: Any, source: dict[str, Any] | None = None, *, id: Any = None
+) -> str:
+    clean_name = normalize_profile_lookup(name)[0]
+    numeric_id = _extract_numeric_id(
+        id
+        if id not in (None, "")
+        else ((source or {}).get("storage_id") or (source or {}).get("id"))
+    )
+    return f"{clean_name}|{numeric_id}" if clean_name and numeric_id else clean_name
+
+
+def lookup_live_context(
+    live_contexts: dict[str, dict[str, Any]] | None,
+    name: Any,
+    *,
+    id: Any = None,
+) -> dict[str, Any]:
+    if not isinstance(live_contexts, dict):
+        return {}
+
+    clean_name, clean_id = normalize_profile_lookup(name, id)
+    numeric_id = _extract_numeric_id(clean_id)
+    if clean_name and numeric_id:
+        exact = live_contexts.get(build_live_context_key(clean_name, id=numeric_id))
+        if isinstance(exact, dict):
+            return exact
+
+    if numeric_id:
+        for value in live_contexts.values():
+            if not isinstance(value, dict):
+                continue
+            entry_id = _extract_numeric_id(value.get("storage_id") or value.get("id"))
+            if entry_id == numeric_id:
+                return value
+
+    direct = live_contexts.get(clean_name)
+    if isinstance(direct, dict):
+        return direct
+
+    clean_name_lower = clean_name.lower()
+    for key, value in live_contexts.items():
+        key_name = normalize_profile_lookup(key)[0].lower()
+        if key_name == clean_name_lower and isinstance(value, dict):
+            return value
+    return {}
 
 
 def upsert_live_context(
@@ -196,9 +380,11 @@ def upsert_live_context(
     if not clean_name:
         return {}
 
-    existing = live_contexts.get(clean_name, {})
+    storage_key = build_live_context_key(clean_name, source)
+    existing = lookup_live_context(
+        live_contexts, clean_name, id=(source or {}).get("storage_id")
+    ) or lookup_live_context(live_contexts, clean_name, id=(source or {}).get("id"))
     merged = dict(existing if isinstance(existing, dict) else {})
-    # Preserve existing numeric ID - never let source overwrite it with a name
     existing_id = merged.get("storage_id") or merged.get("id")
     has_numeric_id = existing_id and str(existing_id).lstrip("-").isdigit()
     if isinstance(source, dict):
@@ -214,7 +400,18 @@ def upsert_live_context(
         canon_characters=canon_characters,
         world_state=world_state,
     )
-    live_contexts[clean_name] = merged
+    live_contexts[storage_key] = merged
+    if storage_key != clean_name:
+        legacy = live_contexts.get(clean_name)
+        legacy_id = _extract_numeric_id(
+            (legacy or {}).get("storage_id") or (legacy or {}).get("id")
+        )
+        if legacy_id in (
+            None,
+            "",
+            _extract_numeric_id(merged.get("storage_id") or merged.get("id")),
+        ):
+            live_contexts.pop(clean_name, None)
     return merged
 
 
@@ -259,7 +456,6 @@ def prune_live_contexts(
         for _, key in sorted(eligible_noncanon, key=lambda item: item[0])[:overflow]:
             if live_contexts.pop(key, None) is not None:
                 removed += 1
-
     return removed
 
 
@@ -275,30 +471,28 @@ def _copy_context_fields(target: dict[str, Any], source: dict[str, Any]) -> None
     if is_meaningful_value(job):
         target["job"] = job
 
-    field_map = {
-        "race": "race",
-        "faction": "faction",
-        "gender": "gender",
-        "origin_faction": "origin_faction",
-        "original_generic_role": "original_generic_role",
-        "memories": "memories",
-        "is_trader": "is_trader",
-        "in_shop": "in_shop",
-        "money": "money",
-        "current_goal": "current_goal",
-        "character_state": "character_state",
-    }
-    for src_key, dst_key in field_map.items():
-        value = source.get(src_key)
+    for key in (
+        "race",
+        "faction",
+        "gender",
+        "origin_faction",
+        "original_generic_role",
+        "memories",
+        "is_trader",
+        "in_shop",
+        "money",
+        "current_goal",
+        "character_state",
+    ):
+        value = source.get(key)
         if value not in (None, "", []):
-            target[dst_key] = value
+            target[key] = value
 
 
 def register_nearby_live_contexts(
     live_contexts: dict[str, dict[str, Any]],
     nearby: list[dict[str, Any]],
     *,
-    primary_npc: str,
     current_day: int | None = None,
     canon_characters=None,
     world_state=None,
@@ -321,7 +515,7 @@ def register_nearby_live_contexts(
         if sid:
             entry["storage_id"] = sid
         _copy_context_fields(entry, npc)
-        merged = upsert_live_context(
+        upsert_live_context(
             live_contexts,
             name,
             entry,
@@ -329,12 +523,6 @@ def register_nearby_live_contexts(
             canon_characters=canon_characters,
             world_state=world_state,
         )
-        if name == primary_npc and sid:
-            existing = live_contexts.get(name, {})
-            existing_id = existing.get("storage_id") or existing.get("id")
-            has_numeric = existing_id and str(existing_id).lstrip("-").isdigit()
-            if not has_numeric:
-                merged["id"] = f"{name}|{sid}" if sid else name
 
 
 def register_primary_live_context(
@@ -355,11 +543,9 @@ def register_primary_live_context(
         if not ctx_dict:
             return
 
-        # Never overwrite an existing numeric ID with a name
-        existing_ctx = live_contexts.get(primary_npc, {})
+        existing_ctx = lookup_live_context(live_contexts, primary_npc, id=primary_id)
         existing_id = existing_ctx.get("storage_id") or existing_ctx.get("id")
         has_numeric_id = existing_id and str(existing_id).lstrip("-").isdigit()
-
         if has_numeric_id:
             target_id = existing_id
         else:
@@ -367,18 +553,10 @@ def register_primary_live_context(
             ctx_id = meaningful_id(raw_ctx_id) if raw_ctx_id else ""
             target_id = primary_id if primary_id else (ctx_id or primary_npc)
 
-        target = {
-            "id": target_id,
-        }
+        target = {"id": target_id}
         raw_storage_id = ctx_dict.get("storage_id")
         if raw_storage_id:
             target["storage_id"] = meaningful_id(raw_storage_id)
-        if ctx_dict.get("race"):
-            target["race"] = ctx_dict.get("race")
-        if ctx_dict.get("faction"):
-            target["faction"] = ctx_dict.get("faction")
-        if ctx_dict.get("origin_faction"):
-            target["origin_faction"] = ctx_dict.get("origin_faction")
         if "nearby" in ctx_dict:
             target["nearby"] = ctx_dict["nearby"]
         if "dist" in ctx_dict:
@@ -402,37 +580,24 @@ def resolve_profile_context(
     live_contexts: dict[str, Any] | None = None,
     *,
     id: Any = None,
-    characters_dir: str | None = None,
     generic_config=None,
     canon_characters=None,
 ) -> dict[str, Any]:
-
     clean_name, clean_id = normalize_profile_lookup(name, id)
     ctx_data = parse_context_data(context)
-
-    live_ctx = {}
-    if isinstance(live_contexts, dict):
-        live_ctx = live_contexts.get(clean_name) or {}
+    live_ctx = lookup_live_context(live_contexts, clean_name, id=clean_id) if live_contexts else {}
 
     merged = dict(live_ctx if isinstance(live_ctx, dict) else {})
     merged.update(ctx_data)
     merged["name"] = clean_name
 
-    # Always prefer numeric ID from id parameter
     if clean_id and str(clean_id).lstrip("-").isdigit():
         merged["id"] = clean_id
         merged["storage_id"] = clean_id
-    elif characters_dir:
-        storage_id = resolve_id_for_file(characters_dir, clean_name, clean_id)
-        merged["id"] = storage_id
     else:
-        storage_id = resolve_id(clean_name, clean_id)
-        merged["id"] = storage_id
+        merged["id"] = resolve_id(clean_name, clean_id)
 
     race = merged.get("race", UNKNOWN)
-    gender = merged.get("gender", UNKNOWN)
-    faction = merged.get("faction", merged.get("factionID", UNKNOWN))
-    origin_faction = merged.get("origin_faction", UNKNOWN)
     is_renamed_generic = is_renamed_generic_profile(merged)
     original_generic_role = resolve_original_generic_role(
         clean_name,
@@ -440,15 +605,19 @@ def resolve_profile_context(
         generic_config,
         is_renamed_generic=is_renamed_generic,
     )
-    job = resolve_job_source(merged.get("job", NONE_VALUE))
-
     merged.update(
         {
             "race": race,
-            "gender": gender,
-            "faction": faction,
-            "origin_faction": origin_faction,
-            "job": job,
+            "gender": merged.get("gender", UNKNOWN),
+            "faction": merged.get("faction", merged.get("factionID", UNKNOWN)),
+            "origin_faction": merged.get("origin_faction", UNKNOWN),
+            "job": resolve_effective_job(
+                clean_name,
+                merged.get("job", NONE_VALUE),
+                original_generic_role,
+                generic_config,
+                is_renamed_generic=is_renamed_generic,
+            ),
             "original_generic_role": original_generic_role,
             "is_renamed_generic": is_renamed_generic,
             "is_animal": is_animal_entity(clean_name, race),
@@ -461,270 +630,13 @@ def resolve_profile_context(
     return merged
 
 
-def is_npc_name_generic(name, generic_config):
-    if not name:
-        return True
-
-    clean_name = normalize_profile_lookup(name)[0]
-    if any(keyword.lower() in str(name).lower() for keyword in ANIMAL_RACES):
-        return False
-
-    if clean_name in GENERIC_NAMES:
-        return True
-
-    generic_config = generic_config or {}
-    prefixes = generic_config.get("prefixes") or GENERIC_PREFIXES
-    keywords = generic_config.get("keywords") or GENERIC_KEYWORDS
-    lower_clean = clean_name.lower()
-
-    if any(prefix.lower() in lower_clean for prefix in prefixes):
-        return True
-    if any(keyword.lower() in lower_clean for keyword in keywords):
-        return True
-    return False
-
-
-def is_canon_character_name(name, canon_characters):
-    if not name or not isinstance(canon_characters, dict):
-        return False
-    clean_name = normalize_profile_lookup(name)[0].lower()
-    return bool(clean_name and clean_name in canon_characters)
-
-
-def is_renamed_generic_profile(data) -> bool:
-    if not isinstance(data, dict):
-        return False
-    return bool(data.get("IsRenamedGeneric") or data.get("is_renamed_generic"))
-
-
-def resolve_original_generic_role(
-    name,
-    original_generic_role="",
-    generic_config=None,
-    is_renamed_generic=False,
-):
-    recovered = clean_string(original_generic_role)
-    if recovered:
-        return recovered
-
-    if is_renamed_generic:
-        return ""
-
-    clean_name = normalize_profile_lookup(name)[0]
-    if clean_name and is_npc_name_generic(clean_name, generic_config or {}):
-        return clean_name
-    return ""
-
-
-def resolve_effective_job(
-    name,
-    explicit_job=NONE_VALUE,
-    original_generic_role="",
-    generic_config=None,
-    is_renamed_generic=False,
-):
-    explicit_job = clean_string(explicit_job, default=NONE_VALUE)
-    if explicit_job.lower() == "animal":
-        explicit_job = NONE_VALUE
-    canonical_original_role = resolve_original_generic_role(
-        name,
-        original_generic_role,
-        generic_config,
-        is_renamed_generic=is_renamed_generic,
-    )
-    clean_name = normalize_profile_lookup(name)[0]
-    if is_renamed_generic and explicit_job == clean_name and canonical_original_role:
-        explicit_job = NONE_VALUE
-    if is_meaningful_value(explicit_job):
-        return explicit_job
-
-    if canonical_original_role:
-        return canonical_original_role
-
-    if is_renamed_generic:
-        return NONE_VALUE
-
-    if clean_name and is_npc_name_generic(clean_name, generic_config or {}):
-        return clean_name
-    return NONE_VALUE
-
-
-def resolve_job_source(*sources):
-    result = first_meaningful_value(*sources, default=NONE_VALUE)
-    return result if result not in (NONE_VALUE, UNKNOWN) else NONE_VALUE
-
-
-def is_animal_entity(name="", race=""):
-    haystacks = [str(name or "").lower(), str(race or "").lower()]
-    for keyword in ANIMAL_RACES:
-        needle = keyword.lower()
-        if any(needle in haystack for haystack in haystacks):
-            return True
-    return False
-
-
-def can_join_group_interaction(name="", race=""):
-    return not is_animal_entity(name, race)
-
-
-def _get_used_names(characters_dir):
-    if not os.path.exists(characters_dir):
-        return set()
-
-    names = set()
-    for filename in os.listdir(characters_dir):
-        if not filename.endswith(".json"):
-            continue
-        filepath = os.path.join(characters_dir, filename)
-        try:
-            profile = read_json_file(filepath, default=None, log_label=f"used_names:{filename}")
-            if profile and isinstance(profile, dict):
-                name = profile.get("Name", "")
-                if name and name != UNKNOWN:
-                    names.add(name.lower())
-        except Exception:
-            logging.exception("Failed to read used name from file: %s", filename)
-    return names
-
-
-def _resolve_name_pool(gender, names_config, race=""):
-    def _merge_nested_pool(bucket):
-        if isinstance(bucket, list):
-            return bucket
-        if isinstance(bucket, dict):
-            merged = []
-            for sub_list in bucket.values():
-                if isinstance(sub_list, list):
-                    merged.extend(sub_list)
-            if merged:
-                return merged
-        return []
-
-    gender_key = _gender_key(gender)
-    gender_pool = names_config.get(gender_key, {})
-    if not gender_pool:
-        gender_pool = names_config.get("Neutral", {})
-    if not gender_pool:
-        return KENSHI_NAME_POOL
-    if isinstance(gender_pool, list):
-        return gender_pool
-    if isinstance(gender_pool, dict):
-        clean_race = clean_string(race)
-        if race and race in gender_pool:
-            race_pool = gender_pool[race]
-            if isinstance(race_pool, list):
-                return race_pool
-            merged = _merge_nested_pool(race_pool)
-            if merged:
-                return merged
-        if clean_race and "hive" in clean_race.lower() and "Hive" in gender_pool:
-            hive_pool = gender_pool["Hive"]
-            if isinstance(hive_pool, dict):
-                lower_race = clean_race.lower()
-                for marker, subkey in (
-                    ("prince", "Prince"),
-                    ("soldier", "Soldier"),
-                    ("worker", "Worker"),
-                ):
-                    if marker in lower_race:
-                        specific_pool = hive_pool.get(subkey)
-                        if isinstance(specific_pool, list) and specific_pool:
-                            return specific_pool
-                    merged = _merge_nested_pool(hive_pool)
-                    if merged:
-                        return merged
-            elif isinstance(hive_pool, list):
-                return hive_pool
-        merged = []
-        for sub_pool in gender_pool.values():
-            if isinstance(sub_pool, list):
-                merged.extend(sub_pool)
-            elif isinstance(sub_pool, dict):
-                for sub_list in sub_pool.values():
-                    if isinstance(sub_list, list):
-                        merged.extend(sub_list)
-        if merged:
-            return merged
-    return KENSHI_NAME_POOL
-
-
-_MARKOV_CACHE: dict[tuple[Any, Any], "_MarkovNameGenerator"] = {}
-
-
-class _MarkovNameGenerator:
-    def __init__(self, pool: list[str]):
-        self.transitions = defaultdict(list)
-        self.max_len = 0
-        self._train(pool)
-
-    def _train(self, pool: list[str]):
-        if not pool:
-            return
-
-        valid_names = [n for n in pool if n]
-        if not valid_names:
-            return
-
-        self.max_len = max(len(name) for name in valid_names)
-
-        for name in valid_names:
-            s = f"  {name}  "
-            for i in range(len(s) - 2):
-                state = (s[i], s[i + 1])
-                next_char = s[i + 2]
-                self.transitions[state].append(next_char)
-
-    def generate(self) -> str:
-        if not self.transitions:
-            return ""
-
-        name = []
-        state = (" ", " ")
-
-        while True:
-            next_char = random.choice(self.transitions.get(state, [" "]))
-            if next_char == " ":
-                break
-            name.append(next_char)
-            state = (state[1], next_char)
-            if len(name) >= self.max_len:
-                break
-
-        return "".join(name)
-
-
-def generate_unique_lore_name(gender, names_config, characters_dir, canon_characters=None, race=""):
-    pool = _resolve_name_pool(gender, names_config, race)
-    used = _get_used_names(characters_dir)
-    canon_used = set()
-    if isinstance(canon_characters, dict):
-        canon_used = {str(name).strip().lower() for name in canon_characters.keys()}
-
-    available = [
-        name for name in pool if name.lower() not in used and name.lower() not in canon_used
-    ]
-    if available:
-        return random.choice(available)
-
-    if pool:
-        cache_key = (gender, race)
-        if cache_key not in _MARKOV_CACHE:
-            _MARKOV_CACHE[cache_key] = _MarkovNameGenerator(pool)
-
-        generator = _MARKOV_CACHE[cache_key]
-        for _ in range(50):
-            candidate = generator.generate()
-            if candidate and len(candidate) <= generator.max_len:
-                if candidate.lower() not in used and candidate.lower() not in canon_used:
-                    return candidate
-
-    base = random.choice(pool if pool else KENSHI_NAME_POOL)
-    for index in range(1, 1000):
-        candidate = f"{base} {index}"
-        if candidate.lower() not in used and candidate.lower() not in canon_used:
-            return candidate
-
-    return f"{base}_{random.randint(1000, 9999)}"
+def generate_unique_lore_name(*args, **kwargs):
+    original_get_used_names = _profile_factory._get_used_names
+    _profile_factory._get_used_names = _get_used_names
+    try:
+        return _profile_factory.generate_unique_lore_name(*args, **kwargs)
+    finally:
+        _profile_factory._get_used_names = original_get_used_names
 
 
 def _resolve_name_affixes(names_config=None):
@@ -755,48 +667,6 @@ def _flatten_known_lore_names(names_config=None):
     return names
 
 
-def _is_word_or_phrase_match(needle, haystack):
-    clean_needle = clean_string(needle)
-    clean_haystack = clean_string(haystack)
-    if not clean_needle or not clean_haystack:
-        return False
-    return (
-        re.search(rf"\b{re.escape(clean_needle)}\b", clean_haystack, flags=re.IGNORECASE)
-        is not None
-    )
-
-
-def _match_text_conditions(values, haystack):
-    if not values:
-        return False
-    haystack = clean_string(haystack)
-    return any(_is_word_or_phrase_match(value, haystack) for value in values)
-
-
-def _match_list_condition(current_value, allowed_values):
-    if not isinstance(allowed_values, list) or not allowed_values:
-        return False
-    current = clean_string(current_value).lower()
-    return any(clean_string(item).lower() == current for item in allowed_values if item)
-
-
-def _match_race_condition(current_race, allowed_races):
-    if not isinstance(allowed_races, list) or not allowed_races:
-        return False
-    current = clean_string(current_race).lower()
-    if not current:
-        return False
-    for allowed in allowed_races:
-        label = clean_string(allowed).lower()
-        if not label:
-            continue
-        if current == label:
-            return True
-        if label == "hive" and "hive" in current:
-            return True
-    return False
-
-
 def _pick_weighted_affix(candidates, rng):
     if not candidates:
         return None
@@ -813,24 +683,6 @@ def _pick_weighted_affix(candidates, rng):
     return rng.choices(top_candidates, weights=weights, k=1)[0]
 
 
-def _build_affix_match_context(
-    base_name,
-    original_name,
-    *,
-    profile_context=None,
-    race=UNKNOWN,
-    gender=UNKNOWN,
-):
-    ctx_data = parse_context_data(profile_context)
-    return {
-        "base_name": clean_string(base_name),
-        "original_name": clean_string(original_name),
-        "race": clean_string(ctx_data.get("race", race), race),
-        "gender": clean_string(ctx_data.get("gender", gender), gender).lower(),
-        "faction": clean_string(ctx_data.get("faction", UNKNOWN)),
-    }
-
-
 def _affix_matches_conditions(affix, match_ctx):
     conditions = affix.get("conditions")
     if conditions is None:
@@ -840,19 +692,38 @@ def _affix_matches_conditions(affix, match_ctx):
 
     for key, value in conditions.items():
         if key == "original_name_contains":
-            if not _match_text_conditions(value, match_ctx["original_name"]):
+            haystack = clean_string(match_ctx["original_name"])
+            if not value or not any(
+                haystack
+                and clean_string(item)
+                and re.search(
+                    rf"\b{re.escape(clean_string(item))}\b",
+                    haystack,
+                    flags=re.IGNORECASE,
+                )
+                for item in value
+            ):
                 return False
             continue
         if key == "race":
-            if not _match_race_condition(match_ctx["race"], value):
+            current = clean_string(match_ctx["race"]).lower()
+            if not isinstance(value, list) or not value or not current:
+                return False
+            if not any(
+                (label := clean_string(item).lower())
+                and (current == label or (label == "hive" and "hive" in current))
+                for item in value
+            ):
                 return False
             continue
         if key in {"gender", "faction"}:
-            if not _match_list_condition(match_ctx[key], value):
+            current = clean_string(match_ctx[key]).lower()
+            if not isinstance(value, list) or not value or not any(
+                clean_string(item).lower() == current for item in value if item
+            ):
                 return False
             continue
         return False
-
     return True
 
 
@@ -862,19 +733,15 @@ def _iter_matching_affixes(match_ctx, names_config=None):
             continue
         template = str(affix.get("template", ""))
         position = str(affix.get("position", "")).lower().strip()
-        if "{name}" not in template or position not in {"prefix", "suffix"}:
-            continue
-        if _affix_matches_conditions(affix, match_ctx):
-            yield affix
+        if "{name}" in template and position in {"prefix", "suffix"}:
+            if _affix_matches_conditions(affix, match_ctx):
+                yield affix
 
 
 def _match_applied_affix(name, names_config=None):
     clean_name = clean_string(name)
-    if not clean_name:
-        return None
-
     lore_names = _flatten_known_lore_names(names_config)
-    if not lore_names:
+    if not clean_name or not lore_names:
         return None
 
     matches = []
@@ -893,15 +760,8 @@ def _match_applied_affix(name, names_config=None):
         middle = clean_name[len(before) :]
         if after:
             middle = middle[: -len(after)]
-        if clean_string(middle) not in lore_names:
-            continue
-        matches.append(
-            (
-                int(affix.get("priority", 0) or 0),
-                len(before) + len(after),
-                affix,
-            )
-        )
+        if clean_string(middle) in lore_names:
+            matches.append((int(affix.get("priority", 0) or 0), len(before) + len(after), affix))
 
     if not matches:
         return None
@@ -926,11 +786,7 @@ def resolve_generic_identity_source(
         ctx_data.get("role", NONE_VALUE),
         ctx_data.get("title", NONE_VALUE),
     )
-    for candidate in (
-        ctx_data.get("original_generic_role", ""),
-        resolved_job,
-        current_name,
-    ):
+    for candidate in (ctx_data.get("original_generic_role", ""), resolved_job, current_name):
         clean_candidate = clean_string(candidate)
         if not clean_candidate:
             continue
@@ -952,24 +808,15 @@ def _pick_matching_affix(
     race=UNKNOWN,
     gender=UNKNOWN,
 ):
-    match_ctx = _build_affix_match_context(
-        base_name,
-        original_name,
-        profile_context=profile_context,
-        race=race,
-        gender=gender,
-    )
-    seed = "|".join(
-        part
-        for part in (
-            match_ctx["base_name"],
-            match_ctx["original_name"],
-            match_ctx["race"],
-            match_ctx["gender"],
-            match_ctx["faction"],
-        )
-        if part
-    )
+    ctx_data = parse_context_data(profile_context)
+    match_ctx = {
+        "base_name": clean_string(base_name),
+        "original_name": clean_string(original_name),
+        "race": clean_string(ctx_data.get("race", race), race),
+        "gender": clean_string(ctx_data.get("gender", gender), gender).lower(),
+        "faction": clean_string(ctx_data.get("faction", UNKNOWN)),
+    }
+    seed = "|".join(part for part in match_ctx.values() if part)
     rng = random.Random(seed or match_ctx["base_name"])
     candidates = list(_iter_matching_affixes(match_ctx, names_config=names_config))
     if not candidates:
@@ -1017,7 +864,6 @@ def apply_rename_affixes(
     )
     if affix:
         return str(affix.get("template", "{name}")).format(name=base_name).strip()
-
     return base_name
 
 
@@ -1045,11 +891,14 @@ def seed_renamed_generic_profile(
     ctx_data["is_renamed_generic"] = True
 
     if characters_dir:
-        race_ctx = ctx_data.get("race", UNKNOWN)
-        gender_ctx = ctx_data.get("gender", "male")
         new_name = _resolve_unique_name(
-            new_name, characters_dir, canon_characters=canon_characters,
-            names_config=names_config, race=race_ctx, gender=gender_ctx,
+            new_name,
+            characters_dir,
+            old_name=original_name,
+            canon_characters=canon_characters,
+            names_config=names_config,
+            race=ctx_data.get("race", UNKNOWN),
+            gender=ctx_data.get("gender", "male"),
         )
 
     canonical_source = resolve_generic_identity_source(
@@ -1065,10 +914,7 @@ def seed_renamed_generic_profile(
         default="",
     )
     race = ctx_data.get("race", UNKNOWN)
-    job = resolve_job_source(
-        ctx_data.get("job", NONE_VALUE),
-        ctx_data["original_generic_role"],
-    )
+    job = resolve_job_source(ctx_data.get("job", NONE_VALUE), ctx_data["original_generic_role"])
     faction = ctx_data.get("faction", UNKNOWN)
     origin_faction = ctx_data.get("origin_faction", faction)
 
@@ -1102,7 +948,6 @@ def seed_renamed_generic_profile(
             "id": serial,
         },
         resolved=resolved,
-        original_generic_role=ctx_data["original_generic_role"],
         fallback_job=job,
         relation=relation_from_context(ctx_data),
     )
@@ -1125,14 +970,8 @@ def _handle_transient_rename(
     serial=None,
 ):
     if is_npc_name_generic(old_name, generic_config):
-        original_generic_role = clean_string(
-            char_data.get("OriginalGenericRole", ""),
-            old_name,
-        )
-        resolved_job = resolve_job_source(
-            char_data.get("job", NONE_VALUE),
-            original_generic_role,
-        )
+        original_generic_role = clean_string(char_data.get("OriginalGenericRole", ""), old_name)
+        resolved_job = resolve_job_source(char_data.get("job", NONE_VALUE), original_generic_role)
         resolved = {
             "race": char_data.get("Race", UNKNOWN),
             "gender": char_data.get("Sex", UNKNOWN),
@@ -1160,7 +999,6 @@ def _handle_transient_rename(
                 "original_generic_role": original_generic_role,
             },
             resolved=resolved,
-            original_generic_role=original_generic_role,
             fallback_job=resolved_job,
             relation=relation_from_context(char_data or {}),
         )
@@ -1179,22 +1017,23 @@ def _handle_transient_rename(
     return {"status": "ok", "message": "No profile to rename"}, 200
 
 
-def _resolve_unique_name(new_name, characters_dir, old_name=None, canon_characters=None,
-                         names_config=None, race="", gender=""):
+def _resolve_unique_name(
+    new_name,
+    characters_dir,
+    old_name=None,
+    canon_characters=None,
+    names_config=None,
+    race="",
+    gender="",
+):
     used = _get_used_names(characters_dir)
     if canon_characters:
-        used |= {str(n).strip().lower() for n in canon_characters.keys()}
+        used |= {str(name).strip().lower() for name in canon_characters.keys()}
 
     candidate = new_name
-    if candidate.lower() in used and candidate.lower() != old_name.lower():
-        candidate = generate_unique_lore_name(
-            gender=gender or "male",
-            names_config=names_config or {},
-            characters_dir=characters_dir,
-            canon_characters=canon_characters,
-            race=race,
-        )
-        if candidate.lower() in used:
+    old_name_lower = old_name.lower() if old_name else ""
+    if candidate.lower() in used and candidate.lower() != old_name_lower:
+        for _ in range(2):
             candidate = generate_unique_lore_name(
                 gender=gender or "male",
                 names_config=names_config or {},
@@ -1202,7 +1041,8 @@ def _resolve_unique_name(new_name, characters_dir, old_name=None, canon_characte
                 canon_characters=canon_characters,
                 race=race,
             )
-        logging.info("RENAME: Name '%s' taken, using Markov-generated '%s'", new_name, candidate)
+            if candidate.lower() not in used:
+                break
     return candidate
 
 
@@ -1212,6 +1052,7 @@ def rename_character_profile(
     *,
     race=UNKNOWN,
     context="",
+    serial=None,
     get_character_data_fn,
     save_character_data_fn,
     generic_config,
@@ -1227,13 +1068,24 @@ def rename_character_profile(
     if is_canon_character_name(old_name, canon_characters):
         return {"status": "ok", "name": old_name, "canon": True}, 200
 
-    gender = (context if isinstance(context, dict) else {}).get("gender", "male")
-    new_name = _resolve_unique_name(
-        new_name, characters_dir, old_name, canon_characters,
-        names_config=names_config, race=race, gender=gender,
+    ctx_data = parse_context_data(context)
+    serial = (
+        serial
+        or _extract_numeric_id(ctx_data.get("storage_id"))
+        or _extract_numeric_id(ctx_data.get("id"))
     )
 
-    char_data = get_character_data_fn(old_name, context, skip_generate=True)
+    char_data = get_character_data_fn(old_name, context, id=serial, skip_generate=True)
+    if clean_string(char_data.get("Name", "")) != clean_string(new_name):
+        new_name = _resolve_unique_name(
+            new_name,
+            characters_dir,
+            old_name,
+            canon_characters,
+            names_config=names_config,
+            race=race,
+            gender=ctx_data.get("gender", "male"),
+        )
     if char_data.get("_transient"):
         return _handle_transient_rename(
             old_name=old_name,
@@ -1249,59 +1101,11 @@ def rename_character_profile(
         return {"status": "error", "message": "Profile ID resolution failed"}, 500
 
     if is_npc_name_generic(old_name, generic_config):
-        # Preserve OriginalGenericRole - set and forget
         if not char_data.get("OriginalGenericRole"):
             char_data["OriginalGenericRole"] = old_name
         char_data["IsRenamedGeneric"] = True
-        # Job from OriginalGenericRole
-        char_data["Job"] = resolve_job_source(
-            NONE_VALUE,
-            char_data.get("OriginalGenericRole", ""),
-        )
+        char_data["Job"] = resolve_job_source(NONE_VALUE, char_data.get("OriginalGenericRole", ""))
 
     char_data["Name"] = new_name
-
-    migrated = try_migrate_renamed_profile_file(
-        old_name=old_name,
-        new_name=new_name,
-        old_id=old_id,
-        char_data=char_data,
-        characters_dir=characters_dir,
-    )
-    if migrated is not None:
-        return migrated
-
     save_character_data_fn(old_id, char_data)
     return {"status": "ok"}, 200
-
-
-__all__ = [
-    "ANIMALS_FACTION",
-    "LIVE_CONTEXT_MAX_NONCANON",
-    "LIVE_CONTEXT_STALE_DAYS",
-    "PLACEHOLDER_BACKSTORIES",
-    "PLACEHOLDER_PERSONALITIES",
-    "apply_rename_affixes",
-    "can_join_group_interaction",
-    "extract_id_from_context",
-    "generate_unique_lore_name",
-    "is_animal_entity",
-    "is_canon_character_name",
-    "is_generated_affix_name",
-    "is_npc_name_generic",
-    "is_renamed_generic_profile",
-    "parse_context_data",
-    "prune_live_contexts",
-    "resolve_original_generic_role",
-    "rename_character_profile",
-    "register_nearby_live_contexts",
-    "register_primary_live_context",
-    "relation_from_context",
-    "resolve_effective_job",
-    "resolve_generic_identity_source",
-    "resolve_profile_context",
-    "resolve_id_for_file",
-    "resolve_job_source",
-    "seed_renamed_generic_profile",
-    "upsert_live_context",
-]

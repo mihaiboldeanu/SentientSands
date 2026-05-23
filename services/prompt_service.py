@@ -20,11 +20,12 @@ from services.faction_service import get_faction_info
 from services.file_service import read_text_file, read_text_lines
 from services.lore_geography_service import load_geography_data
 from services.mission_service import can_npc_offer_missions
+from services.profile_identity_service import lookup_live_context, merge_live_context_profile
 from services.prompt_action_service import (
     build_action_guidance,
     build_active_mission_runtime_notes,
 )
-from services.utils import normalize_key
+from services.utils import extract_environment_fields, normalize_key
 from services.world_state_service import build_world_state_prompt_block
 
 SAFE_HANDOFF_DISTANCE = CHAT_CONFIG["safe_handoff_distance"]
@@ -40,6 +41,20 @@ NPC_PROFILES_MIN_CHARS_SINGLE = CHAT_CONFIG["npc_profiles_min_chars_single"]
 NPC_PROFILES_MIN_CHARS_MULTI = CHAT_CONFIG["npc_profiles_min_chars_multi"]
 MEMORY_SUMMARY_MAX_CHARS = CHAT_CONFIG["memory_summary_max_chars"]
 MEMORY_SUMMARY_MIN_CHARS = CHAT_CONFIG["memory_summary_min_chars"]
+SPEECH_STYLE_CONSTRAINTS = {
+    "COLLECTIVE": (
+        "\n[CRITICAL SPEECH CONSTRAINT]\n"
+        "You are a node in a hive mind. You MUST speak in the first-person plural "
+        "('We', 'Us', 'Our') at all times. Your tone must be monotone, devoid of "
+        "individuality, and strictly obedient to the Hive."
+    ),
+    "BROKEN": (
+        "\n[CRITICAL SPEECH CONSTRAINT]\n"
+        "You are a primitive, savage entity. Your speech MUST be broken, guttural, "
+        "and minimal. Use short, fragmented phrases and avoid complex grammar or "
+        "sophisticated vocabulary."
+    ),
+}
 
 
 @dataclass
@@ -60,46 +75,6 @@ class PromptBundle:
 
 def _resolve_display_name(raw_name, data_obj):
     return str((data_obj or {}).get("Name") or raw_name or "").strip() or str(raw_name or "")
-
-
-def _merge_mission_giver_profile(data_obj, live_ctx, generic_config=None):
-    from services.profile_identity_service import resolve_job_source
-
-    profile = dict(data_obj or {})
-    live_ctx = live_ctx or {}
-    for src_key, dst_key in (
-        ("faction", "Faction"),
-        ("origin_faction", "OriginFaction"),
-        ("original_generic_role", "OriginalGenericRole"),
-        ("is_renamed_generic", "IsRenamedGeneric"),
-    ):
-        value = live_ctx.get(src_key)
-        if dst_key in {"OriginalGenericRole", "IsRenamedGeneric"}:
-            existing = profile.get(dst_key)
-            if existing not in (None, "", [], False):
-                continue
-        if value not in (None, "", []):
-            profile[dst_key] = value
-
-    # For renamed generics, OriginalGenericRole protects against poisoned live context
-    is_renamed = profile.get("IsRenamedGeneric")
-    profile_original_role = profile.get("OriginalGenericRole", "")
-    if is_renamed and profile_original_role:
-        profile["Job"] = profile_original_role
-    else:
-        live_job = resolve_job_source(
-            live_ctx.get("job", "None"),
-            live_ctx.get("role", "None"),
-            live_ctx.get("title", "None"),
-        )
-        profile["Job"] = (
-            live_job
-            if str(live_job or "").strip() not in ("", "None", "Unknown")
-            else profile.get("Job", "None")
-        )
-    if isinstance(live_ctx.get("inventory"), list):
-        profile["inventory"] = live_ctx.get("inventory")
-    return profile
 
 
 def load_prompt_component(filename, default_text, get_campaign_dir, active_campaign, templates_dir):
@@ -211,13 +186,7 @@ def _build_events_list(event_history, get_campaign_dir_fn, ge_count):
 
 
 def _build_player_location_tag(player_context):
-    if not player_context:
-        return "The Wasteland"
-    env = player_context.get("environment", {})
-    if not isinstance(env, dict):
-        return "The Wasteland"
-    town = env.get("town_name", "")
-    biome = env.get("biome", "")
+    town, biome = extract_environment_fields(player_context)
     if town and biome:
         return f"{town} (within {biome})"
     return town or biome or "The Wasteland"
@@ -310,22 +279,6 @@ def _retitle_block(block, title):
     return f"[{title}]\n{body.strip()}"
 
 
-def _build_supplemental_context_block(
-    relevant_faction_block,
-    world_state_block,
-    geography_block,
-    events_block,
-):
-    bottom_blocks = []
-    if geography_block:
-        bottom_blocks.append(_retitle_block(geography_block, "SETTLEMENT INTEL"))
-    if events_block:
-        bottom_blocks.append(_retitle_block(events_block, "WORLD RUMORS"))
-
-    bottom = "\n\n".join(bottom_blocks)
-    return bottom
-
-
 def build_system_prompt(
     player_name,
     load_prompt_component_fn,
@@ -357,10 +310,7 @@ def build_system_prompt(
     geography_data = geography_data or load_geography_data()
     events_list = _build_events_list(event_history, get_campaign_dir_fn, ge_count)
     player_faction = player_context.get("faction", "Nameless") if player_context else "Nameless"
-    env = player_context.get("environment", {}) if player_context else {}
-    if not isinstance(env, dict):
-        env = {}
-    location_terms = [env.get("town_name", ""), env.get("biome", "")]
+    town, biome = extract_environment_fields(player_context)
     events_block = build_relevant_events_block(
         events_list,
         mode,
@@ -368,7 +318,7 @@ def build_system_prompt(
         npc_names=current_npc_names,
         relevant_factions=relevant_factions,
         player_faction=player_faction,
-        location_terms=location_terms,
+        location_terms=[town, biome],
     )
     relevant_faction_block = build_relevant_faction_lore(
         relevant_factions or [],
@@ -419,14 +369,15 @@ def build_system_prompt(
 
     prompt_parts.append(f"[LOCAL CONTEXT]\n{location_paragraph}")
     prompt_parts.append(f"[PLAYER CONTEXT]\n{player_context_block.strip()}")
-    prompt = "\n\n".join(part for part in prompt_parts if part)
-    supplemental_bottom = _build_supplemental_context_block(
-        relevant_faction_block,
-        world_state_block,
-        geography_block,
-        events_block,
+    supplemental_bottom = "\n\n".join(
+        block
+        for block in (
+            _retitle_block(geography_block, "SETTLEMENT INTEL"),
+            _retitle_block(events_block, "WORLD RUMORS"),
+        )
+        if block
     )
-    return prompt.strip(), supplemental_bottom
+    return "\n\n".join(part for part in prompt_parts if part).strip(), supplemental_bottom
 
 
 def _build_animal_chat_policy(primary_npc, primary_race):
@@ -551,10 +502,10 @@ def _build_chat_final_instruction(mode, primary_npc, npcs):
 
 
 def _can_offer_mission(mode, npc_name, primary_data, primary_live_ctx, primary_mission, server):
-    mission_profile = _merge_mission_giver_profile(
+    mission_profile = merge_live_context_profile(
         primary_data,
         primary_live_ctx,
-        getattr(server, "GENERIC_CONFIG", None),
+        generic_config=getattr(server, "GENERIC_CONFIG", None),
     )
     return (
         mode in ("talk", "whisper")
@@ -591,25 +542,7 @@ def build_chat_prompt_policy(
     if is_animal:
         return _build_animal_chat_policy(primary_display_name, primary_race)
 
-    # STATIC PROFILE CONSTRAINT: Inject speech style restrictions for LLM
-    speech_style = primary_data.get("SpeechStyle")
-    static_constraints = ""
-    if speech_style == "COLLECTIVE":
-        static_constraints = (
-            "\n[CRITICAL SPEECH CONSTRAINT]\n"
-            "You are a node in a hive mind. "
-            "You MUST speak in the first-person plural ('We', 'Us', 'Our') "
-            "at all times. Your tone must be monotone, "
-            "devoid of individuality, and strictly obedient to the Hive."
-        )
-    elif speech_style == "BROKEN":
-        static_constraints = (
-            "\n[CRITICAL SPEECH CONSTRAINT]\n"
-            "You are a primitive, savage entity. "
-            "Your speech MUST be broken, guttural, and minimal. "
-            "Use short, fragmented phrases and avoid "
-            "complex grammar or sophisticated vocabulary."
-        )
+    static_constraints = SPEECH_STYLE_CONSTRAINTS.get(primary_data.get("SpeechStyle"), "")
 
     can_offer_mission = _can_offer_mission(
         mode,
@@ -649,7 +582,6 @@ def build_chat_prompt_policy(
             mission_created_this_turn,
         )
 
-    # Append static constraints to the response notes to ensure the LLM follows them
     if static_constraints:
         response_notes += static_constraints
 
@@ -743,13 +675,13 @@ def _build_npc_profiles_block(server, npcs, char_datas, context_render_options):
 
 def _prepare_primary_prompt_context(server, request, participants):
     primary_data = participants.char_datas[request.primary_npc]
-    primary_live_ctx = server.LIVE_CONTEXTS.get(request.primary_npc, {})
+    primary_live_ctx = lookup_live_context(server.LIVE_CONTEXTS, request.primary_npc)
     primary_race = primary_data.get("Race", "Unknown")
     is_animal = any(keyword.lower() in primary_race.lower() for keyword in server.ANIMAL_RACES)
-    mission_giver_profile = _merge_mission_giver_profile(
+    mission_giver_profile = merge_live_context_profile(
         primary_data,
         primary_live_ctx,
-        getattr(server, "GENERIC_CONFIG", None),
+        generic_config=getattr(server, "GENERIC_CONFIG", None),
     )
     if mission_giver_profile.get("Job") not in ("None", "Unknown") and primary_data.get("Job") in (
         "None",
@@ -919,6 +851,8 @@ def build_chat_prompt_bundle(server, request, participants):
         primary_data,
         request.player_name,
         raw_line_limit=NPC_PROFILE_HISTORY_LINES,
+        primary_npc=(request.primary_npc, primary_display_name),
+        mode=request.mode,
     )
     mode_action = _build_mode_action(
         request.mode,

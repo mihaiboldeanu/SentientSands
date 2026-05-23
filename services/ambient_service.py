@@ -8,7 +8,11 @@ from config import AMBIENT_CONFIG
 from services.context_render_service import collect_relevant_factions
 from services.profile_identity_service import can_join_group_interaction
 from services.prompt_service import build_system_prompt
-from services.utils import append_history_line, dedupe_preserve_latest
+from services.utils import (
+    append_history_line,
+    dedupe_preserve_latest,
+    extract_environment_fields,
+)
 
 MAX_NPCS = AMBIENT_CONFIG["max_npcs"]
 MAX_PROFILE_HISTORY = AMBIENT_CONFIG["max_profile_history"]
@@ -271,14 +275,8 @@ def _build_history_block(server, recent_dialogue: list[str]) -> str:
 
 def _get_current_location(server) -> str:
     player_context = getattr(server, "PLAYER_CONTEXT", None)
-    if not player_context:
-        return ""
-
-    env = player_context.get("environment", {})
-    if not isinstance(env, dict):
-        return ""
-
-    return str(env.get("town_name", "")).strip()
+    town, _ = extract_environment_fields(player_context)
+    return str(town).strip()
 
 
 def _is_relevant_banter_event(evt: str, location: str) -> bool:

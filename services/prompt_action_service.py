@@ -97,32 +97,32 @@ INTENT_FLAG_KEYS = (
     "theft_intent",
 )
 
+ACTION_NOW_LINE = (
+    "- Use action tags only for concrete acts happening now. If nothing actually happens, "
+    "use no action tag."
+)
+
 
 def _build_action_catalog_lines(selected_actions, compact=False):
-    lines = ["AVAILABLE ACTIONS (optional):"]
+    lines = ["AVAILABLE ACTIONS (optional):", ACTION_NOW_LINE]
     if compact:
         lines.extend(
             [
-                "- Use action tags only for concrete acts happening now. "
-                + "If nothing actually happens, use no action tag.",
                 "- Prefer a single obvious matching tag after clear agreement or a concrete act.",
-                "- Do not invent payment, rewards, transfers, or "
-                + "movement changes that were not actually agreed or performed.",
+                "- Do not invent payment, rewards, transfers, or movement changes that were not "
+                "actually agreed or performed.",
             ]
         )
     else:
         lines.extend(
             [
-                "- Use action tags only for concrete acts happening now. "
-                + "If nothing actually happens, use no action tag.",
-                "- You may use multiple action tags at the end of one reply only "
-                + "when they describe one coherent, completed interaction.",
-                "- Valid chains: agreed sale -> [ACTION: GIVE_ITEM:...] [ACTION: TAKE_CATS:...],"
-                + " agreed purchase -> [ACTION: TAKE_ITEM:...] [ACTION: GIVE_CATS:...], "
-                + "mission offer -> [ACTION: GRANT_MISSION],"
-                + " mission hand-in -> [ACTION: UPDATE_MISSION].",
-                "- Do not chain unrelated actions together, and do not invent payment, rewards,"
-                + " or transfers that were not agreed or justified by the current situation.",
+                "- You may use multiple action tags at the end of one reply only when they "
+                "describe one coherent, completed interaction.",
+                "- Valid chains: agreed sale -> [ACTION: GIVE_ITEM:...] [ACTION: TAKE_CATS:...], "
+                "agreed purchase -> [ACTION: TAKE_ITEM:...] [ACTION: GIVE_CATS:...], mission "
+                "offer -> [ACTION: GRANT_MISSION], mission hand-in -> [ACTION: UPDATE_MISSION].",
+                "- Do not chain unrelated actions together, and do not invent payment, rewards, "
+                "or transfers that were not agreed or justified by the current situation.",
             ]
         )
     seen = set()
@@ -373,9 +373,3 @@ def build_action_guidance(
             mission=mission,
         )
     return "\n".join(lines)
-
-
-__all__ = [
-    "build_action_guidance",
-    "build_active_mission_runtime_notes",
-]

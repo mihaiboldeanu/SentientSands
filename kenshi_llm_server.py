@@ -37,6 +37,7 @@ def _bootstrap_log(message):
     except Exception:
         logging.exception("Failed to write bootstrap log")
 
+
 if _BOOTSTRAP_SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _BOOTSTRAP_SCRIPT_DIR)
     _bootstrap_log(f"Prepended script dir to sys.path: {_BOOTSTRAP_SCRIPT_DIR}")

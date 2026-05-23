@@ -2,36 +2,43 @@
   "kenshi_world_lore": {
     "overview": "Kenshi is a harsh world built on the ruins of civilizations far more advanced than anything that exists today. Vast metal structures, broken machines, and abandoned megacities dominate the landscape. Most people do not understand these structures. The world is defined by collapse, survival, and scarcity. Cities persist through force, geography, or trade control. Slavery, banditry, famine, and violence are common. Knowledge of the past survives only in fragments.",
 
- 
-  "history": {
+   "history": {
     "first_empire": {
       "common": [
         "Ancient ruins contain valuable salvage but are dangerous.",
         "The First Empire built machines and structures far beyond current understanding.",
         "Most people have no idea what the ancient ruins were actually for.",
         "Old ruins are filled with broken machines that sometimes still move.",
-        "Treasure hunters often disappear when exploring ancient sites."
+        "Treasure hunters often disappear when exploring ancient sites.",
+        "The First Empire controlled the entire planet, not just regions.",
+        "Their written language is now completely unrecognizable to modern eyes."
       ],
       "regional": [
         "Deadlands, Black Desert, and Ashlands contain the densest concentrations of ruins.",
         "Some ruins still have active power sources and automated systems.",
         "Acid rain regions preserve ancient metal structures better than other zones.",
         "Security spiders and broken Skeletons are commonly found guarding ruins.",
-        "Travelers report strange lights and sounds coming from deeper ruin levels."
+        "Travelers report strange lights and sounds coming from deeper ruin levels.",
+        "Orbital infrastructure still functions; the Eye satellite is still active.",
+        "Control Towers and Waystations dot the landscape from this era."
       ],
       "specialist": [
         "The First Empire created Skeletons, automated factories, and weapons systems.",
         "Ancient facilities include cloning vats, AI cores, and sealed military installations.",
         "Many ruins were self-sustaining and could operate without human input.",
         "Security systems in ruins still follow ancient defense protocols.",
-        "Some ruins were designed as research or experimentation facilities rather than cities."
+        "Some ruins were designed as research or experimentation facilities rather than cities.",
+        "Meitou-grade blades are the pinnacle of all weaponry, never rust or need sharpening.",
+        "The legendary smith Cross dates to this era."
       ],
       "hidden": [
         "Orbital systems still function; some ruins are actively defended by ancient machines.",
         "The beams in Venge are First Empire orbital weapons that activate during daylight.",
         "The First Empire likely controlled the planet using automated surveillance and enforcement systems.",
         "Some AI systems from the First Empire are still active and hostile to all life.",
-        "Certain ruins contain sealed systems that have never been opened since the empire's fall."
+        "Certain ruins contain sealed systems that have never been opened since the empire's fall.",
+        "The Obedience Massacre: the First Empire forced Skeletons to betray Behemoths, triggering the First Extinction.",
+        "32 AI cores unlock the most advanced technology of the modern age."
       ]
     },
 
@@ -55,35 +62,47 @@
         "Many ruins still contain active security forces that follow ancient protocols.",
         "The empire relied heavily on automation and centralized command structures.",
         "Skeleton armies were deployed to maintain order and suppress resistance.",
-        "Infrastructure suggests large-scale industrial and military production."
+        "Infrastructure suggests large-scale industrial and military production.",
+        "The Hydraulic Knights were the elite military order, led by General Jang.",
+        "They were archaeologists studying First Empire remnants, not innovators."
       ],
       "hidden": [
         "Cat-Lon's forces still exist in the Ashlands; entering deep zones leads to encounters with ancient war units far stronger than modern soldiers.",
         "The Second Empire's fall was caused by rebellion against Cat-Lon's Skeleton army.",
         "Cat-Lon descended into madness after prolonged rule and isolation.",
         "Skeletons began to lose cohesion and purpose after the empire collapsed.",
-        "The Ashlands core still functions as a command zone for remaining Second Empire units."
+        "The Ashlands core still functions as a command zone for remaining Second Empire units.",
+        "Cat-Lon sits surrounded by a dome that can summon 120 Stormthrall reinforcements.",
+        "The currency Cat is almost certainly named after Cat-Lon."
       ]
     }
   },
 
-
     "current_age": {
       "common": [
         "World divided between factions; outside cities, survival is uncertain.",
-        "Trade routes exist but are controlled by factions, bandits, or environmental hazards."
+        "Trade routes exist but are controlled by factions, bandits, or environmental hazards.",
+        "The major factions — Holy Nation, United Cities, Shek Kingdom, and Hive — dominate the known world.",
+        "Factions enforce slavery across the United Cities and their territories.",
+        "Bandits, slavers, and wild creatures make travel between factions deadly."
       ],
       "regional": [
         "Trade routes are the lifeblood of civilization but attract bandits and slavers.",
-        "Caravan guards and mercenary companies are always in demand."
+        "Caravan guards and mercenary companies are always in demand.",
+        "The Bast warfront between UC and Holy Nation has been stalemate for generations.",
+        "The Stenn Desert is controlled by the Shek but contested by raiders."
       ],
       "specialist": [
         "Ancient tech defines power; AI cores, research books, and engineering relics are worth entire fortunes.",
-        "Faction leaders who control ancient technology hold disproportionate influence."
+        "Faction leaders who control ancient technology hold disproportionate influence.",
+        "World States determine which factions control key settlements.",
+        "Killing major faction leaders can reshape entire regions overnight."
       ],
       "hidden": [
         "Some ruins are controlled by AI systems that actively manage territory and resources.",
-        "A few individuals know the true history of the world but keep it secret to avoid persecution."
+        "A few individuals know the true history of the world but keep it secret to avoid persecution.",
+        "The Phoenix may unknowingly be a Skeleton, not a human reincarnation of Okran.",
+        "Skeletons fake their amnesia resets; they remember far more than they admit."
       ]
     },
 
@@ -97,22 +116,30 @@
           "common": [
             "Safe for human males, hostile to Skeletons, Shek, and Hivers.",
             "Roads are patrolled and farmland is abundant.",
-            "The Holy Nation worships Okran and enforces strict religious law."
+            "The Holy Nation worships Okran and enforces strict religious law.",
+            "Prayer Day is weekly: a human male must stand at the front holding The Holy Flame and pray.",
+            "Women are systematically barred from power and expected to be chaste."
           ],
           "regional": [
             "Gate guards inspect travelers, non-humans require escort or are imprisoned.",
             "Prayer days are enforced in outposts; missing prayers brings punishment.",
-            "Rebirth is a notorious slave labor camp where prisoners are sent."
+            "Rebirth is a notorious slave labor camp where prisoners are sent.",
+            "Bad Teeth is a tense border city with constant military presence.",
+            "The Taint means anything non-normative; anyone with a prosthetic limb is unclean."
           ],
           "specialist": [
             "Leadership includes the Phoenix and High Inquisitors Seta and Valtena.",
             "Their armies are massive and can fight multiple fronts including Bast.",
-            "The Holy Nation has a standing army of Paladins and Sentinels."
+            "The Holy Nation has a standing army of Paladins and Sentinels.",
+            "The current Phoenix is the 62nd reincarnation, raised in total isolation from infancy.",
+            "Holy Sentinels are middle-ranking guards; Holy Paladins are elite shock troops."
           ],
           "hidden": [
             "Their hatred of Skeletons originates from ancient events tied to past collapses.",
             "They maintain control through indoctrination and overwhelming population.",
-            "Removing the Phoenix would destabilize the entire faction."
+            "Removing the Phoenix would destabilize the entire faction.",
+            "The Phoenix may unknowingly be a Skeleton, not a human reincarnation of Okran.",
+            "Narko is literally Okran spelled backwards."
           ]
         },
         "practical_knowledge": {
@@ -164,22 +191,30 @@
           "common": [
             "Wealth defines status, poverty leads to slavery, nobles live in excess.",
             "The United Cities is the largest empire in the known world.",
-            "Money is the only law that truly matters in the United Cities."
+            "Money is the only law that truly matters in the United Cities.",
+            "Slavery is the foundation of UC society; slaves work mines and farms under brutal conditions.",
+            "All races are basically equal in the UC; everyone can make it or become a slave."
           ],
           "regional": [
             "Slave traders, samurai patrols, and noble entourages dominate cities.",
             "Drugs like hashish are illegal but used by nobles in private.",
-            "Bast is a constant warzone against the Holy Nation."
+            "Bast is a constant warzone against the Holy Nation.",
+            "Heft is the capital, economy reliant on Port North and Port South supplies.",
+            "Heng is the heartland of trade and commerce."
           ],
           "specialist": [
             "Emperor Tengu rules through the Noble Circle; Traders Guild and Slave Traders control economy.",
             "Generals like Eyegore command elite forces.",
-            "The Red Rebellion nearly collapsed the entire system."
+            "The Red Rebellion nearly collapsed the entire system.",
+            "The Noble Circle includes Emperor Tengu, Lord Inaba, Lord Yoshinaga, Lord Nagata, Lady Tsugi, Lady Sanda, Lady Merin, Lord Shiro.",
+            "Eyegore is a Hiveless Southern Soldier Drone who serves as Captain-General of the UC military."
           ],
           "hidden": [
             "The empire is unstable, nobles compete for power constantly.",
             "Killing nobles reshapes control of entire regions.",
-            "The Emperor's actual power is limited by noble factions."
+            "The Emperor's actual power is limited by noble factions.",
+            "If Tengu and nobles fall, UC cities devolve into civil war and settlements flip to Empire Peasant control.",
+            "The Traders Guild holds more practical power than the Emperor in many areas."
           ]
         },
         "practical_knowledge": {
@@ -291,7 +326,9 @@
           "common": [
             "Shek value strength and battle; weak are despised.",
             "The Shek Kingdom is a warrior society in the Stenn Desert.",
-            "Shek are a horned humanoid race known for their combat prowess."
+            "Shek are a horned humanoid race known for their combat prowess.",
+            "Two-caste system: warriors and servants.",
+            "The only way to reach Gateway (the spiritual afterlife) is through honorable death in battle."
           ],
           "regional": [
             "Outsiders tolerated for trade but often harassed; tribute demands common.",
@@ -301,7 +338,9 @@
           "specialist": [
             "Ruled by Esata with Bayan advising.",
             "Society divided between reformists and war factions like Kral's Chosen and Berserkers.",
-            "The Hundred Guardians and Five Invincibles are elite warrior orders."
+            "The Hundred Guardians and Five Invincibles are elite warrior orders.",
+            "When a Shek warrior falls in combat but survives, their horns are cut off and they're demoted to servant caste.",
+            "Esata is the first Shek leader to address the declining population problem."
           ],
           "hidden": [
             "Their population is declining rapidly due to war culture.",
@@ -348,7 +387,7 @@
       },
 
       "hive": {
-        "name": "Western  Hive",
+        "name": "Western Hive",
         "description": "Insect-like organic collective societies occupying Vain (Western Hive) and southern regions (Southern Hive). Living in clustered Hive Villages with a caste system enforced biologically through pheromones.",
         "cities": ["Vain"],
         "regions": ["Vain", "Southern Hive"],
@@ -356,22 +395,29 @@
           "common": [
             "Insect-like society, strange speech, traders or hostile depending on hive.",
             "The Hive is a collective society ruled by a Queen.",
-            "Hive characters include Princes, Soldiers, and Drones."
+            "Hive characters include Princes, Soldiers, and Drones.",
+            "Hivers have no anatomical sex; they're gender-locked but generally referred to as male.",
+            "The Hive connection is pheromone-based; severed Hivers become individual but lose purpose."
           ],
           "regional": [
             "Western Hive trade cheaply, Southern Hive attack and capture outsiders.",
             "Hive Villages are scattered across their territory.",
-            "Vain is the capital of the Western Hive."
+            "Vain is the capital of the Western Hive.",
+            "The Western Hive is mostly vegetarian, living on cacti and plant-based foods.",
+            "The Southern Hive serves a King and is obsessed with sacrificing intruders."
           ],
           "specialist": [
             "Caste system enforced biologically through pheromones.",
             "Princes handle trade and diplomacy.",
-            "Severed Hive members lose their connection to the collective."
+            "Severed Hive members lose their connection to the collective.",
+            "Caste ratio: roughly 1 Prince to 20 Workers to 20 Soldiers.",
+            "Worker Drones have the highest mortality rate of any subrace."
           ],
           "hidden": [
             "Southern Hive perform rituals and sacrifice intruders.",
             "Hives operate almost like a single organism.",
-            "Severed drones behave unpredictably and may become hostile."
+            "Severed drones behave unpredictably and may become hostile.",
+            "Fogmen are corrupted Hivers who've gone insane after losing their Hive connection."
           ]
         },
         "practical_knowledge": {
@@ -418,18 +464,27 @@
           "common": [
             "Ancient machines, feared and distrusted.",
             "Skeletons are remnants of ancient empires.",
-            "Most factions treat Skeletons with suspicion or hostility."
+            "Most factions treat Skeletons with suspicion or hostility.",
+            "Skeletons don't eat but suffer Wear and Tear, repaired only at Skeleton Repair Beds.",
+            "The Holy Nation destroys Skeletons on sight."
           ],
-          "regional": [],
+          "regional": [
+            "Black Desert City is a major Skeleton refuge in the Deadlands.",
+            "Skeletons are constantly depressed and always crying.",
+            "Skeletons cannot reproduce; the means to manufacture new ones was lost millennia ago."
+          ],
           "specialist": [
             "Immune to hunger and aging, highly durable.",
             "Skeletons survive in environments that would kill organic beings.",
-            "Black Desert City is a major Skeleton refuge."
+            "Black Desert City is a major Skeleton refuge.",
+            "Skeletons fake their amnesia resets; they remember far more than they admit.",
+            "The Thralled are lobotomized Skeleton slaves, decapitated and reprogrammed."
           ],
           "hidden": [
             "Possess memories of empires, actively hide truth of world history.",
             "Ashlands contain ancient war forces still active.",
-            "Some Skeletons know the true history of the First and Second Empires."
+            "Some Skeletons know the true history of the First and Second Empires.",
+            "A conversation with Iyo reveals the resets are an act; Skeletons remember everything."
           ]
         },
         "practical_knowledge": {
@@ -459,6 +514,676 @@
           "hive": "Neutral; both are outsiders in different ways"
         },
         "keywords": ["skeletons", "first empire", "second empire", "cat-lon", "black desert", "ancient machines", "immortal", "no hunger"]
+      },
+
+      "anti_slavers": {
+        "name": "Anti-Slavers",
+        "description": "Led by the legendary Tinfist, the only faction actively fighting slavery. Based in Spring, a mountain fortress in Stobe's Gamble. Considered terrorists by pro-slavery factions.",
+        "cities": ["Spring"],
+        "regions": ["Stobe's Gamble"],
+        "knowledge": {
+          "common": [
+            "The only faction actively fighting slavery in the known world.",
+            "All members practice Martial Arts; they never use weapons.",
+            "Tinfist believes when you can fight unarmed, nobody can ever disarm you.",
+            "Considered terrorists by pro-slavery factions like the UC and Traders Guild.",
+            "Multi-racial faction; all races spawn at equal probability."
+          ],
+          "regional": [
+            "Spring sits atop a mountain in Stobe's Gamble, fortified with harpoon turrets.",
+            "Tinfist has a c.100,000 actual bounty despite wanted poster saying c.50,000.",
+            "Their raids cause cascading famine by destroying slave camps that feed UC towns."
+          ],
+          "specialist": [
+            "Tinfist has Martial Arts skill of 110, the highest stat any NPC possesses.",
+            "Tinfist once knew Cat-Lon; they were a great team before the Second Empire fell.",
+            "Their mentor was Gatwood the Soft, founder of modern Martial Arts, who never took a life.",
+            "Key lieutenants include Grey (Hive Prince), Jaegar, and Bo.",
+            "Despite opposing slavery, they have NO negative relation with Reavers."
+          ],
+          "hidden": [
+            "If Tinfist dies and Longen lives, slavers expand to Northern Coast, Shem, Sinkuun, Skimsands, Skinner's Roam, and The Outlands.",
+            "If Tengu and Longen both die, Trader's Edge and Free Settlement fall to Anti-Slavers.",
+            "A Jonin Assault of 20 elite Anti-Slaver Jonins launches if Tinfist is killed."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Allied with Anti-Slavers gives safe passage in Stobe's Gamble.",
+            "Pacifier won't talk to you if allied with Holy Nation, Traders Guild, or UC."
+          ],
+          "regional": [
+            "Spring is heavily fortified with harpoon turrets.",
+            "Tinfist will man a harpoon turret if dragged outside."
+          ],
+          "specialist": [
+            "Tinfist's martial arts make him the hardest-hitting unit in Kenshi.",
+            "Grey can clear ex-slave status from anyone who approaches him."
+          ],
+          "hidden": [
+            "Tinfist's death triggers massive slaver expansion across the world.",
+            "The Anti-Slavers' suppression is the primary check on the slave trade's expansion."
+          ]
+        },
+        "laws": [
+          "Slavery is the enemy",
+          "Martial arts above weapons",
+          "Freedom for all races",
+          "Never take a life unnecessarily"
+        ],
+        "leaders": [
+          {"name": "Tinfist", "title": "Leader", "role": "Legendary martial artist, highest combat stats in game"},
+          {"name": "Grey", "title": "Lieutenant", "role": "Hive Prince, wanted for terrorism and kidnapping"},
+          {"name": "Bo", "title": "Lieutenant", "role": "Elite martial artist"},
+          {"name": "Jaegar", "title": "Lieutenant", "role": "Elite martial artist"}
+        ],
+        "relations": {
+          "united_cities": "Extreme hostility; anti-slavery vs pro-slavery",
+          "traders_guild": "Hostile; Guild controls slave trade economy",
+          "slave_traders": "Extreme hostility; primary enemies",
+          "holy_nation": "Hostile; HN uses slave labor at Rebirth",
+          "flotsam_ninjas": "Friendly; both oppose slavery",
+          "tech_hunters": "Favorable; cooperation and mutual respect",
+          "reavers": "Neutral; notably no negative relation despite forced conscription"
+        },
+        "keywords": ["anti-slavers", "tinfist", "grey", "spring", "martial arts", "slavery", "freedom", "terrorism", "gatwood", "pacifier"]
+      },
+
+      "flotsam_ninjas": {
+        "name": "Flotsam Ninjas",
+        "description": "Rebel faction of mostly women who escaped the Holy Nation. Led by Moll. Hide in cannibal territory by design, operating from Flotsam Village in the Hidden Forest.",
+        "cities": ["Flotsam Village"],
+        "regions": ["Hidden Forest", "Northern Coast"],
+        "knowledge": {
+          "common": [
+            "Mostly made up of women who defected from the Holy Nation.",
+            "Moll is their protective leader; c.50,000 bounty on her head.",
+            "They hide in Cannibal territory because the painted tribes deter their oppressors.",
+            "Name literally means floating trash, self-deprecating reference to how HN views them.",
+            "Many still worship Okran but follow a version without sexist and racist aspects."
+          ],
+          "regional": [
+            "Flotsam Village is hidden near Cannibal Plains for protection.",
+            "Male humans are treated with suspicion when visiting; women and non-humans pass easily.",
+            "They actively cull Cannibals to keep them controlled.",
+            "Their military is tiny, less than 1% of the Holy Nation's forces."
+          ],
+          "specialist": [
+            "Moll's wanted poster lists 14 crimes including blasphemy, treason, female independence, and cannibalism.",
+            "They worship both Okran AND Narko as integral parts of cosmic balance.",
+            "Their plan to topple the HN: take out Inquisitors first, then Phoenix.",
+            "Moll greets visitors with May light and dark both bless you.",
+            "Some members want to topple Phoenix, some want to leave entirely, some bear guilt."
+          ],
+          "hidden": [
+            "If Moll is alive and the three HN leaders fall, Rebirth and Blister Hill fall to Flotsam Ninjas.",
+            "Holy Lord Phoenix has not sent task forces because Moll hides in the land of monstrosities.",
+            "Flotsam patrols continue spawning even after Moll is killed, possibly a bug."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Side with FN for +75 relations, or side with Phoenix for +50 HN relations.",
+            "Turning in Moll gives c.50,000 bounty but -75 FN relations."
+          ],
+          "regional": [
+            "Flotsam Village is safe for women and non-humans.",
+            "Male humans may be harassed or challenged."
+          ],
+          "specialist": [
+            "Moll's ninjas can provide patrol support with her note.",
+            "Flotsam can control Blister Hill and Rebirth through World States."
+          ],
+          "hidden": [
+            "Moll's faction is the only realistic threat to Holy Nation control.",
+            "Internal attitudes vary; not all members agree on the end goal."
+          ]
+        },
+        "laws": [
+          "Freedom from Holy Nation oppression",
+          "Women have equal rights",
+          "Okran and Narko are balanced, not enemies",
+          "Protect fellow escapees"
+        ],
+        "leaders": [
+          {"name": "Moll", "title": "Leader", "role": "Protective leader of Flotsam Village"},
+          {"name": "Flotsam Jonin", "title": "Jonin", "role": "Elite ninja bodyguards"}
+        ],
+        "relations": {
+          "holy_nation": "Extreme hostility; rebels against HN rule",
+          "deadcat": "Friendly; Deadcat volunteers join their cause",
+          "anti_slavers": "Friendly; both oppose slavery",
+          "cannibals": "Coexistence; hide in cannibal territory by design"
+        },
+        "keywords": ["flotsam ninjas", "moll", "holy nation", "rebellion", "women", "okran", "narko", "heresy", "cannibals", "hidden forest", "escapees"]
+      },
+
+      "tech_hunters": {
+        "name": "Tech Hunters",
+        "description": "Ruins explorers who work for the Machinists. Control World's End, Flats Lagoon, Black Scratch. Publish the Tech Hunter's Notes book series. Supply materials for the University's research.",
+        "cities": ["World's End", "Flats Lagoon", "Black Scratch", "Mourn"],
+        "regions": ["World's End", "Flats Lagoon", "Black Scratch"],
+        "knowledge": {
+          "common": [
+            "Adventurers who scour ancient ruins for lost technology and artifacts.",
+            "They control a handful of small towns and waystations spread across the world.",
+            "They set up shops in many factions including UC towns, Shek Kingdom, Mongrel, and Anti-Slavers.",
+            "They publish the Tech Hunter's Notes book series with tips for new adventurers.",
+            "Their bounty system is tied with the United Cities."
+          ],
+          "regional": [
+            "They are a tiny organization, less than 1% the population of other factions in overlapping zones.",
+            "Named Tech Hunters include Fish, Trepp, and Zed.",
+            "Trepp is described as a woman who breaks your balls, referring to her recklessness.",
+            "Patrol zones include Cannibal Plains, Forbidden Isle, Heng, Leviathan Coast, Shun."
+          ],
+          "specialist": [
+            "They work for the Machinists, supplying materials for the University's research.",
+            "Skeletal repair beds become free once allied with Tech Hunters.",
+            "Once dismissed, all player characters become Tech Hunters (legacy of old Drifters faction ID).",
+            "In Shun, locals accuse intruders of playing tech hunter and attack on sight.",
+            "They have +100 relations with Mongrel and Cannibal Hunters."
+          ],
+          "hidden": [
+            "If counting towns alone, Tech Hunters could outnumber both Shek Kingdom and Holy Nation.",
+            "Their towns are relatively sparsely populated and spread out across the continent.",
+            "Crimes against Tech Hunters give you a bounty with UC, even in enemy territories like Spring."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Tech Hunter shops sell equipment for adventuring.",
+            "They serve as mercenaries and shopkeepers in many factions."
+          ],
+          "regional": [
+            "World's End is their most notable settlement.",
+            "Waystations provide scattered safe havens across the continent."
+          ],
+          "specialist": [
+            "Allied Tech Hunters provide free skeletal repair beds.",
+            "Their notes series documents the world's dangers and opportunities."
+          ],
+          "hidden": [
+            "Their true numbers may be larger than apparent given sparse town populations.",
+            "They operate in nearly every major faction through shop presence."
+          ]
+        },
+        "laws": [
+          "Explore and document ruins",
+          "Supply the Machinists with artifacts",
+          "Help new adventurers survive",
+          "Bounty system follows UC law"
+        ],
+        "leaders": [
+          {"name": "Horse", "title": "Named Member", "role": "Known Tech Hunter"},
+          {"name": "Trepp", "title": "Captain", "role": "Reckless and fearless explorer"},
+          {"name": "Fish", "title": "Named Member", "role": "Prominent Tech Hunter"},
+          {"name": "Zed", "title": "Named Member", "role": "Prominent Tech Hunter"}
+        ],
+        "relations": {
+          "machinists": "Close alliance; symbiotic research partnership",
+          "mongrel": "Friendly; mutual cooperation",
+          "cannibal_hunters": "Friendly; shared interests",
+          "anti_slavers": "Favorable; shops in Spring"
+        },
+        "keywords": ["tech hunters", "ruins", "exploration", "world's end", "machinists", "artifacts", "trepp", "fish", "zed", "notes", "adventurers"]
+      },
+
+      "machinists": {
+        "name": "Machinists",
+        "description": "Scholars studying ancient tech, based in World's End. Led by Finch (Hive Prince) with Iyo (Skeleton) as second-in-command. Publish knowledge in books to spread it easily.",
+        "cities": ["World's End"],
+        "regions": ["World's End"],
+        "knowledge": {
+          "common": [
+            "The University of Machinists researches world history and recovers lost technologies.",
+            "They put information into books to spread knowledge easily.",
+            "Their goal is to improve lives of others through knowledge.",
+            "Finch is a brilliant Hive Prince scientist who leads the university.",
+            "Iyo, a Skeleton, deals with outsiders for the university."
+          ],
+          "regional": [
+            "Based entirely in World's End; 10 Machinists found in the University.",
+            "All Machinists have the Smart personality trait.",
+            "Scientists can't survive the hostile world, so they rely on Tech Hunters for artifact collection.",
+            "Finch has diplomatic status; attacking him makes the entire faction hostile."
+          ],
+          "specialist": [
+            "Finch's combat stats are only 20, making him extremely vulnerable.",
+            "Iyo is hiding secrets from Finch about Skeleton history.",
+            "Authors Atticus, Idad, and Sabina (lore book authors) are likely Machinists.",
+            "Finch will not share research artifact information, redirecting to Iyo for history."
+          ],
+          "hidden": [
+            "Iyo says: As long as I am Finch's second-in-command, I will see to that myself, about keeping the truth hidden.",
+            "Finch is the author of numerous scholarly works on cultural groupings, mass extinction, and ancient mysteries.",
+            "The dynamic between Finch and Iyo is more complex than assistant and boss."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Machinist books contain valuable historical knowledge.",
+            "World's End is safe for scholars and researchers."
+          ],
+          "regional": [
+            "Finch is extremely vulnerable in combat; protect him to maintain relations.",
+            "Iyo handles outsiders and historical queries."
+          ],
+          "specialist": [
+            "Machinist research books are among the most valuable knowledge sources in Kenshi.",
+            "Allied Machinists provide scholarly insight into ancient history."
+          ],
+          "hidden": [
+            "Iyo knows far more about Skeleton history than Finch realizes.",
+            "The Machinists' research could unlock understanding of the First Empire."
+          ]
+        },
+        "laws": [
+          "Share knowledge through books",
+          "Recover lost technologies",
+          "Improve lives through research",
+          "Protect the university"
+        ],
+        "leaders": [
+          {"name": "Finch", "title": "Leader", "role": "Brilliant Hive Prince scientist"},
+          {"name": "Iyo", "title": "Assistant", "role": "Skeleton who handles outsiders and hides secrets"}
+        ],
+        "relations": {
+          "tech_hunters": "Close alliance; symbiotic research partnership",
+          "skeletons": "Complex; Iyo is a Skeleton with hidden knowledge"
+        },
+        "keywords": ["machinists", "finch", "iyo", "university", "ancient tech", "research", "world's end", "scholars", "knowledge", "books"]
+      },
+
+      "nomads": {
+        "name": "Nomads",
+        "description": "Neutral human wanderers and animal herders. Travel with goats, pack beasts, and bonedogs. Own camps free for players to use. Roam vast areas across the continent.",
+        "cities": ["Goat Herder's Camp", "Settled Nomads", "Settled Nomad Village"],
+        "regions": ["Border Zone", "Stenn Desert", "Shem", "Hidden Forest", "Northern Coast", "The Great Desert"],
+        "knowledge": {
+          "common": [
+            "Neutral wanderers, non-hostile, content to tend their animals.",
+            "Travel with goats, pack beasts, bonedogs, pack bulls, and wild bulls.",
+            "Own camps free for players to use, containing shelter, campfire, and camp bed.",
+            "Will rarely give starving NPCs cooked vegetables in towns.",
+            "Roam vast areas from southwestern Stenn Desert to northeastern Grey Desert."
+          ],
+          "regional": [
+            "Goat Herder's Camps spawn in Darkfinger, Dreg, Hidden Forest, Northern Coast, Shem, and Sinkuun.",
+            "Controlled locations include Goat Herder's Camp, Settled Nomads, and Settled Nomad Village.",
+            "Their dialogue: Need an animal, Townie? Y'need a good pack animal if you wanna survive the travelling life."
+          ],
+          "specialist": [
+            "Friendly with Western Hive (+50) and Empire Peasants (+50).",
+            "Neutral to almost everyone including Berserkers, Swampers, Rebel Farmers, Holy Nation Outlaws.",
+            "No World State overrides; they are always neutral wanderers.",
+            "Coexist with Band of Bones and Dust Bandits despite their hostile nature."
+          ],
+          "hidden": [
+            "Their camps provide rare safe havens in hostile territories.",
+            "They serve as informal trade links between isolated regions."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Nomad camps are free to use and provide shelter from rain.",
+            "Nomad animal traders sell pack animals essential for survival."
+          ],
+          "regional": [
+            "Their camps are scattered across dangerous territories.",
+            "They rarely interfere with travelers."
+          ],
+          "specialist": [
+            "Nomad alliances are stable and unaffected by faction wars.",
+            "Their neutrality makes them reliable trading partners."
+          ],
+          "hidden": [
+            "Their camps persist regardless of faction conflicts.",
+            "They may serve as informal messengers between distant settlements."
+          ]
+        },
+        "laws": [
+          "Stay neutral in faction conflicts",
+          "Protect the herd",
+          "Share camps with travelers",
+          "Trade fairly"
+        ],
+        "leaders": [],
+        "relations": {
+          "western_hive": "Friendly; +50 relations",
+          "empire_peasants": "Friendly; +50 relations",
+          "band_of_bones": "Coexistence",
+          "dust_bandits": "Coexistence"
+        },
+        "keywords": ["nomads", "goats", "herders", "neutral", "wanderers", "pack beasts", "camps", "animals", "trading"]
+      },
+
+      "free_traders": {
+        "name": "Free Traders",
+        "description": "Small faction controlling Farm Shops in United Cities towns. Operate a single trade caravan led by Harmothoe that wanders between towns. Independent traders within the UC sphere.",
+        "cities": [],
+        "regions": ["Trader's Edge", "Heng"],
+        "knowledge": {
+          "common": [
+            "Control Farm Shops in United Cities towns.",
+            "Operate a single trade caravan led by Harmothoe.",
+            "Caravan spawns at Trader's Edge or Heng.",
+            "Strictly anti-hemp: Biofuel Distillery, Hemp Farm, Bloodrum, Hashish, and Hemp are all illegal in their territories."
+          ],
+          "regional": [
+            "No controlled towns of their own; shop operators within UC towns.",
+            "Can override Drifter's Last and Slave Farm South through World States.",
+            "Characters include Harmothoe, Caravan Guard, Outpost Guard, Pack Beast, Shop Guard, and various traders."
+          ],
+          "specialist": [
+            "Relations: United Cities (+100), Shek Kingdom (+100), Swampers (+100).",
+            "They do not patrol any zones as homeless spawns.",
+            "Color armor and clothing with faction color scheme."
+          ],
+          "hidden": [
+            "Their anti-hemp stance may be tied to UC noble interests.",
+            "They serve as the UC's agricultural supply chain."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Free Trader shops sell farm goods in UC towns.",
+            "Their caravan provides mobile trade between settlements."
+          ],
+          "regional": [
+            "Trader's Edge is a key hub for their caravan operations.",
+            "Heng is another major point for their trade network."
+          ],
+          "specialist": [
+            "Their +100 relations with UC makes them safe to trade with in UC territory.",
+            "Their +100 with Shek Kingdom suggests cross-faction trade capability."
+          ],
+          "hidden": [
+            "Controlling their caravan could disrupt UC agricultural supply.",
+            "Their World State overrides can shift control of key settlements."
+          ]
+        },
+        "laws": [
+          "Hemp and its products are illegal",
+          "Bloodrum and hashish banned",
+          "Trade must benefit UC sphere",
+          "Caravan security is paramount"
+        ],
+        "leaders": [
+          {"name": "Harmothoe", "title": "Caravan Leader", "role": "Leads the Free Trader caravan"}
+        ],
+        "relations": {
+          "united_cities": "Strong alliance; +100 relations",
+          "shek_kingdom": "Friendly; +100 relations",
+          "swampers": "Friendly; +100 relations"
+        },
+        "keywords": ["free traders", "harmothoe", "caravan", "farm shops", "uc", "trade", "independent", "trader's edge", "hemp banned"]
+      },
+
+      "dust_bandits": {
+        "name": "Dust Bandits",
+        "description": "Led by the Dust King, operating from the Dust King Tower. Composed of outcasts from the Holy Nation and Shek Kingdom. Better trained and equipped than other bandit groups.",
+        "cities": ["Dust King Tower", "Dust Bandit Camp"],
+        "regions": ["Border Zone", "Shem"],
+        "knowledge": {
+          "common": [
+            "Better trained and equipped than Starving Bandits.",
+            "Wear distinctive uniforms: Spiked Helmets, Heart Protectors, Armoured Rag Skirts, Samurai Boots.",
+            "Use extortion tactics, demanding tribute to prevent attacks.",
+            "Composed of outlaws and outcasts from the Holy Nation and Shek Kingdom.",
+            "Led by the Dust King, who carries a large bounty."
+          ],
+          "regional": [
+            "Patrol zones include Border Zone and Shem.",
+            "Their War Leader demands tribute at specific intervals; refuse and army attacks.",
+            "If you stab the War Leader mid-conversation, army flees but returns DOUBLED in size.",
+            "Can demand payment for safe passage on patrol encounters."
+          ],
+          "specialist": [
+            "Hierarchy: Dust King > Dust Boss > Dust Bandit / Dust Bandit Bowman.",
+            "They are the only faction whose World State requires the leader to be KILLED (not imprisoned).",
+            "The Dust King Tower is heavily fortified with turrets and Dust Bosses.",
+            "Dialogue option to say No to fighting might prevent hostilities."
+          ],
+          "hidden": [
+            "They have -100 relations with United Cities, reflecting their origins as outcasts.",
+            "Their systematic extortion makes them more organized than typical bandits.",
+            "Killing the Dust King severely damages faction relations."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Pay tribute to avoid raids, or prepare for doubled retaliation.",
+            "Dust Bandit armor is distinctive and provides decent protection."
+          ],
+          "regional": [
+            "Dust King Tower is heavily fortified.",
+            "Border Zone patrols are frequent."
+          ],
+          "specialist": [
+            "Their extortion mechanic is systematic, not random.",
+            "Killing the Dust King is the only way to end the faction."
+          ],
+          "hidden": [
+            "Their organization suggests they could be formidable allies if tamed.",
+            "Their outcast origins make them unpredictable."
+          ]
+        },
+        "laws": [
+          "Pay tribute or be raided",
+          "Strength through extortion",
+          "Loyalty to the Dust King",
+          "No quarter for UC forces"
+        ],
+        "leaders": [
+          {"name": "Dust King", "title": "Leader", "role": "Powerful bandit king, heavily bountied"}
+        ],
+        "relations": {
+          "united_cities": "Extreme hostility; -100 relations",
+          "anti_slavers": "Hostile; -100 relations",
+          "bandits": "Hostile to most bandit factions; -100 relations"
+        },
+        "keywords": ["dust bandits", "dust king", "border zone", "extortion", "tribute", "bandits", "outcasts", "tower"]
+      },
+
+      "crab_raiders": {
+        "name": "Crab Raiders",
+        "description": "Led by the Crab Queen, worship crabs as sacred animals. Every Raider travels with a pet Crab. Hold Crab Town in The Pits East. One of four rival pit gang factions.",
+        "cities": ["Crab Town", "Crab Village"],
+        "regions": ["The Pits East", "Greenbeach", "Stobe's Garden"],
+        "knowledge": {
+          "common": [
+            "Scorchlanders who worship crabs as sacred animals.",
+            "Every Raider travels with a pet Crab; named crabs include Titus, Barnabus, Mr Gigantus, The Crabinator.",
+            "Host the Crab Tournament at player outposts; winning grants +200 relations.",
+            "Wearing dyed Crab Raider armor makes all wild Crabs ally with you as a disguise.",
+            "Can buy crabs at shops without alliance, but Crab Armour requires alliance."
+          ],
+          "regional": [
+            "Patrol zones: Greenbeach, Stobe's Garden, The Crags, The Pits, The Pits East.",
+            "One of four rival pit gang factions along with Reavers, Skeleton Bandits, and Skin Bandits.",
+            "All four pit gangs have -100 relations with each other and with the United Cities.",
+            "May be descendants of Holy Nation exiles; buildings spawn Holy Nation memorabilia."
+          ],
+          "specialist": [
+            "Crab Queen has c.40,000 bounty from the United Cities.",
+            "Strong Crab Armour, high combat stats, and pet Crabs make them formidable in skirmishes.",
+            "If Crab Queen dies, Crab Town falls to Fishmen and Crab Village falls to Reavers.",
+            "Will raid player outposts unless allied."
+          ],
+          "hidden": [
+            "Their buildings spawn Holy Nation memorabilia like Small Emperor Statues, implying Okranite faith.",
+            "May be descendants of Holy Nation exiles due to disdain for authority.",
+            "Could have been living on the southeastern coast longer than their rivals."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Win the Crab Tournament to ally without rival gang penalties.",
+            "Talking to the Crab Queen and stating love for crabs gives +75 relations."
+          ],
+          "regional": [
+            "Crab Town is their fortified capital in The Pits East.",
+            "Crab Village is a secondary settlement."
+          ],
+          "specialist": [
+            "Crab Armour is strong and unique to this faction.",
+            "Pet crabs fight alongside Raiders in combat."
+          ],
+          "hidden": [
+            "Allying with Skeleton Bandits or Skin Bandits decreases Crab Raider relations by 75.",
+            "Winning the Crab Tournament is buggy but is the only clean way to ally."
+          ]
+        },
+        "laws": [
+          "Crabs are sacred",
+          "Prove worthiness through the Crab Tournament",
+          "Raid rivals in the pits",
+          "Loyalty to the Crab Queen"
+        ],
+        "leaders": [
+          {"name": "Crab Queen", "title": "Queen", "role": "Supreme ruler, c.40,000 bounty"}
+        ],
+        "relations": {
+          "crabs": "Sacred; +100 relations",
+          "reavers": "Extreme hostility; -100 relations",
+          "skeleton_bandits": "Extreme hostility; -100 relations",
+          "united_cities": "Hostile; -100 relations"
+        },
+        "keywords": ["crab raiders", "crab queen", "crabs", "crab town", "the pits", "tournament", "sacred", "scorchlanders", "pit gang"]
+      },
+
+      "reavers": {
+        "name": "Reavers",
+        "description": "Led by Valamon, a Shek warlord. Practice forced conscription, capturing targets to prove their worth in combat or perish. Believe they deserve to rule instead of the United Cities.",
+        "cities": ["Ark", "Reaver Camp"],
+        "regions": ["Greenbeach", "Stobe's Garden", "The Crags", "The Outlands", "The Pits East"],
+        "knowledge": {
+          "common": [
+            "Bandit-slavers who believe they deserve to rule instead of the UC.",
+            "Practice forced conscription: captured targets are sent to the fray to prove their worth or perish.",
+            "Many higher-ranked Reavers were likely former slaves themselves.",
+            "Valamon's ideology: We'll plunder the fat nobles and the ignorant cowards so that our brothers never go hungry again."
+          ],
+          "regional": [
+            "Patrol zones: Greenbeach, Stobe's Garden, The Crags, The Outlands, The Pits East.",
+            "Hierarchy: Valamon > Reaver Ironclad > Reaver Blooded > Reaver Neophyte > Reaver Whelp > Reaver Slave.",
+            "Can expand to Heng, Stormgap Coast, The Eye through World States.",
+            "Share the Swamper Trade Culture, linking them to Swamp factions."
+          ],
+          "specialist": [
+            "Anti-Slavers have NO negative relation with Reavers, a noted oddity.",
+            "Killing or kidnapping Valamon stops outpost raids.",
+            "If Valamon is killed, Ark falls to Crab Raiders if Crab Queen is alive.",
+            "Can override Brink, Crab Village, Okran's Shield, and Reaver Camp."
+          ],
+          "hidden": [
+            "Their forced conscription is a twisted mirror of UC slavery.",
+            "Many Reavers likely started as slaves and rose through the ranks.",
+            "Aligning with Skeleton Bandits before capture gives negative Reaver rating but they still enslave you."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Avoid Reaver territory unless prepared for forced conscription.",
+            "Killing Valamon is the only way to permanently stop their raids."
+          ],
+          "regional": [
+            "Ark is their fortified capital.",
+            "Reaver Camps are scattered across southeastern zones."
+          ],
+          "specialist": [
+            "Their hierarchy means eliminating Ironclads weakens the faction significantly.",
+            "Forced conscription means captured enemies become Reaver fighters."
+          ],
+          "hidden": [
+            "Their anti-noble ideology makes them unpredictable allies or enemies.",
+            "The Anti-Slavers' neutrality toward them suggests shared anti-slavery sentiment."
+          ]
+        },
+        "laws": [
+          "Plunder the nobles and cowards",
+          "Brothers never go hungry",
+          "Prove worth in combat or perish",
+          "Defy the United Cities"
+        ],
+        "leaders": [
+          {"name": "Valamon", "title": "Warlord", "role": "Shek warlord, c.50,000 bounty"}
+        ],
+        "relations": {
+          "skeleton_bandits": "Extreme hostility; -100 relations",
+          "skin_bandits": "Extreme hostility; -100 relations",
+          "crab_raiders": "Extreme hostility; -100 relations",
+          "united_cities": "Extreme hostility; -100 relations",
+          "anti_slavers": "Neutral; notably no negative relation"
+        },
+        "keywords": ["reavers", "valamon", "forced conscription", "ark", "the pits", "shek warlord", "slavers", "blooded", "pit gang"]
+      },
+
+      "black_dragon_ninjas": {
+        "name": "Black Dragon Ninjas",
+        "description": "Led by Dimak (Shek) and Buzan (Scorchlander). Run a protection racket from the Tower of Ninjas in the Border Zone. Wanted for murder, robbery, assault, arson, and kidnapping.",
+        "cities": ["Tower of Ninjas"],
+        "regions": ["Border Zone", "Stobe's Garden"],
+        "knowledge": {
+          "common": [
+            "Ninjas who run protection rackets, pillaging outposts that don't pay.",
+            "Led by the duo Dimak (Shek) and Buzan (Scorchlander).",
+            "Both leaders have c.20,000 bounties per head.",
+            "Wanted poster describes them as a purely blackened couple who have left a trail of corpses.",
+            "Recently reported raiding caravans in the swamplands."
+          ],
+          "regional": [
+            "Tower contains at least 10 Black Dragon Genin (low ninja / junior ninja).",
+            "Will attack player outposts within 4,500 meters of Tower of Ninjas if Dimak is alive.",
+            "Roaming squads spawn rarely in Stobe's Garden.",
+            "No World State overrides; Tower of Ninjas is their fixed base."
+          ],
+          "specialist": [
+            "Dimak's name references Dim Mak, the legendary Chinese Death Touch martial arts technique.",
+            "Faction references the real Black Dragon Fighting Society, a 1970s Chicago kung-fu dojo.",
+            "The Dojo was infamous for the Chicago Dojo Wars of the 1970s.",
+            "Originally had a rival faction called White Eyebrow Clan that was cut from the game."
+          ],
+          "hidden": [
+            "Buzan's devotion to Dimak: I'll paint a heart with their blood, just for you, Makky.",
+            "Dimak is the only Shek in the faction; all other Black Dragon Genin are human.",
+            "Their protection racket is systematic, not random."
+          ]
+        },
+        "practical_knowledge": {
+          "common": [
+            "Stay outside 4,500 meters of Tower of Ninjas to avoid raids.",
+            "Killing Dimak stops outpost raids."
+          ],
+          "regional": [
+            "Tower of Ninjas is their fortified base in the Border Zone.",
+            "Roaming squads are rare but dangerous."
+          ],
+          "specialist": [
+            "Both leaders must be dealt with to fully dismantle the faction.",
+            "Their ninja skills make them dangerous in close combat."
+          ],
+          "hidden": [
+            "Their cut rival faction White Eyebrow Clan suggests planned expansion.",
+            "Their real-world kung-fu references hint at deeper cultural inspirations."
+          ]
+        },
+        "laws": [
+          "Pay protection or be raided",
+          "Loyalty to the Black Dragon Duo",
+          "Silence and stealth",
+          "No mercy for those who don't pay"
+        ],
+        "leaders": [
+          {"name": "Dimak", "title": "Co-Leader", "role": "Shek ninja, named after Dim Mak Death Touch"},
+          {"name": "Buzan", "title": "Co-Leader", "role": "Scorchlander ninja, devoted to Dimak"}
+        ],
+        "relations": {
+          "united_cities": "Hostile; raid UC caravans",
+          "anti_slavers": "Hostile; competing in Border Zone"
+        },
+        "keywords": ["black dragon ninjas", "dimak", "buzan", "tower of ninjas", "protection racket", "border zone", "ninjas", "dim mak", "genin"]
       }
     },
 
@@ -473,22 +1198,14 @@
         "Flotsam Ninjas"
       ],
       "notable_groups": {
-        "tech_hunters": {"description": "Explore ruins, sell gear, control World's End, Flats Lagoon, Black Scratch.", "regions": ["World's End", "Flats Lagoon", "Black Scratch"]},
-        "machinists": {"description": "Scholars studying ancient tech, based in World's End.", "regions": ["World's End"]},
-        "anti_slavers": {"description": "Led by Tinfist, attack slavers, strong fighters.", "regions": ["The Pits"]},
-        "flotsam_ninjas": {"description": "Rebel against Holy Nation, operate from hidden village.", "regions": ["Hidden Forest"]},
-        "nomads": {"description": "Neutral traders and animal herders, safe camps.", "regions": []},
-        "cannibals": {"description": "Capture and eat humans, expand aggressively.", "regions": ["Northern Coast"]},
-        "crab_raiders": {"description": "Strong armor, use trained crabs, hold Crab Town.", "regions": ["Crab Town"]},
+        "cannibals": {"description": "Capture and eat humans, expand aggressively.", "regions": ["Northern Coast", "Cannibal Plains"]},
         "band_of_bones": {"description": "Ex-Shek outcasts, aggressive, hornless.", "regions": []},
         "berserkers": {"description": "Rogue Shek warriors seeking combat.", "regions": []}
       },
       "leaders": {
-        "dust_bandits": "Dimak",
-        "black_dragon_ninjas": "Buzan",
-        "anti_slavers": "Tinfist",
-        "crab_raiders": "Valamon",
-        "flotsam_ninjas": "Moll"
+        "cannibals": "Cannibal Grand Wizard",
+        "band_of_bones": "Tora the Fearless",
+        "berserkers": "Ghost (Suchon)"
       }
     },
 
@@ -519,7 +1236,9 @@
         "deadlands": {"description": "Filled with ancient ruins and hostile remnants.", "danger_level": "high"},
         "border_zone": {"description": "Starting area, moderate danger with bandits.", "danger_level": "moderate"},
         "the_swamp": {"description": "Cannibal territory, dangerous wetlands.", "danger_level": "high"},
-        "the_pits": {"description": "Slaver territory, harsh desert.", "danger_level": "high"}
+        "the_pits": {"description": "Slaver territory, harsh desert.", "danger_level": "high"},
+        "stobes_gamble": {"description": "Anti-Slaver stronghold, mountain fortress.", "danger_level": "moderate"},
+        "hidden_forest": {"description": "Flotsam Ninja refuge, cannibal-adjacent.", "danger_level": "moderate"}
       },
       "danger_zones": {
         "bast": {"description": "Constant war between UC and Holy Nation.", "threats": ["Holy Nation patrols", "UC samurai"]},

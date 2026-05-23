@@ -19,10 +19,29 @@ from services.lore_geography_service import (
 )
 from services.lore_knowledge_service import build_faction_lore_summary
 from services.memory_service import render_memory_summary
-from services.utils import clean_memory_line, clip_text, extract_environment_fields, format_distance
+from services.profile_identity_service import (
+    is_renamed_generic_profile,
+    lookup_live_context,
+    resolve_effective_job,
+)
+from services.utils import (
+    clean_memory_line,
+    clip_text,
+    extract_environment_fields,
+    first_meaningful_value,
+    format_distance,
+    normalize_key,
+)
 
 _MAJOR_FACTIONS = None
 _HISTORY_TIMESTAMP_RE = re.compile(r"^\[Day \d+(?:, \d+:\d+)?\]\s*")
+_TOPIC_STOP_WORDS = set(
+    """
+    the and that this with from what about would could should have your you they them
+    their then than just into dont can't cant will shall does doesnt is are was were
+    for not but how why who where when tell like am ama going answer
+    """.split()
+)
 
 
 def get_context_render_options(mode="talk", participant_count=1):
@@ -38,7 +57,7 @@ def get_context_render_options(mode="talk", participant_count=1):
 
 
 def _resolve_context_source(npc_name, live_contexts, char_data=None):
-    ctx = live_contexts.get(npc_name)
+    ctx = lookup_live_context(live_contexts, npc_name)
     if ctx:
         return ctx
     return char_data or {}
@@ -165,14 +184,10 @@ def build_location_paragraph(player_context, geography_data=None):
             "Public order is fragile and danger is always close."
         )
 
-    env = player_context.get("environment", {})
-    if not isinstance(env, dict):
-        env = {}
-
-    town = env.get("town_name", "")
-    biome = env.get("biome", "")
-    building_name = env.get("building_name", "")
-    indoors = bool(env.get("indoors"))
+    town, biome = extract_environment_fields(player_context)
+    env = (player_context or {}).get("environment", {}) if isinstance(player_context, dict) else {}
+    building_name = env.get("building_name", "") if isinstance(env, dict) else ""
+    indoors = bool(env.get("indoors")) if isinstance(env, dict) else False
     geography_data = geography_data or load_geography_data()
     entry = get_geography_entry(town, geography_data) if town else {}
 
@@ -212,8 +227,7 @@ def build_geography_intel_block(player_context, current_topic="", geography_data
     if not mentions:
         return ""
 
-    env = (player_context or {}).get("environment", {})
-    current_town = env.get("town_name", "") if isinstance(env, dict) else ""
+    current_town, _ = extract_environment_fields(player_context)
     lines = []
     for entry in mentions:
         if current_town and entry.get("name", "").lower() == current_town.lower():
@@ -269,57 +283,9 @@ def build_relevant_faction_lore(
 
 def _extract_topic_keywords(current_topic):
     words = re.findall(r"[A-Za-z']+", (current_topic or "").lower())
-    stop_words = {
-        "the",
-        "and",
-        "that",
-        "this",
-        "with",
-        "from",
-        "what",
-        "about",
-        "would",
-        "could",
-        "should",
-        "have",
-        "your",
-        "you",
-        "they",
-        "them",
-        "their",
-        "then",
-        "than",
-        "just",
-        "into",
-        "dont",
-        "can't",
-        "cant",
-        "will",
-        "shall",
-        "does",
-        "doesnt",
-        "is",
-        "are",
-        "was",
-        "were",
-        "for",
-        "not",
-        "but",
-        "how",
-        "why",
-        "who",
-        "where",
-        "when",
-        "tell",
-        "like",
-        "am",
-        "ama",
-        "going",
-        "answer",
-    }
     seen = []
     for word in words:
-        if len(word) < 4 or word in stop_words:
+        if len(word) < 4 or word in _TOPIC_STOP_WORDS:
             continue
         if word not in seen:
             seen.append(word)
@@ -358,6 +324,10 @@ def build_relevant_events_block(
         if mode in ("ambient", "yell"):
             include = include or location_match
 
+        if "[chat]" in event_lower:
+            if mode in ("talk", "whisper") and not (topic_match or npc_match):
+                continue
+
         if include:
             filtered.append(clip_text(event, 180))
 
@@ -389,20 +359,45 @@ def _render_world_state_lines(ctx):
     return []
 
 
+def _identity_value(ctx, char_data, ctx_key, data_key, default):
+    return first_meaningful_value(
+        ctx.get(ctx_key),
+        ctx.get(data_key),
+        char_data.get(data_key),
+        default=default,
+    )
+
+
 def _resolve_identity_fields(ctx, char_data=None):
-    current_goal = (
-        ctx.get("current_goal") or ctx.get("goal") or char_data.get("CurrentGoal", "None")
-        if char_data
-        else (ctx.get("current_goal") or ctx.get("goal") or "None")
+    char_data = char_data or {}
+    current_goal = ctx.get("current_goal") or ctx.get("goal") or char_data.get(
+        "CurrentGoal", "None"
     )
     personal_relation = char_data.get("Relation") if char_data else None
     if personal_relation is None:
         personal_relation = ctx.get("personal_relation")
+    display_name = first_meaningful_value(
+        char_data.get("Name"),
+        ctx.get("name"),
+        ctx.get("Name"),
+        default="",
+    )
+    job = resolve_effective_job(
+        display_name,
+        first_meaningful_value(
+            ctx.get("job"),
+            ctx.get("Job"),
+            char_data.get("Job"),
+            default="None",
+        ),
+        char_data.get("OriginalGenericRole", ""),
+        is_renamed_generic=is_renamed_generic_profile(char_data or ctx),
+    )
     return {
-        "race": ctx.get("race") or ctx.get("Race", "Unknown"),
-        "gender": ctx.get("gender") or ctx.get("Sex", "Unknown"),
-        "faction": ctx.get("faction") or ctx.get("Faction", "Unknown"),
-        "job": ctx.get("job") or ctx.get("Job", "None"),
+        "race": _identity_value(ctx, char_data, "race", "Race", "Unknown"),
+        "gender": _identity_value(ctx, char_data, "gender", "Sex", "Unknown"),
+        "faction": _identity_value(ctx, char_data, "faction", "Faction", "Unknown"),
+        "job": job,
         "current_goal": current_goal,
         "money": ctx.get("money") or 0,
         "faction_relation": ctx.get("relation"),
@@ -579,33 +574,26 @@ def _render_stats_lines(npc_name, ctx, skill_limit):
 
 def _render_memory_lines(ctx):
     mem = ctx.get("memories", {})
-    st = []
-    for item in mem.get("short_term", []):
-        if isinstance(item, dict):
-            text = item.get("text") or item.get("label") or str(item)
-            st.append(text)
-        elif isinstance(item, int):
-            st.append(SHORT_TERM_MEM.get(item, str(item)))
-        else:
-            st.append(str(item))
-    lt = []
-    for item in mem.get("long_term", []):
-        if isinstance(item, dict):
-            text = item.get("text") or item.get("label") or str(item)
-            lt.append(text)
-        elif isinstance(item, int):
-            lt.append(LONG_TERM_MEM.get(item, str(item)))
-        else:
-            lt.append(str(item))
+    def _memory_labels(items, label_map):
+        labels = []
+        for item in items:
+            if isinstance(item, dict):
+                labels.append(item.get("text") or item.get("label") or str(item))
+            elif isinstance(item, int):
+                labels.append(label_map.get(item, str(item)))
+            else:
+                labels.append(str(item))
+        return labels
+
+    st = _memory_labels(mem.get("short_term", []), SHORT_TERM_MEM)
+    lt = _memory_labels(mem.get("long_term", []), LONG_TERM_MEM)
     if not (st or lt):
         return []
     lines = ["PERCEPTION OF PLAYER:"]
     if st:
-        st_str = ", ".join(str(x) for x in st)
-        lines.append(f"- SHORT TERM: {st_str}")
+        lines.append(f"- SHORT TERM: {', '.join(str(x) for x in st)}")
     if lt:
-        lt_str = ", ".join(str(x) for x in lt)
-        lines.append(f"- HISTORY TAGS: {lt_str}")
+        lines.append(f"- HISTORY TAGS: {', '.join(str(x) for x in lt)}")
     return lines
 
 
@@ -795,7 +783,32 @@ def _is_player_history_line(line, player_name):
     return bool(re.match(pattern, str(line or "").strip()))
 
 
-def build_recent_history_messages(data, player_name, raw_line_limit=None):
+def _primary_name_keys(primary_npc):
+    if primary_npc is None:
+        return set()
+    if isinstance(primary_npc, (list, tuple, set)):
+        names = primary_npc
+    else:
+        names = (primary_npc,)
+    return {normalize_key(name) for name in names if normalize_key(name)}
+
+
+def _speaker_matches_primary(speaker, primary_keys):
+    speaker_key = normalize_key(str(speaker or "").split(" [", 1)[0])
+    return bool(speaker_key and speaker_key in primary_keys)
+
+
+def _is_low_signal_assistant_history(content):
+    return not re.sub(r"[\s._=\-]+", "", str(content or ""))
+
+
+def build_recent_history_messages(
+    data,
+    player_name,
+    raw_line_limit=None,
+    primary_npc=None,
+    mode=None,
+):
     if raw_line_limit is None:
         raw_line_limit = int(CHAT_CONFIG.get("npc_profile_history_lines", 8))
 
@@ -803,6 +816,8 @@ def build_recent_history_messages(data, player_name, raw_line_limit=None):
     if not isinstance(history, list) or not history:
         return []
 
+    direct_mode = (mode or "").lower() in ("talk", "whisper")
+    primary_keys = _primary_name_keys(primary_npc)
     messages = []
     current_role = None
     current_lines = []
@@ -813,7 +828,18 @@ def build_recent_history_messages(data, player_name, raw_line_limit=None):
 
         role = "user" if _is_player_history_line(cleaned, player_name) else "assistant"
         speaker, text = split_speaker_line(cleaned)
-        content = cleaned if speaker else text
+        if role == "assistant":
+            if direct_mode and primary_keys and speaker and not _speaker_matches_primary(
+                speaker, primary_keys
+            ):
+                continue
+            content = text if direct_mode and speaker else cleaned
+            if direct_mode:
+                content = clean_memory_line(content)
+            if _is_low_signal_assistant_history(content):
+                continue
+        else:
+            content = cleaned if speaker else text
         if not content:
             continue
 
@@ -855,20 +881,3 @@ def build_memory_prompt_block(data, raw_line_limit=None):
     if recent:
         ordered.append(recent)
     return "\n\n".join(ordered)
-
-
-__all__ = [
-    "build_detailed_context_string",
-    "build_geography_intel_block",
-    "build_location_paragraph",
-    "build_recent_history_messages",
-    "build_memory_prompt_block",
-    "build_memory_prompt_sections",
-    "build_relevant_events_block",
-    "build_relevant_faction_lore",
-    "collect_relevant_factions",
-    "format_player_inventory",
-    "format_player_status",
-    "get_context_render_options",
-    "summarize_conversation_history",
-]

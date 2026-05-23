@@ -2,7 +2,7 @@ import logging
 import os
 
 from services.file_service import read_json_file, write_text_file
-from services.profile_generation_service import regenerate_profile
+from services.profile_generation_service import regenerate_profile as regenerate_profile
 from services.utils import extract_speaker_and_text
 
 
@@ -15,8 +15,6 @@ def list_characters_payload(server, data):
     if not os.path.exists(server.CHARACTERS_DIR):
         return {"status": "ok", "characters": ""}, 200
 
-    # Use INTERACTIONS_INDEX (in-memory set) instead of scanning directory
-    # This is 100x faster: no disk I/O for files without conversation history
     interacted_ids = server.INTERACTIONS_INDEX
     if not interacted_ids:
         interacted_ids = set()
@@ -32,7 +30,16 @@ def list_characters_payload(server, data):
                 continue
             mtime = os.path.getmtime(file_path)
             char_data = read_json_file(file_path, default={}, log_label=storage_id) or {}
-            if not _has_direct_conversation(char_data, player_name):
+            history = char_data.get("ConversationHistory", [])
+            player_lower = player_name.lower()
+            has_direct = isinstance(history, list) and any(
+                isinstance(line, str)
+                and (speaker := extract_speaker_and_text(line)[0])
+                and speaker.lower() == player_lower
+                and "(overheard)" not in line.lower()
+                for line in history
+            )
+            if not has_direct:
                 continue
             npc_list.append(
                 {
@@ -69,29 +76,6 @@ def list_characters_payload(server, data):
         "names": ",".join(names),
         "favorites": favorites,
     }, 200
-
-
-def _has_direct_conversation(char_data, player_name="Drifter"):
-    if not isinstance(char_data, dict):
-        return False
-
-    history = char_data.get("ConversationHistory", [])
-    if not isinstance(history, list) or len(history) == 0:
-        return False
-
-    player_lower = player_name.lower()
-    for line in history:
-        if not isinstance(line, str):
-            continue
-        speaker, _ = extract_speaker_and_text(line)
-        if not speaker:
-            continue
-        if speaker.lower() != player_lower:
-            continue
-        if "(overheard)" in line.lower():
-            continue
-        return True
-    return False
 
 
 def toggle_favorite_payload(server, data):
@@ -148,12 +132,3 @@ def save_player_profile(server, data):
         )
     logging.info("PROMPT: Player profile updated via UI.")
     return {"status": "ok"}, 200
-
-
-__all__ = [
-    "get_player_profile_payload",
-    "list_characters_payload",
-    "regenerate_profile",
-    "save_player_profile",
-    "toggle_favorite_payload",
-]

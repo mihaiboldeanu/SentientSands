@@ -160,7 +160,7 @@ class CharacterSnapshot:
             "Knowledge": self.knowledge,
             "FactionRules": self.faction_rules,
             "HiddenKnowledge": self.hidden_knowledge,
-        "ConversationHistory": list(self.conversation_history),
+            "ConversationHistory": list(self.conversation_history),
             "Relation": self.relation,
         }
         if self.memories:
@@ -421,12 +421,3 @@ def normalize_faction_state(state: Any) -> dict[str, Any]:
         for faction_name, entry in factions.items()
     }
     return payload
-
-
-__all__ = [
-    "normalize_character_record",
-    "normalize_faction_record",
-    "normalize_faction_state",
-    "normalize_mission_state",
-    "normalize_world_state_record",
-]

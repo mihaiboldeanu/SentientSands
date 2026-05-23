@@ -49,6 +49,7 @@ from services.mission_service import (
     profile_role_haystack,
 )
 from services.mission_store import load_mission_state, save_mission_state
+from services.profile_factory import resolve_id
 from services.profile_generation_service import (
     build_generation_context_for_existing_profile,
     get_character_data,
@@ -61,18 +62,19 @@ from services.profile_identity_service import (
     is_canon_character_name,
     is_generated_affix_name,
     is_renamed_generic_profile,
+    lookup_live_context,
+    merge_live_context_profile,
     prune_live_contexts,
     rename_character_profile,
     resolve_effective_job,
     resolve_generic_identity_source,
-    resolve_id_for_file,
     resolve_original_generic_role,
+    resolve_profile_context,
     seed_renamed_generic_profile,
     upsert_live_context,
 )
 from services.profile_store import save_character_data, should_save_profile
 from services.prompt_service import (
-    _merge_mission_giver_profile,
     budget_prompt_sections,
     build_action_guidance,
     build_chat_prompt_bundle,
@@ -156,6 +158,43 @@ class ServiceLogicTests(unittest.TestCase):
         finally:
             prs.LIVE_CONTEXT_MAX_NONCANON = original_max
             prs.LIVE_CONTEXT_STALE_DAYS = original_stale
+
+    def test_live_context_keeps_same_name_npcs_distinct_by_numeric_id(self):
+        live_contexts = {}
+
+        upsert_live_context(
+            live_contexts,
+            "Samurai Guard",
+            {"storage_id": "111", "id": "Samurai Guard|111", "job": "Gate Guard"},
+        )
+        upsert_live_context(
+            live_contexts,
+            "Samurai Guard",
+            {"storage_id": "222", "id": "Samurai Guard|222", "job": "Barracks Guard"},
+        )
+
+        self.assertEqual(
+            lookup_live_context(live_contexts, "Samurai Guard", id="111").get("job"),
+            "Gate Guard",
+        )
+        self.assertEqual(
+            lookup_live_context(live_contexts, "Samurai Guard", id="222").get("job"),
+            "Barracks Guard",
+        )
+        self.assertEqual(
+            lookup_live_context(live_contexts, "Samurai Guard", id="222").get("storage_id"),
+            "222",
+        )
+
+        resolved = resolve_profile_context(
+            "Samurai Guard",
+            "",
+            live_contexts,
+            id="222",
+            generic_config={},
+            canon_characters={},
+        )
+        self.assertEqual(resolved["job"], "Barracks Guard")
 
     def test_world_state_seeds_and_tracks_deaths(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -478,9 +517,7 @@ class ServiceLogicTests(unittest.TestCase):
     def test_animals_are_never_saved_as_profiles(self):
         self.assertTrue(is_animal_entity("Bonedog", "Bonedog"))
         self.assertFalse(
-            should_save_profile(
-                "Bonedog", "Bonedog", {"Race": "Bonedog", "Personality": "An animal"}
-            )
+            should_save_profile("Bonedog", {"Race": "Bonedog", "Personality": "An animal"})
         )
 
     def test_history_payload_reads_id_backed_profile_by_npc_name(self):
@@ -1212,8 +1249,9 @@ class ServiceLogicTests(unittest.TestCase):
             {"Name": "Triston", "ConversationHistory": []},
             "Triston",
         )
-        self.assertEqual(actions, ["[ACTION: JUDGMENT: 1]"])
+        self.assertEqual(actions, [])
         self.assertEqual(judges, {"Triston": 1})
+        self.assertEqual(per_speaker_actions, [])
 
     def test_action_guidance_mentions_active_mission_turn_in_rules(self):
         guidance = build_action_guidance(
@@ -1458,7 +1496,7 @@ class ServiceLogicTests(unittest.TestCase):
         )
 
     def test_merge_mission_giver_profile_preserves_canonical_role_for_renamed_generic(self):
-        profile = _merge_mission_giver_profile(
+        profile = merge_live_context_profile(
             {
                 "Name": "Captain Seokan",
                 "Job": "Captain Seokan",
@@ -1475,7 +1513,26 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertTrue(profile["IsRenamedGeneric"])
 
     def test_merge_mission_giver_profile_ignores_poisoned_live_original_role(self):
-        profile = _merge_mission_giver_profile(
+        profile = merge_live_context_profile(
+            {
+                "Name": "Captain Jinho",
+                "Job": "Samurai Captain",
+                "OriginalGenericRole": "Samurai Captain",
+                "IsRenamedGeneric": True,
+            },
+            {
+                "job": "Captain Jinho",
+                "original_generic_role": "Captain Jinho",
+                "is_renamed_generic": True,
+            },
+        )
+
+        self.assertEqual(profile["Job"], "Samurai Captain")
+        self.assertEqual(profile["OriginalGenericRole"], "Samurai Captain")
+        self.assertTrue(profile["IsRenamedGeneric"])
+
+    def test_mission_giver_profile_preserves_canonical_role_over_poisoned_live_job(self):
+        profile = merge_live_context_profile(
             {
                 "Name": "Captain Jinho",
                 "Job": "Samurai Captain",
@@ -1648,6 +1705,45 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertEqual(data["Personality"], "Silent and disciplined.")
             self.assertEqual(data["Backstory"], "A veteran guard in guild service.")
             self.assertEqual(data["Job"], "Samurai Heavy")
+
+    def test_get_character_data_honors_custom_generic_config_when_repairing_profile(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            save_character_data(
+                temp_dir,
+                "Forge Runner",
+                {
+                    "ID": "Forge Runner",
+                    "Name": "Forge Runner",
+                    "Race": "Greenlander",
+                    "Sex": "male",
+                    "Faction": "Tech Hunters",
+                    "OriginFaction": "Tech Hunters",
+                    "Job": "None",
+                    "Personality": "A quiet traveler.",
+                    "Backstory": "Unknown.",
+                    "ConversationHistory": [],
+                },
+            )
+
+            data = get_character_data(
+                "Forge Runner",
+                {"race": "Greenlander", "gender": "male", "faction": "Tech Hunters"},
+                None,
+                True,
+                {},
+                {},
+                temp_dir,
+                threading.Lock(),
+                set(),
+                {},
+                lambda *_args, **_kwargs: None,
+                lambda storage_id, profile: save_character_data(temp_dir, storage_id, profile),
+                lambda *_args, **_kwargs: True,
+                generic_config={"prefixes": [], "keywords": ["Runner"]},
+            )
+
+            self.assertEqual(data["Job"], "Forge Runner")
+            self.assertEqual(data["OriginalGenericRole"], "Forge Runner")
 
     def test_hive_prince_uses_prince_subcategory_names(self):
         from services import profile_identity_service as pis
@@ -2070,6 +2166,123 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertEqual(data["Job"], "Samurai Captain")
             self.assertTrue(is_renamed_generic_profile(data))
 
+    def test_get_character_data_preserves_renamed_generic_role_over_visible_name_job(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            save_character_data(
+                temp_dir,
+                "12345",
+                {
+                    "ID": "12345",
+                    "Name": "Captain Jinho",
+                    "Race": "Scorchlander",
+                    "Sex": "male",
+                    "Faction": "United Cities",
+                    "OriginFaction": "United Cities",
+                    "Job": "Samurai Captain",
+                    "OriginalGenericRole": "Samurai Captain",
+                    "IsRenamedGeneric": True,
+                    "Personality": "A quiet traveler.",
+                    "Backstory": "Unknown.",
+                    "ConversationHistory": [],
+                },
+            )
+
+            data = get_character_data(
+                "Captain Jinho",
+                {
+                    "race": "Scorchlander",
+                    "gender": "male",
+                    "faction": "United Cities",
+                    "job": "Captain Jinho",
+                },
+                "12345",
+                True,
+                {},
+                {},
+                temp_dir,
+                threading.Lock(),
+                set(),
+                {},
+                lambda *_args, **_kwargs: None,
+                lambda storage_id, profile: save_character_data(temp_dir, storage_id, profile),
+                lambda *_args, **_kwargs: True,
+            )
+
+            self.assertEqual(data["Job"], "Samurai Captain")
+            self.assertEqual(data["OriginalGenericRole"], "Samurai Captain")
+            self.assertTrue(is_renamed_generic_profile(data))
+
+    def test_rename_character_profile_loads_seeded_profile_by_serial(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            seed_renamed_generic_profile(
+                "Captain Jinho",
+                "Samurai Captain",
+                profile_context={
+                    "race": "Scorchlander",
+                    "gender": "male",
+                    "faction": "United Cities",
+                },
+                save_character_data_fn=lambda storage_id, data: save_character_data(
+                    temp_dir, storage_id, data
+                ),
+                generic_config={},
+                serial="12345",
+            )
+
+            payload, status = rename_character_profile(
+                "Samurai Captain",
+                "Captain Jinho",
+                race="Scorchlander",
+                context={"job": "Samurai Captain", "gender": "male"},
+                serial="12345",
+                get_character_data_fn=lambda name, context="", id=None, skip_generate=False: (
+                    get_character_data(
+                        name,
+                        context,
+                        id,
+                        skip_generate,
+                        {},
+                        {},
+                        temp_dir,
+                        threading.Lock(),
+                        set(),
+                        {},
+                        lambda *_args, **_kwargs: None,
+                        lambda storage_id, profile: save_character_data(
+                            temp_dir, storage_id, profile
+                        ),
+                        lambda *_args, **_kwargs: True,
+                    )
+                ),
+                save_character_data_fn=lambda storage_id, data: save_character_data(
+                    temp_dir, storage_id, data
+                ),
+                generic_config={},
+                characters_dir=temp_dir,
+                canon_characters={},
+            )
+
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["status"], "ok")
+            data = get_character_data(
+                "Captain Jinho",
+                {"job": "Captain Jinho", "gender": "male"},
+                "12345",
+                True,
+                {},
+                {},
+                temp_dir,
+                threading.Lock(),
+                set(),
+                {},
+                lambda *_args, **_kwargs: None,
+                lambda storage_id, profile: save_character_data(temp_dir, storage_id, profile),
+                lambda *_args, **_kwargs: True,
+            )
+            self.assertEqual(data["Name"], "Captain Jinho")
+            self.assertEqual(data["Job"], "Samurai Captain")
+            self.assertEqual(data["OriginalGenericRole"], "Samurai Captain")
+
     def test_batch_generation_upgrades_seeded_placeholder_without_losing_role_or_history(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             seed_renamed_generic_profile(
@@ -2099,38 +2312,8 @@ class ServiceLogicTests(unittest.TestCase):
             existing["ConversationHistory"].append("[Day 1, 10:00] Pop: hello")
             save_character_data(temp_dir, "West", existing)
 
-    def test_resolve_id_for_file_prefers_numeric_id(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            save_character_data(
-                temp_dir,
-                "West",
-                {
-                    "ID": "West",
-                    "Name": "West",
-                    "Race": "Shek",
-                    "Faction": "Traders Guild",
-                    "Job": "Samurai Heavy",
-                    "Personality": "Sharp and guarded.",
-                    "Backstory": "A seasoned Guild guard.",
-                    "ConversationHistory": ["[Day 1, 10:00] Pop: hello"],
-                },
-            )
-            save_character_data(
-                temp_dir,
-                "12345",
-                {
-                    "ID": "12345",
-                    "Name": "West",
-                    "Race": "Shek",
-                    "Faction": "Traders Guild",
-                    "Job": "None",
-                    "Personality": "A quiet traveler.",
-                    "Backstory": "Unknown.",
-                    "ConversationHistory": [],
-                },
-            )
-
-            self.assertEqual(resolve_id_for_file(temp_dir, "West", "12345"), "12345")
+    def test_resolve_id_prefers_numeric_id(self):
+        self.assertEqual(resolve_id("West", "12345"), "12345")
 
     def test_generate_unique_lore_name_avoids_existing_names(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -2194,6 +2377,49 @@ class ServiceLogicTests(unittest.TestCase):
             self.assertEqual(data["Job"], "Samurai Sergeant")
             self.assertEqual(data["OriginalGenericRole"], "Samurai Sergeant")
 
+    def test_regenerate_profile_preserves_original_role_over_poisoned_live_job(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = os.path.join(temp_dir, "12345.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(
+                    """{
+  "ID": "12345",
+  "Name": "Captain Jinho",
+  "OriginalGenericRole": "Samurai Captain",
+  "IsRenamedGeneric": true,
+  "Faction": "United Cities",
+  "Race": "Scorchlander",
+  "Job": "Samurai Captain",
+  "ConversationHistory": ["[Day 1, 10:00] Drip: hello"]
+}"""
+                )
+
+            server = SimpleNamespace(
+                CHARACTERS_DIR=temp_dir,
+                LIVE_CONTEXTS={
+                    "Captain Jinho": {
+                        "job": "Captain Jinho",
+                        "original_generic_role": "Captain Jinho",
+                        "is_renamed_generic": True,
+                    }
+                },
+                GENERIC_CONFIG={"generic_npcs": ["Samurai Captain"]},
+                call_llm=lambda *_args, **_kwargs: (
+                    '{"Personality":"Test","Backstory":"Test","SpeechQuirks":"None"}'
+                ),
+                robust_json_parse=lambda text: __import__("json").loads(text),
+            )
+
+            payload, status = regenerate_profile(server, {"sid": "12345"})
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["status"], "ok")
+
+            with open(path, encoding="utf-8") as handle:
+                data = __import__("json").load(handle)
+            self.assertEqual(data["Job"], "Samurai Captain")
+            self.assertEqual(data["OriginalGenericRole"], "Samurai Captain")
+            self.assertTrue(data["IsRenamedGeneric"])
+
     def test_build_recent_history_messages_maps_roles_and_groups_yell_lines(self):
         messages = build_recent_history_messages(
             {
@@ -2213,6 +2439,59 @@ class ServiceLogicTests(unittest.TestCase):
                 {
                     "role": "assistant",
                     "content": "Ruka: Keep your voice down.\nBeep: Beep hears you!",
+                },
+            ],
+        )
+
+    def test_build_recent_history_messages_filters_other_npcs_for_direct_talk(self):
+        messages = build_recent_history_messages(
+            {
+                "ConversationHistory": [
+                    "[Day 1, 11:33] Boxes [ACTION: ADDRESSES GROUP]: are you dumb",
+                    "[Day 1, 11:34] Aelfin: ... [ACTION: JUDGMENT: -3]",
+                    "[Day 1, 11:35] Boxes [ACTION: TALKS NORMALLY]: are you good?",
+                    "[Day 1, 11:36] Volker: Name's Volker. Keep that club low.",
+                ]
+            },
+            "Boxes",
+            raw_line_limit=8,
+            primary_npc="Volker",
+            mode="talk",
+        )
+        self.assertEqual(
+            messages,
+            [
+                {
+                    "role": "user",
+                    "content": (
+                        "Boxes [ACTION: ADDRESSES GROUP]: are you dumb\n"
+                        "Boxes [ACTION: TALKS NORMALLY]: are you good?"
+                    ),
+                },
+                {"role": "assistant", "content": "Name's Volker. Keep that club low."},
+            ],
+        )
+
+    def test_build_recent_history_messages_drops_empty_direct_assistant_examples(self):
+        messages = build_recent_history_messages(
+            {
+                "ConversationHistory": [
+                    "[Day 1, 11:33] Boxes: your name and your rank",
+                    "[Day 1, 11:34] Aelfin: ... [ACTION: JUDGMENT: 0]",
+                    "[Day 1, 11:35] Boxes: hey can you speak?",
+                ]
+            },
+            "Boxes",
+            raw_line_limit=8,
+            primary_npc="Aelfin",
+            mode="talk",
+        )
+        self.assertEqual(
+            messages,
+            [
+                {
+                    "role": "user",
+                    "content": "Boxes: your name and your rank\nBoxes: hey can you speak?",
                 },
             ],
         )
@@ -2283,7 +2562,7 @@ class ServiceLogicTests(unittest.TestCase):
         self.assertEqual(bundle.messages[1]["role"], "user")
         self.assertEqual(bundle.messages[1]["content"], "Drifter: hello there")
         self.assertEqual(bundle.messages[2]["role"], "assistant")
-        self.assertEqual(bundle.messages[2]["content"], "Ruka: Speak quickly")
+        self.assertEqual(bundle.messages[2]["content"], "Speak quickly")
         self.assertEqual(bundle.messages[-1]["role"], "user")
 
     def test_build_chat_prompt_bundle_includes_action_guidance_only_once(self):
@@ -2958,6 +3237,21 @@ class ServiceLogicTests(unittest.TestCase):
         )
         self.assertIn("Oshin", block)
         self.assertNotIn("Bought Katana", block)
+
+    def test_relevant_events_block_does_not_pull_same_faction_chat_into_direct_talk(self):
+        block = build_relevant_events_block(
+            [
+                "- [Day 1, 11:33] [CHAT] Aelfin (Trade Ninjas) -> Boxes "
+                "(Player's Squad: Nameless) @ The Hub: ... [ACTION: JUDGMENT: -1]",
+            ],
+            mode="talk",
+            current_topic="what is the matter",
+            npc_names=["Volker"],
+            relevant_factions=["Trade Ninjas"],
+            player_faction="Nameless",
+            location_terms=["The Hub"],
+        )
+        self.assertEqual(block, "")
 
     def test_build_action_guidance_prefers_basic_catalog_for_plain_talk(self):
         guidance = build_action_guidance(

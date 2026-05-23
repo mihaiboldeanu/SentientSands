@@ -28,6 +28,7 @@ from services.mission_service import (
     format_mission_brief,
     get_active_mission_for_npc,
 )
+from services.profile_store import save_character_data
 
 
 class _DummyLogger:
@@ -161,7 +162,10 @@ class FakeRuntime:
         if "Keep your response extremely short" in user_text:
             return "Success"
         if "radiant interaction" in user_text.lower():
-            return "Ruka|123: Dust again.\nBeep|456: Still breathing.\nRuka|123: Barely.\nBeep|456: Good enough."
+            return (
+                "Ruka|123: Dust again.\nBeep|456: Still breathing.\n"
+                "Ruka|123: Barely.\nBeep|456: Good enough."
+            )
         return "Ruka: Fine. [JUDGMENT: 1]"
 
     def _default_character(self, name):
@@ -273,6 +277,87 @@ class RouteSmokeTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+    def test_batch_identity_replays_seeded_serial_rename(self):
+        save_character_data(
+            self.runtime.CHARACTERS_DIR,
+            "12345",
+            {
+                "ID": "12345",
+                "Name": "Captain Jinho",
+                "Race": "Scorchlander",
+                "Sex": "male",
+                "Faction": "United Cities",
+                "OriginFaction": "United Cities",
+                "Job": "Samurai Captain",
+                "OriginalGenericRole": "Samurai Captain",
+                "IsRenamedGeneric": True,
+                "Personality": "A quiet traveler.",
+                "Backstory": "Unknown.",
+                "ConversationHistory": [],
+            },
+        )
+
+        response = self.client.post(
+            "/get_batch_identities",
+            json=[
+                {
+                    "serial": "12345",
+                    "name": "Samurai Captain",
+                    "race": "Scorchlander",
+                    "gender": "male",
+                }
+            ],
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json(),
+            [{"serial": "12345", "status": "rename", "new_name": "Captain Jinho"}],
+        )
+
+    def test_batch_identity_seeds_current_display_name_over_stale_generic_serial(self):
+        save_character_data(
+            self.runtime.CHARACTERS_DIR,
+            "12345",
+            {
+                "ID": "12345",
+                "Name": "Samurai Captain",
+                "Race": "Scorchlander",
+                "Sex": "male",
+                "Faction": "United Cities",
+                "OriginFaction": "United Cities",
+                "Job": "Samurai Captain",
+                "OriginalGenericRole": "",
+                "IsRenamedGeneric": False,
+                "Personality": "A quiet traveler.",
+                "Backstory": "Unknown.",
+                "ConversationHistory": [],
+            },
+        )
+
+        response = self.client.post(
+            "/get_batch_identities",
+            json=[
+                {
+                    "serial": "12345",
+                    "name": "Captain Werner",
+                    "race": "Scorchlander",
+                    "gender": "male",
+                    "faction": "United Cities",
+                }
+            ],
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), [{"serial": "12345", "status": "ok"}])
+
+        with open(os.path.join(self.runtime.CHARACTERS_DIR, "12345.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual(data["Name"], "Captain Werner")
+        self.assertEqual(data["Job"], "Samurai Captain")
+        self.assertEqual(data["OriginalGenericRole"], "Samurai Captain")
+        self.assertTrue(data["IsRenamedGeneric"])
 
     def test_chat_route_smoke(self):
         response = self.client.post(

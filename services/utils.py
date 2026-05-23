@@ -5,6 +5,7 @@ This module centralizes frequently-used helper functions to reduce
 code duplication and improve maintainability.
 """
 
+import logging
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -349,47 +350,6 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
-__all__ = [
-    "normalize_faction_key",
-    "extract_environment_fields",
-    "extract_day_value",
-    "get_text_field",
-    "get_list_field",
-    "deterministic_choice",
-    "build_seed_string",
-    "is_meaningful_value",
-    "first_meaningful_value",
-    "clean_string",
-    "clip_text",
-    "clean_memory_line",
-    "normalize_list_value",
-    "normalize_dict_value",
-    "coerce_int",
-    "coerce_float",
-    "coerce_bool",
-    "normalize_whitespace",
-    "contains_any_keyword",
-    "normalize_key",
-    "display_name",
-    "format_distance",
-    "is_within_distance",
-    "display_faction",
-    "dedupe_preserve_order",
-    "dedupe_preserve_latest",
-    "dedupe_actions",
-    "append_unique_action",
-    "get_character_role_type",
-    "normalize_profile_lookup",
-    "extract_speaker_and_text",
-    "sanitize_name",
-    "meaningful_id",
-    "trim_history",
-    "append_history_line",
-    "is_future_timestamp",
-    "now_iso",
-]
-
-
 def log_id_tracking(name: str, id: int, source: str, context: str = ""):
     """Log NPC name and ID for debugging - writes to logs/id_tracking.txt"""
     import os
@@ -409,3 +369,11 @@ def log_id_tracking(name: str, id: int, source: str, context: str = ""):
             f.write(log_entry)
     except Exception:
         logging.exception("Failed to write ID tracking log for %s", name)
+
+
+def load_prompt_component(server, filename, default_text=""):
+    """Safely load a prompt template from the server's prompt loader."""
+    loader = getattr(server, "load_prompt_component", None)
+    if callable(loader):
+        return loader(filename, default_text)
+    return default_text

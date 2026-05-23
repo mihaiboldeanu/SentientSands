@@ -2,14 +2,13 @@ import logging
 
 from config import LONG_TERM_MEM, MEMORY_CONFIG, SHORT_TERM_MEM
 from services.llm_service import robust_json_parse
-from services.utils import clean_memory_line, clip_text
-
-
-def _load_prompt_component(server, filename, default_text=""):
-    loader = getattr(server, "load_prompt_component", None)
-    if callable(loader):
-        return loader(filename, default_text)
-    return default_text
+from services.utils import (
+    clean_memory_line,
+    clip_text,
+)
+from services.utils import (
+    load_prompt_component as _load_prompt_component,
+)
 
 
 def _normalize_memory_codes(values, code_map):
@@ -231,6 +230,3 @@ def maybe_rollup_character_memory(server, name, char_data, request_id=None):
     elif "memories" in char_data:
         char_data["memories"] = memories
     return changed
-
-
-__all__ = ["maybe_rollup_character_memory"]

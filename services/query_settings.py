@@ -129,10 +129,3 @@ def get_models_payload(server):
         "current": server.CURRENT_MODEL_KEY,
         "enable_ambient": settings.get("enable_ambient", True),
     }, 200
-
-
-__all__ = [
-    "apply_settings_update",
-    "build_settings_payload",
-    "get_models_payload",
-]

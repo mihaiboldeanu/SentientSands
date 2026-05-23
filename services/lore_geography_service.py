@@ -122,12 +122,3 @@ def build_geography_summary(entry, detail="common"):
         extras.append("Hazards include " + ", ".join(hazards) + ".")
 
     return re.sub(r"\s+", " ", " ".join([summary] + extras)).strip()
-
-
-__all__ = [
-    "build_geography_summary",
-    "find_geography_mentions",
-    "get_effective_faction_context",
-    "get_geography_entry",
-    "load_geography_data",
-]

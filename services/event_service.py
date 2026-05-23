@@ -10,7 +10,7 @@ from services.file_service import (
     write_json_file,
     write_text_file,
 )
-from services.utils import display_faction
+from services.utils import display_faction, extract_environment_fields
 
 
 def save_campaign_history(event_history, get_campaign_dir):
@@ -64,10 +64,7 @@ def _display_actor_target(actor, target, actor_faction, target_faction):
 
 
 def _resolve_event_location(player_context):
-    if not player_context:
-        return ""
-    env = player_context.get("environment", {})
-    town = env.get("town_name", "") if isinstance(env, dict) else ""
+    town, _ = extract_environment_fields(player_context)
     return f" @ {town}" if town else ""
 
 

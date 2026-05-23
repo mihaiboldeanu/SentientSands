@@ -1,166 +1,274 @@
 {
     "The Holy Nation": {
         "Leader": "Holy Lord Phoenix LXII",
-        "Desc": "A xenophobic, religious group worshipping Okran. They value human purity and despise Skeletons and non-humans."
+        "Desc": "A theocratic, xenophobic Greenlander state worshipping Okran. They believe human males are created after Okran while women are created after the evil god Narco. They despise Skeletons, Shek, Hive, and all non-humans as unclean beasts. Technology is forbidden, and prosthetic limbs are treated as proof of Skeleton disguise. Their territory, Okran's Pride, is the only fertile green land on the continent. Despite their fanaticism, their territory is well-ordered and secure, making it ideal for beginners."
     },
     "United Cities": {
         "Leader": "Emperor Tengu",
-        "Desc": "A vast, corrupt empire where wealth is law. They rely on slavery and the Traders Guild."
+        "Desc": "The largest faction in Kenshi, also known as the Third Empire or Desert Empire. A corrupt, expansionist feudal slaver society ruled by Emperor Tengu and a clique of nobles. Wealth is law, poverty is a crime, and slavery is the backbone of their economy. Guards routinely demand bribes, and Noble Hunters roam streets shooting crossbows at civilians for sport. Despite their brutality, they offer the best shops and most cities, with nine major settlements across the continent."
     },
     "Shek Kingdom": {
         "Leader": "Esata the Stone Golem",
-        "Desc": "A warrior race obsessed with honor and strength, currently attempting to move away from suicidal traditions."
+        "Desc": "The nation of the Shek warrior race, currently trying to rebuild after devastating wars under the former King Shager. Esata overthrew Shager and pursued peace, ending isolation and normalizing relations with the United Cities. The kingdom is poor but progressive—no slavery, no bribes, no corruption. Most Shek still harbor warlike sentiments and despise other races as 'flat-hides', but the current leadership enforces tolerance. Their warriors fight with heavy weapons but wear minimal armor."
+    },
+    "Western Hive": {
+        "Leader": "Queen of the Western Hive",
+        "Desc": "The nation of the Hive (Swarm) race, operating on a hive-mind with individual free will suppressed for collective prosperity. Unlike the hostile Southern Hive, they are open to outsiders and trade. Their villages feature honeycomb-like buildings and sell prosthetics made from recycled failed Skeleton parts, plus lanterns that never go out. They view independent Hive as traitors. If the Queen dies, all Hive villages fall into chaos."
     },
     "Traders Guild": {
         "Leader": "Longen",
-        "Desc": "A powerful commercial alliance that controls much of the world's economy through slave labor and trade."
+        "Desc": "A powerful commercial alliance deeply intertwined with the United Cities' slavery system. They operate slave markets and collect protection fees (4000 kat/week) from settlements in Empire territory. Their samurai guard slave markets alongside Slave Traders. Despite being nominally independent, they function as a subsidiary of the United Cities. Players can buy an alliance for 100,000 kat (75,000 with a settlement)."
     },
     "Slave Traders": {
         "Leader": "Slave Master Ruben",
-        "Desc": "A faction composed of the practitioners of Slavery, they typically engage in trading and capture of slaves as well as in working the slaves on farms and mines."
+        "Desc": "The faction responsible for most slave trade in the world. They operate bases across the continent, forcing captured slaves to labor. They routinely shackle unconscious travelers and 'rescue' them into slavery. If a settlement is built near their bases, they launch slave raids—unless the settlement reaches city level with 15+ members. Purchasing slaves from them raises their favor; killing the Slave Owner in any base frees all slaves there."
     },
     "Anti-Slavers": {
         "Leader": "Tinfist",
-        "Desc": "A group of martial-artist Skeletons and humans dedicated to the total abolition of slavery."
+        "Desc": "Led by the legendary Skeleton martial artist Tinfist (all combat stats at 100), this faction has fought slavery for over 150 years. All members practice martial arts, believing weapons can be disarmed but fists cannot. They are arguably the strongest faction in Kenshi—regular members have stats in the 70s-80s. Tinfist carries a 100,000 kat bounty, the highest in the game. They are hostile to the United Cities, Traders Guild, and Slave Traders."
     },
     "Second Empire": {
         "Leader": "Mad Cat-Lon",
-        "Desc": "The fallen remains of a once-great robotic empire, now reduced to madness and decay in the Ashlands."
-    },
-    "Western Hive": {
-        "Leader": "The Hive Queen",
-        "Desc": "A reclusive insectoid society focused on industrious trade and pheromone-driven loyalty to their Queen."
+        "Desc": "The remnants of a once-great Skeleton empire that collapsed nearly a thousand years ago. Cat-Lon, one of the empire's founders, went mad trying to hold it together as dictator. The surviving forces hide in the Ashlands, a radioactive wasteland bombarded by orbital lasers. The empire once coexisted with humans but fell due to cannibal invasions, famine, and human rebellion. Cat-Lon wields a Meitou Laciang and is considered the final boss of Kenshi."
     },
     "Southern Hive": {
-        "Leader": "The Queen of the South",
-        "Desc": "A territorial and aggressive Hive variant that views all outsiders as food for their King."
+        "Leader": "Queen of the South",
+        "Desc": "An aggressive, hostile Hive variant distinguished by pink coloration and white body lines. They view all outsiders as food for their King and attack unconditionally. Their Soldier Drones have stats around 40. The hive is protected by a massive King Gorillo—a mechanical beast with 150 attack, 300 strength, and 150 toughness, the strongest NPC in the game. If the Queen dies, all Southern Hive bases are taken over by Fogmen or allied factions."
     },
     "Trade Ninjas": {
         "Leader": "Shinobi Master",
-        "Desc": "A secretive group of mercenaries, a small faction which owns bars in The Hub, Mourn and the Rebel Base."
+        "Desc": "A small ninja faction that owns and guards bars in The Hub and the Rebel Base. They act as security, often fighting off Dust Bandits and other raiders. They become allies of the player after joining the Shinobi Thieves. Relatively minor but useful for early-game protection."
     },
     "Flotsam Ninjas": {
         "Leader": "Moll",
-        "Desc": "Fugitive women who escaped the Holy Nation and now wage a guerrilla war against Lord Phoenix."
+        "Desc": "A ninja organization formed by refugees who fled the Holy Nation's oppression of women and slaves. Based in the Outlaw Village in the Forbidden Forest, they are predominantly female, with Moll and all key members being women. Despite fleeing the Holy Nation, most still believe in Okranism but follow a sect that doesn't discriminate against women. They are skilled fighters (melee attack 40) but lightly armored glass cannons. Hostile to the Holy Nation."
     },
     "Shinobi Thieves": {
         "Leader": "The Big Boss",
-        "Desc": "A global network of spies, smugglers, and fences with safehouses in most major cities."
+        "Desc": "A nationwide thieves' guild with branches in almost every city on the continent. Join costs 10,000 kat paid to the Thief Boss at any branch, granting lifetime access to training facilities, beds, plastic surgeons, and fences. Wandering Assassins patrol the wilderness and will aid players in combat. Despite their ubiquity, they have no cities of their own and don't send reinforcements."
     },
     "Nameless": {
         "Leader": "The Player",
-        "Desc": "A rising group of wanderers who are beginning to make their mark on the world."
+        "Desc": "The player's faction. A rising group of wanderers beginning to make their mark on the world. The faction name can be customized by the player."
     },
     "Deadcat": {
         "Leader": "None (Scattered remnant)",
-        "Desc": "Survivors of a once-proud fishing nation, now largely wiped out by Cannibals."
-    },
-    "Mongrel": {
-        "Leader": "None (The High Shack)",
-        "Desc": "A haven for outcasts and 'Fog-free' exiles in the heart of the Fog Islands."
-    },
-    "Red Sabres": {
-        "Leader": "Red Sabre Leader",
-        "Desc": "Desperate bandits and deserters who raid travelers in the Swamp."
-    },
-    "Swamp Ninjas": {
-        "Leader": "Shade",
-        "Desc": "A skilled group of ninja outlaws specializing in swamp combat and drug running."
-    },
-    "Tech Hunters": {
-        "Leader": "None (Machinists)",
-        "Desc": "Tech Hunters are a tiny organization composed of adventurers dedicated to scouring the ancient ruins of the world in search of ancient technologies and artifacts."
-    },
-    "Machinists": {
-        "Leader": "Finch",
-        "Desc": "The University of Machinists is an organization of scholars who have dedicated themselves to researching the history of the world, and recovering lost technologies to share with others in an effort to improve the lives of others."
-    },
-    "Cannibals": {
-        "Leader": "Grand Wizard",
-        "Desc": "Savage tribes inhabiting the northern coasts, driven by ritualistic cannibalism and primitive beliefs."
-    },
-    "Cannibal Hunters": {
-        "Leader": "None (Loose organization)",
-        "Desc": "Independent warriors and mercenaries who specialize in hunting Cannibals and rescuing their victims."
-    },
-    "Fogmen": {
-        "Leader": "None",
-        "Desc": "Degenerated Hive creatures living in the Fog Islands, attacking anything that enters their territory."
-    },
-    "Skeleton Bandits": {
-        "Leader": "Elder",
-        "Desc": "A group of rogue Skeletons who have turned to banditry, often attacking travelers without clear motive."
-    },
-    "Dust Bandits": {
-        "Leader": "Dust King",
-        "Desc": "One of the most widespread bandit factions, preying on the weak across the Border Zone."
-    },
-    "Black Dragon Ninjas": {
-        "Leader": "Dimak",
-        "Desc": "A secretive ninja clan known for stealth raids and high-speed attacks on settlements."
-    },
-    "Holy Nation Outlaws": {
-        "Leader": "None (Scattered)",
-        "Desc": "Exiles and fugitives who fled the Holy Nation, often hiding in the Border Zone and surviving through banditry."
-    },
-    "Reavers": {
-        "Leader": "Valamon",
-        "Desc": "A brutal slaver faction that believes in strength through suffering, enslaving others to build their forces."
-    },
-    "Crab Raiders": {
-        "Leader": "Crab Queen",
-        "Desc": "A bizarre faction that worships giant crabs and forms a strange but loyal warrior culture around them."
-    },
-    "Skin Bandits": {
-        "Leader": "Savant",
-        "Desc": "Disturbed Skeletons obsessed with wearing human skin, believing it brings them closer to humanity."
-    },
-    "United Heroes League": {
-        "Leader": "Lord Mirage",
-        "Desc": "A group of self-proclaimed heroes who often harass non-humans despite claiming to uphold justice."
-    },
-    "Grass Pirates": {
-        "Leader": "Unknown",
-        "Desc": "Nomadic raiders roaming the southern plains, attacking caravans and isolated travelers."
-    },
-    "Band of Bones": {
-        "Leader": "Tora the Fearless",
-        "Desc": "A Shek splinter faction clinging to the old ways of constant battle and proving strength through death."
-    },
-    "Kral's Chosen": {
-        "Leader": "Flying Bull",
-        "Desc": "Fanatical Shek warriors who revere Kral and reject the current Shek Kingdom's more tempered philosophy."
-    },
-    "Free Traders": {
-        "Leader": "Harmothoe",
-        "Desc": "Independent traders operating outside the control of the Traders Guild, often targeted by larger powers."
+        "Desc": "Survivors of a once-prosperous fishing nation, now reduced to scattered fishing villages after their capital was conquered by Cannibals. Originally Holy Nation exiles who settled the northern coast, they underestimated the Cannibal threat and were nearly annihilated. They have no roaming forces and cannot reclaim their lost capital even if the Cannibal leader dies."
     },
     "Nomads": {
         "Leader": "None (Tribal groups)",
-        "Desc": "Peaceful wandering herders who travel with their animals, avoiding conflict where possible."
-    },
-    "Drifters": {
-        "Leader": "None",
-        "Desc": "A loose classification of wandering individuals with no allegiance, trying to survive in a harsh world."
+        "Desc": "Peaceful wandering herders who roam the continent with their livestock. They maintain small camps with shelters, fires, and beds that players can use freely. They sell livestock and occasionally share cooked food with starving travelers. Neutral and non-hostile, they avoid conflict. The Shrieking Bandits were once Nomads before being driven mad by toxic gas in the Shrieking Forest."
     },
     "Manhunters": {
         "Leader": "None (Various captains)",
-        "Desc": "Opportunistic slavers who capture escaped slaves and vagrants to sell to the United Cities."
+        "Desc": "An allied faction of Slave Traders who hunt escaped slaves and capture unconscious travelers to sell into slavery. They wear plate armor and wield barbed clubs. Despite stats in only the 20s, they're dangerous early-game due to their equipment and enslaving behavior. They know their work is illegal and will pause attacks if city guards are nearby."
     },
     "Outlaws": {
         "Leader": "None",
-        "Desc": "A broad label for criminals and exiles surviving outside the law, often forming small, temporary groups."
+        "Desc": "A broad catch-all classification for criminals, deserters, and fugitives who don't belong to any specific faction. Not a unified organization but a loose category of individuals challenging the established order of the Holy Nation or United Cities."
     },
     "Berserkers": {
         "Leader": "Ghost",
-        "Desc": "Violent warriors who live only for combat, attacking anyone they encounter without hesitation."
+        "Desc": "Wild, vagrant Shek warriors with combat stats of 40+. They live only for battle, attacking anyone they encounter. Identified by their maroon robes and armor. They represent the most extreme expression of traditional Shek warrior culture, rejecting Esata's peaceful reforms entirely."
     },
     "Empire Peasants": {
-        "Leader": "Emperor Tengu",
-        "Desc": "The poorer, heavily taxed peasants of the United Cities. Many live in shacks on the edges of towns to survive."
+        "Leader": "None (Subordinate to Emperor Tengu)",
+        "Desc": "The impoverished underclass of the United Cities. Many live in shacks on city outskirts or in desert camps, too poor to enter cities. If the Emperor and all city nobles are killed, Empire Peasants will take over the rulerless cities. Runaway Empire Peasants with 2,000 kat bounties can sometimes be recruited."
     },
     "Rebel Farmers": {
         "Leader": "Boss Simion",
-        "Desc": "They are composed of the poorest of rebelling peasants and farmers from the United Cities."
+        "Desc": "Peasant rebels and escaped slaves from the United Cities who resent aristocratic brutality. They attack anyone on imperial roads—nobles, commoners, and travelers alike—then retreat to their camps. Leader Simion carries a 20,000 kat bounty and wields a blade-class sword. If allied with Anti-Slavers, they can be recruited directly."
+    },
+    "Rebel Swordsmen": {
+        "Leader": "None",
+        "Desc": "A militant faction that emerges when the Tengu Emperor dies and Empire Peasants begin taking over United Cities. They serve as the armed guard force for peasant-controlled cities, replacing the samurai police. Automatically allied with Rebel Farmers."
+    },
+    "Tech Hunters": {
+        "Leader": "None (Machinists)",
+        "Desc": "Explorers dedicated to scouring ancient ruins for forgotten technology and artifacts. They deliver discoveries to the Machinists. Despite controlling four major cities (World's End, Flat Lagoon, Black Scratch, Mourn), they have minimal story presence. They sell high-end tech items, prosthetics, and blueprints. Flat Lagoon is the only city where hashish is legally sold."
+    },
+    "Machinists": {
+        "Leader": "Finch",
+        "Desc": "Scholarly organization based at World's End, researching Kenshi's history and recovering lost technologies to improve lives. They publish findings as books distributed worldwide. Closely allied with Tech Hunters, who supply them with artifacts from ruins. They maintain Travel Stations across the southeast as resting points for explorers."
+    },
+    "Cannibals": {
+        "Leader": "Grand Wizard",
+        "Desc": "Savage tribes inhabiting the Cannibal Plains and northern coasts, driven by ritualistic cannibalism. They feed on human victims but won't eat Skeletons (though still hostile). All Cannibals are immune to acid, like Skeletons and Hive. Their origins are unclear but may stem from ancient biological experiments. They drove the Second Empire to collapse and conquered the Deadcat nation."
+    },
+    "Cannibal Hunters": {
+        "Leader": "Cannibal Hunter Robun",
+        "Desc": "Independent warriors dedicated to eradicating the Cannibal threat and containing them to their territory. Motivated by personal grudges and similar reasons. Unlike most factions, they will heal any injured stranger they encounter, regardless of faction affiliation."
+    },
+    "Fogmen": {
+        "Leader": "None",
+        "Desc": "Degenerated Hive creatures infesting the Fog Islands, controlled by a parasite-infected brain. Barely capable warriors, some extremely fragile, but they compensate with overwhelming numbers—each attack may spawn more Fogmen. They can defeat experienced groups through sheer quantity. If the Western or Southern Hive Queens die, Hive villages become Fogmen-controlled."
+    },
+    "Skeleton Bandits": {
+        "Leader": "Elder",
+        "Desc": "A Skeleton supremacist group operating around the Crags near Stob's Gamble. Led by the Elder (a Series P4 Skeleton), who brainwashed human followers into believing they are Skeletons. Members wear mercenary armor and chain mail, wielding sabers. Stats are high but armor has a 70% abdominal defense gap exploitable by swords. The humans are vulnerable to acid rain and Skeleton Repair Kits."
+    },
+    "Dust Bandits": {
+        "Leader": "Dust King",
+        "Desc": "One of the most widespread bandit factions, operating in the Border Zone. Better trained and equipped than Starving Bandits, with distinctive improvised clothing. The Dust King carries a 30,000 kat bounty from all three major powers and has stats comparable to a city sentry. Must be killed (not captured) to stop Dust Bandit raids on settlements."
+    },
+    "Black Dragon Ninjas": {
+        "Leader": "Dimak",
+        "Desc": "A rogue ninja clan that extorts protection money from outposts, raiding those that don't pay. Led by Dimak (Shek woman) and Buzan (human man), both wielding Meitou ninja knives with 20,000 kat bounties. Their tower is near the Dust King's Tower. Notorious for raiding player settlements regardless of location, attacking gates first, and stealing all food before fighting."
+    },
+    "Holy Nation Outlaws": {
+        "Leader": "None (Scattered)",
+        "Desc": "Exiles and fugitives who fled the Holy Nation. They control The Hub, a former Holy Nation city abandoned after a series of mysterious incidents. Mostly dressed in rags with iron clubs, they're constantly dying—eaten by Fogmen on the Fog Islands, trampled by bulls on farms, or killed by Paladins. Sometimes attack players mistaking them for Holy Nation troops."
+    },
+    "Reavers": {
+        "Leader": "Valamon",
+        "Desc": "A slaver faction that believes they, not the United Cities, deserve to own slaves. They use captives as combat slaves, throwing them into battle as meat shields. Leader Valamon carries a 50,000 kat bounty and wields a Meitou long sword. Their Sword Shield armor covers 100% but has zero harpoon protection. Cannot be allied with in vanilla Kenshi."
+    },
+    "Crab Raiders": {
+        "Leader": "Crab Queen",
+        "Desc": "A faction on the Green Coast that worships giant crabs as guiding creatures and wears crab-themed armor. The Crab Queen carries a 40,000 kat bounty and wields a Meitou Naginata. Their unique crab armor has the best helmet and outerwear in the game. Each warrior is accompanied by a combat crab. The most likable and alliance-worthy of the four major southern bandit factions."
+    },
+    "Skin Bandits": {
+        "Leader": "Savant",
+        "Desc": "Disturbed Skeletons obsessed with wearing human skin, believing it brings them closer to humanity. They peel unconscious victims using Peeler machines. Leader Savant carries an 80,000 kat bounty and wields a Meitou blade. All members are Skeletons with high stats, armed with mercenary clubs. They refuse to carry repair kits because 'humans don't use them', instead carrying useless bandages. Non-Skeleton players will be attacked on sight."
+    },
+    "United Heroes League": {
+        "Leader": "Lord Mirage",
+        "Desc": "Self-proclaimed 'city heroes' operating in United Cities territory. Racistic vigilantes composed entirely of Greenlanders who harass non-human races. Despite claiming to uphold justice, they extort money, attack Shek/Skeleton/Hive characters, and lynch anyone they deem inferior. Stats are as low as Starving Bandits, armed with iron clubs. Their base, Fort Mirage, is a single house in the desert."
+    },
+    "Grass Pirates": {
+        "Leader": "None (Straw Lieutenants)",
+        "Desc": "Bandit faction on the Stormgap Coast, divided into Straw Lieutenants and Grass Pirates. Self-interested quarrelers who fight anyone over territory. Always hostile to players and immediately attack Slavers. No named leader or unique base."
+    },
+    "Band of Bones": {
+        "Leader": "Tora the Fearless",
+        "Desc": "A Shek splinter faction of exiled criminals clinging to old ways of constant battle. Tora the Fearless carries a 10,000 kat bounty. They attack players on sight, challenging them to prove their skill, and raid nearby outposts claiming the land for Shek. Armed with butcher knives instead of proper Shek weapons. Base is the Exile Camp southwest of Squin."
+    },
+    "Kral's Chosen": {
+        "Leader": "The Flying Bull",
+        "Desc": "Fanatical Shek supremacists who rejected Esata's peaceful reforms and the open-door policy. Led by The Flying Bull (formerly Aida, a great warrior gifted weapons by King Shager), carrying a 30,000 kat bounty. Stats in the 30s-40s, all armed with large swords. They represent what the Shek Kingdom was like under King Shager—relentlessly belligerent. Roam only within Shek territory."
+    },
+    "Free Traders": {
+        "Leader": "Harmothoe",
+        "Desc": "Independent traders operating outside the Traders Guild's control, often targeted by larger powers. They run farm shops in United Cities and operate a merchant caravan led by Harmothoe that wanders between cities. Small but resilient faction maintaining trade routes free from Guild monopoly."
+    },
+    "Starving Bandits": {
+        "Leader": "None",
+        "Desc": "The weakest faction—naked, starving people who steal food as a last resort before dying. They beg rather than fight, but swarm in massive numbers (up to 100 at Skinner's Roam). Armed only with iron clubs and rags. When a player squad is annihilated, they steal all food from inventory. No named characters, bases, or organization."
+    },
+    "Preacher Cult": {
+        "Leader": "Preacher",
+        "Desc": "A pseudo-religious cult in the Preacher Village near Black Scratch. They believe killing strangers and shedding their blood brings good harvests through moon power. The Preacher carries a 15,000 kat bounty and wields a Meitou Moon Cleaver. All members wield Moon Cleavers. They kidnap and sacrifice unconscious victims—one of the rare factions that can confirm-kill players."
+    },
+    "Sand Ninjas": {
+        "Leader": "Sand Ninja Oni",
+        "Desc": "A hostile ninja cult in the Great Desert, skilled outlaws who attack passersby to cull the weak. Led by Sand Ninja Oni with a 20,000 kat bounty. Regular Sand Ninjas have a 20% chance of a 4,000 kat bounty; lone Jonin have stats around 40 and 10,000 kat bounties. Their base is near Tengu's Prison. Weapons range up to cartoon class."
+    },
+    "Thrall Masters": {
+        "Leader": "Screamer the False",
+        "Desc": "A Skeleton bandit faction in Venge, led by Screamer the False and Ponk. They kidnap other Skeletons, remove their heads, and enslave them. Their forces consist of headless Mk2 Skeleton thralls with 120 HP per part. Both leaders carry 20,000 kat bounties and wield Meitou heavy polearms. Their Tower of Abuse contains valuable loot and the recruitable NPC Agnu."
+    },
+    "The Gorrillo Bandits": {
+        "Leader": "Gorrillo",
+        "Desc": "A martial arts-only bandit faction that imitates Gorillo creatures. They jump around like primates, call players 'beans', and attack unarmed except for their leader. Despite appearing comical, their martial arts make them formidable in close combat with high evasion. Leader Gorrillo has 90 strength, wields the Meitou Exile's Greatsword, and carries a 50,000 kat bounty."
+    },
+    "Shrieking Bandits": {
+        "Leader": "None",
+        "Desc": "A bizarre faction inhabiting the Shrieking Forest, Purple Sands, and northwest Cannibal Plains. Completely naked, unarmed except for butcher cleavers, and abnormally large. They constantly run and shriek in incomprehensible sounds. Stats are unexpectedly high at 20-30. Formerly Nomads driven mad by toxic gas in the Shrieking Forest. They respawn infinitely in their territory."
+    },
+    "Scavengers": {
+        "Leader": "None",
+        "Desc": "Thieves found mainly in the southeast quarter of the map. They loot unconscious characters and raid settlements. No named leaders or bases. Opportunistic and weak individually, but dangerous in numbers."
+    },
+    "Bloodraiders": {
+        "Leader": "None",
+        "Desc": "Hostile bandits found in Blood Raider camps in Spine Canyon and patrolling the Gray Desert and Eye areas. No named leaders or significant base infrastructure. Standard bandit behavior."
+    },
+    "Black Desert Ninjas": {
+        "Leader": "None",
+        "Desc": "Hostile ninjas appearing in groups of 3-9 in the Black Desert, Gray Desert, and Iron Valleys. No base or named leaders. Standard hostile ninja behavior."
+    },
+    "Skeleton Legion": {
+        "Leader": "None",
+        "Desc": "A mysterious Skeleton faction in the Ashlands, formed after the Second Empire's fall. Likely successors to the Hydraulic Knights or a counterpart faction. Their Legion Thralls make up the bulk of their forces, while commanders may be Skeletons who remained loyal to Mad Cat-Lon. Little is known about this shadowy group."
+    },
+    "Fishmen": {
+        "Leader": "None",
+        "Desc": "Anthropomorphic crustacean-fish hybrids who communicate through gurgling sounds (also called 'Gurglers'). They have exoskeletons providing acid rain protection and live primitively. Found in the Eastern Canyons and Fish-Man Island, where they occasionally clash with Crab Raider patrols. Cannibalistic and generally unintelligent."
+    },
+    "Swamp Ninjas": {
+        "Leader": "Shade",
+        "Desc": "Skilled ninja bandits operating in the Swamp and Southern Marshes. Always hostile to players (-100 relationship). Rivals of the Red Sabres—the two factions frequently fight each other. Specialize in swamp combat and drug running."
+    },
+    "Red Sabres": {
+        "Leader": "Red Sabre Boss",
+        "Desc": "Desperate bandits and deserters raiding travelers in the Swamp. Led by the Red Sabre Boss, who carries a 10,000 kat bounty and wields a Meitou Yamato. Their base is the Red Sabre Refuge in the southwest Swamp. Constantly at war with Swamp Ninjas over territory."
+    },
+    "Hounds": {
+        "Leader": "Big Grim",
+        "Desc": "The most powerful of the five Swamp gangs, controlling Shark (the largest Swamp city) and Rot. Led by Big Grim (also called Ace the Angry), who is supposedly insane but cunning enough to dominate the other gangs. Their main business is hemp cultivation and hashish trafficking. Can be allied through quests involving hashish smuggling or hemp farming."
+    },
+    "Blackshifters": {
+        "Leader": "Big Darkbrow",
+        "Desc": "One of the five Swamp gangs, smaller than the Hounds. They run a casino in Shark and Mud City, plus a loan sharking business. They beat up bar thugs who can't pay debts. Operate a remote drug farm in the deep Swamp alongside other minor gangs."
+    },
+    "Grayflayers": {
+        "Leader": "Big Gray",
+        "Desc": "One of the five Swamp gangs, also known as the Seroder. Their main business is drug farming, looting, contracting, and smuggling. They control the Seroder Village and run a smuggler's bar in Venge, a key point connecting the west and east."
+    },
+    "Stone Rats": {
+        "Leader": "Big AI",
+        "Desc": "One of the five Swamp gangs with a bullying temperament. They extort protection money from village merchants and attack player squads of fewer than 6 members. They steal food from settlements and are noted as particularly troublesome by the Hounds."
+    },
+    "Twinblades": {
+        "Leader": "Big Fang",
+        "Desc": "One of the five Swamp gangs, notorious for kidnapping and organ smuggling. Despite their reputation, they have minimal presence in-game—no proper base, wandering only around Shark and Mud City. Their leader, Big Fang, isn't treated as a significant faction figure."
+    },
+    "Seroder": {
+        "Leader": "Ace the Gray",
+        "Desc": "Alternative designation for the Grayflayers gang. Led by Ace the Gray, they operate from the Seroder Village in the Swamp. Like other Swamp gangs, they trade in hashish and maintain a presence in Shark City."
+    },
+    "Yabuta Outlaws": {
+        "Leader": "Sandy Yabuta",
+        "Desc": "A secondary hostile faction that emerges after Sandy Yabuta escapes from Tengu's Prison. They appear as roaming outlaw groups and become a threat in the United Cities region."
+    },
+    "Vagrants": {
+        "Leader": "None",
+        "Desc": "A technical faction for homeless NPCs hanging out in bars and a few bandits terrorizing the northwestern United Cities. Not a real organization—just a catch-all for individuals without faction affiliation."
+    },
+    "Drifters": {
+        "Leader": "None",
+        "Desc": "Wandering individuals with no allegiance, trying to survive in a harsh world. No territory, no loyalty, no organization. Some can be recruited, others are stronger than city NPCs but unrecruitable. A faction label applied to certain wanderers and recruits."
+    },
+    "Mercenary Guild": {
+        "Leader": "None (Mercenary Captains)",
+        "Desc": "Mercenaries available for hire at bars across the continent. Squads consist of a Mercenary Captain, Heavy Mercenaries, and regular Mercenaries with stats around 35-45. Hire for 2,000 kat/day as bodyguards or 1,000 kat/day for base defense. Include both human and Shek mercenaries. In the Holy Nation, only human mercenaries are available with lower stats."
+    },
+    "Bounty Hunters": {
+        "Leader": "None",
+        "Desc": "Adventurers who hunt wanted criminals to collect bounties. Found across the map, mainly in United Cities territory. They attack players with active bounties, declaring 'your bounty is mine.' Often encountered late-game when players have multiple faction bounties. Found in Heng, Stob's Gamble, Stob's Garden, Thunder Gulch Coast, and the Great Desert."
+    },
+    "Slave Hunters": {
+        "Leader": "None",
+        "Desc": "Similar to Manhunters but weaker—stats in the teens, wearing shorts and wielding iron clubs. They attack escaped slaves and capture unconscious travelers to sell to Slave Traders. Combat power comparable to Starving Bandits."
+    },
+    "Spiders": {
+        "Leader": "Bugmaster",
+        "Desc": "An army of Leather Spiders and Blood Spiders commanded by the mysterious Bugmaster (King of Bugs) in Arak. The Bugmaster has all combat stats at 95, wields a Meitou Exotic Saber, and carries a 100,000 kat bounty. He's lived for hundreds of years and controls the spider army through unknown means. Defeating him grants the Shek Kingdom maximum favor instantly."
+    },
+    "Skeletons": {
+        "Leader": "None",
+        "Desc": "Isolated Skeletons living in Black Desert City and scattered outposts, cut off from the world for hundreds to thousands of years. They run two notable hidden shops: the Armor King Shop (masterwork-grade armor) and the Scrap Shop (Mk-blade weapons, ancient science books, engineering research, AI cores). The Armor King has stats in the 80s with guards in the 90s."
+    },
+    "Ancient Ruins": {
+        "Leader": "None",
+        "Desc": "A technical faction label for various ruins scattered across the world. Typically guarded by Skeleton Guards and containing research artifacts and technical loot. Not a real organization—used for game mechanics."
+    },
+    "Old Machines": {
+        "Leader": "None",
+        "Desc": "Hostile robots roaming dangerous areas, usually around ancient ruins. They may be malfunctioning or following ancient programming. Attack almost anyone on sight. Found in the Floodplain Ruins and Dead Fishing Village."
+    },
+    "White Eyebrow Clan": {
+        "Leader": "White Eyebrow",
+        "Desc": "A largely removed faction. The only remaining trace is a wanted poster for 'White Eyebrow Bandit', suggesting they were once active in the Swamp. No functional presence in the current game."
     }
 }

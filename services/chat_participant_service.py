@@ -7,11 +7,13 @@ from config import DEFAULT_NPC_PROFILE_TEMPLATE
 from services.chat_history_service import load_character_profile
 from services.profile_identity_service import (
     can_join_group_interaction,
+    lookup_live_context,
     prune_live_contexts,
     register_nearby_live_contexts,
     register_primary_live_context,
 )
 from services.profile_store import get_profile_file_status
+from services.utils import meaningful_id
 
 
 @dataclass
@@ -43,19 +45,15 @@ def _build_local_context_getter(
             clean_name = npc_name.split("|")[0] if "|" in npc_name else npc_name
             if clean_name == clean_target:
                 raw_id = npc.get("id") or npc.get("storage_id")
-                from services.utils import meaningful_id
-
                 npc_id = meaningful_id(raw_id) if raw_id else ""
                 logging.info(
                     f"GET_LOCAL_CONTEXT: {clean_target} found in nearby_data -> id={npc_id}"
                 )
                 return json.dumps(npc), npc_id
 
-        if clean_target in live_contexts:
-            cached = live_contexts[clean_target]
+        cached = lookup_live_context(live_contexts, clean_target)
+        if cached:
             raw_cached_id = cached.get("id") or cached.get("storage_id")
-            from services.utils import meaningful_id
-
             cached_id = meaningful_id(raw_cached_id) if raw_cached_id else ""
             logging.info(
                 f"GET_LOCAL_CONTEXT (live_ctx): {clean_target} "
@@ -90,16 +88,13 @@ def _build_listeners(server, primary_npc, player_name, mode, nearby_data):
         elif mode == "yell" and dist <= yell_radius:
             npcs_in_radius.append(name)
 
-    # DEBUG: Log nearby_data format
     if nearby_data and mode == "yell":
         logging.info(f"NEARBY_DATA: {[(n.get('name'), n.get('id')) for n in nearby_data[:5]]}")
         logging.info(f"NPCS_IN_RADIUS: {npcs_in_radius}")
 
-    raw_listeners = list(set([primary_npc] + npcs_in_radius))
     listeners = []
-    for listener in raw_listeners:
+    for listener in [primary_npc] + npcs_in_radius:
         clean_listener = listener.split("|")[0] if "|" in listener else listener
-        # Ensure we're using the name, not a numeric ID
         if clean_listener.isdigit():
             logging.warning(
                 f"Numeric ID found as listener name: {clean_listener} - this should be a name!"
@@ -146,17 +141,10 @@ def _load_listener_profiles(
 
 
 def _ensure_profile_defaults(primary_npc, npcs, char_datas):
-    def _fallback_profile(name):
-        profile = DEFAULT_NPC_PROFILE_TEMPLATE.copy()
-        profile["Name"] = name
-        return profile
-
-    for name in npcs:
+    for name in dict.fromkeys([*npcs, primary_npc]):
         if name not in char_datas or not char_datas[name]:
             logging.error("Failed to retrieve data for %s, using fallback.", name)
-            char_datas[name] = _fallback_profile(name)
-    if primary_npc not in char_datas:
-        char_datas[primary_npc] = _fallback_profile(primary_npc)
+            char_datas[name] = {**DEFAULT_NPC_PROFILE_TEMPLATE, "Name": name}
 
 
 def prepare_chat_participants(server, request):
@@ -166,7 +154,6 @@ def prepare_chat_participants(server, request):
             register_nearby_live_contexts(
                 server.LIVE_CONTEXTS,
                 request.nearby_data,
-                primary_npc=request.primary_npc,
                 current_day=current_day,
                 canon_characters=server.CANON_CHARACTERS,
                 world_state=server.WORLD_STATE,
@@ -193,7 +180,7 @@ def prepare_chat_participants(server, request):
             protected_names=protected_names,
         )
 
-    live_ctx = server.LIVE_CONTEXTS.get(request.primary_npc, {})
+    live_ctx = lookup_live_context(server.LIVE_CONTEXTS, request.primary_npc)
     primary_id = request.primary_id or live_ctx.get("storage_id") or live_ctx.get("id")
     listeners, npcs = _build_listeners(
         server,
@@ -235,6 +222,3 @@ def prepare_chat_participants(server, request):
         get_local_context_and_id=get_local_context_and_id,
         char_datas=char_datas,
     )
-
-
-__all__ = ["prepare_chat_participants"]

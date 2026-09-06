@@ -205,3 +205,10 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Local-only: reference docs, review notes, tool state, game DLL sources.
+# Not tracked so saving code never picks them up.
+.serena/
+REVIEW_CURRENT_STRUCTURE.md
+dll_mental_map.md
+dll_src//

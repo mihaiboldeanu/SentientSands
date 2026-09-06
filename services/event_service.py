@@ -5,7 +5,9 @@ import time
 
 from config import EVENT_CONFIG
 from services.file_service import (
+    FILE_IO_LOCK,
     append_text_file,
+    read_json_file,
     read_text_lines,
     write_json_file,
     write_text_file,
@@ -14,14 +16,30 @@ from services.utils import display_faction, extract_environment_fields
 
 
 def save_campaign_history(event_history, get_campaign_dir):
-    try:
-        cdir = get_campaign_dir()
-        hist_path = os.path.join(cdir, "event_history.json")
-        write_json_file(
-            hist_path, event_history, indent=2, ensure_ascii=False, log_label="event_history.json"
-        )
-    except Exception as exc:
-        logging.error(f"Failed to save event history: {exc}")
+    """Merge-append so a stale in-memory list can never clobber newer entries.
+
+    Reads the current file under lock, adds entries missing from disk, writes
+    back, and syncs the owner's list in place. Whole-file overwrites from
+    detached snapshots (campaign switch A->B->A) used to lose events.
+    The merged result keeps arrival order and is bounded to the configured
+    history limit, so the disk file obeys the same cap as memory.
+    """
+    limit = max(1, int(EVENT_CONFIG.get("max_history", 500)))
+    path = os.path.join(get_campaign_dir(), "event_history.json")
+    with FILE_IO_LOCK:
+        stored = read_json_file(path, default=[])
+        if not isinstance(stored, list):
+            stored = []
+        merged = list(stored)
+        seen = set(stored)
+        for entry in event_history or []:
+            if entry not in seen:
+                seen.add(entry)
+                merged.append(entry)
+        bounded = merged[-limit:]
+        write_json_file(path, bounded)
+        if isinstance(event_history, list):
+            event_history[:] = bounded
 
 
 def _build_event_capture_summary(etype, actor, target, location, actor_faction, target_faction):
@@ -472,6 +490,7 @@ def generate_global_narrative_thread(
     get_current_time_prefix,
     send_to_pipe,
     request_id=None,
+    check_revision_fn=None,
 ):
     min_needed = EVENT_CONFIG["min_events_for_synthesis"]
     if len(event_history) < min_needed:
@@ -517,10 +536,46 @@ def generate_global_narrative_thread(
     if len(rumor_text) <= EVENT_CONFIG["min_rumor_length"]:
         return None
 
-    return _persist_world_rumor(
-        rumor_text,
-        world_events_path,
-        get_current_time_prefix,
-        send_to_pipe,
-        request_id=request_id,
-    )
+    # The model call above runs unlocked; a rewind may have landed while it
+    # was in flight. Validate under the same lock as the append so a stale
+    # rumor can never recreate future data.
+    with FILE_IO_LOCK:
+        if check_revision_fn is not None:
+            check_revision_fn()
+        return _persist_world_rumor(
+            rumor_text,
+            world_events_path,
+            get_current_time_prefix,
+            send_to_pipe,
+            request_id=request_id,
+        )
+
+
+def rebuild_world_state(event_history, canon_characters):
+    """Replay retained observations, without generating dialogue or executing game actions."""
+    from services.world_state_service import reconcile_world_state, record_world_observation
+
+    state = reconcile_world_state({}, canon_characters, {})
+    pattern = r"(?:\[Day[^]]+\]\s*)?\[([^]]+)\] (.*?) -> (.*?): (.*)"
+    for line in event_history:
+        match = re.fullmatch(pattern, line)
+        if not match:
+            continue
+        kind, actor, target, message = match.groups()
+        target = target.split(" @ ", 1)[0]
+        participants = []
+        for text in (actor, target):
+            name, sep, faction = text.rpartition(" (")
+            participants.append(
+                (name, faction[:-1]) if sep and faction.endswith(")") else (text, "None")
+            )
+        record_world_observation(
+            state,
+            kind,
+            participants[0][0],
+            participants[1][0],
+            message,
+            actor_faction=participants[0][1],
+            target_faction=participants[1][1],
+        )
+    return state

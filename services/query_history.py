@@ -4,19 +4,22 @@ import re
 import textwrap
 
 from services.file_service import read_json_file, read_text_lines
-from services.profile_factory import build_profile_path, resolve_id
-from services.profile_identity_service import (
-    prune_live_contexts,
-    resolve_character_id,
-    upsert_live_context,
+from services.identity_resolver_service import resolve_character_id
+from services.live_context_service import prune_live_contexts, upsert_live_context
+from services.utils import (
+    build_profile_path,
+    normalize_profile_lookup,
+    resolve_id,
 )
-from services.utils import normalize_profile_lookup
 from services.world_state_service import build_character_world_state_note
 
 
 def manual_synthesize(server):
     request_id = getattr(server, "new_request_id", lambda *_: None)("rumor")
-    rumor = server.generate_global_narrative_thread(request_id=request_id)
+    try:
+        rumor = server.generate_global_narrative_thread(request_id=request_id)
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}, 400
     if rumor:
         return {"status": "ok", "rumor": rumor}, 200
     return {
@@ -87,18 +90,9 @@ def update_context_state(server, data):
     is_paused = data.get("is_paused", False)
     game_speed = data.get("gamespeed", 1.0)
 
-    if not is_paused and game_speed > 0.05:
-        for event in data.get("events", []):
-            server.record_event_to_history(
-                event.get("type", "EVENT"),
-                event.get("actor", "Unknown"),
-                event.get("target", "None"),
-                event.get("msg", ""),
-                actor_faction=event.get("actor_faction", "None"),
-                target_faction=event.get("target_faction", "None"),
-                request_id=request_id,
-            )
-
+    # Install the packet's context first: embedded events are stamped from
+    # PLAYER_CONTEXT, so recording them beforehand used the previous
+    # day/location for the new packet's deaths and kills.
     if data.get("type") == "player":
         prev_paused = server.PLAYER_CONTEXT.get("is_paused")
         server.PLAYER_CONTEXT = data
@@ -134,6 +128,18 @@ def update_context_state(server, data):
                 )
                 server.LAST_NPC_NAME = name
                 server.LAST_STATE_LOG["npc"] = data
+
+    if not is_paused and game_speed > 0.05:
+        for event in data.get("events", []):
+            server.record_event_to_history(
+                event.get("type", "EVENT"),
+                event.get("actor", "Unknown"),
+                event.get("target", "None"),
+                event.get("msg", ""),
+                actor_faction=event.get("actor_faction", "None"),
+                target_faction=event.get("target_faction", "None"),
+                request_id=request_id,
+            )
     return {"status": "ok"}, 200
 
 
@@ -229,7 +235,7 @@ def _build_history_lines(server, clean_npc_name, char_data, history):
         _wrap_history_text(char_data.get("Backstory", "Unknown")),
     ]
 
-    mission = server.get_active_mission_for_npc(clean_npc_name)
+    mission = server.get_active_mission_for_npc(f"{clean_npc_name}|{char_data.get('ID', '')}")
     mission_block = server.format_mission_brief(mission, heading="CURRENT MISSION")
     if mission_block:
         lines.extend(

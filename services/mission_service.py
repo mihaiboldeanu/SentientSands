@@ -1,36 +1,31 @@
-import logging
-
 from config import (
-    CHAT_CONFIG,
     MISSION_GIVER_ALLOWED_KEYWORDS,
     MISSION_GIVER_DISALLOWED_KEYWORDS,
-    MISSION_TRIGGER_ACTIONS,
     WORLD_STATE_BLOCKED_LIFECYCLES,
 )
-from services.action_registry import format_action_tag, parse_action_tag, resolve_parse_alias
-from services.domain_records import normalize_faction_record
-from services.faction_service import load_faction_state, save_faction_state
-from services.mission_catalog_service import (
+from services.domain_records import normalize_mission_status, normalize_mission_type
+from services.file_service import file_transaction
+from services.mission_data import (
+    _generate_mission_id,
     catalog_items,
     catalog_named_set,
     estimate_item_unit_value,
+    load_mission_state,
     mission_item_family,
     mission_requested_value,
     normalize_requested_items,
+    save_mission_state,
 )
-from services.mission_store import load_mission_state, save_mission_state
-from services.profile_identity_service import lookup_live_context, merge_live_context_profile
 from services.utils import (
     build_seed_string,
     contains_any_keyword,
-    dedupe_actions,
     extract_day_value,
     extract_environment_fields,
     get_character_role_type,
     get_list_field,
     get_text_field,
-    is_within_distance,
-    sanitize_name,
+    normalize_profile_lookup,
+    numeric_id,
 )
 from services.world_state_service import get_lifecycle
 
@@ -39,22 +34,6 @@ MISSION_TYPE_CATS = "cats"
 MISSION_STATUS_ACTIVE = "active"
 MISSION_STATUS_COMPLETED = "completed"
 MISSION_STATUS_CANCELLED = "cancelled"
-
-
-def _canonical_mission_type(mission_type):
-    text = str(mission_type or MISSION_TYPE_ITEMS).strip().lower()
-    if text in {MISSION_TYPE_CATS, "payment"}:
-        return MISSION_TYPE_CATS
-    return MISSION_TYPE_ITEMS
-
-
-def _canonical_mission_status(status):
-    text = str(status or MISSION_STATUS_ACTIVE).strip().lower()
-    if text == MISSION_STATUS_COMPLETED:
-        return MISSION_STATUS_COMPLETED
-    if text in {"cancelled", "failed"}:
-        return MISSION_STATUS_CANCELLED
-    return MISSION_STATUS_ACTIVE
 
 
 def _describe_requested_items(requested_items, *, limit=4):
@@ -69,7 +48,7 @@ def _describe_requested_items(requested_items, *, limit=4):
 
 def default_title(giver_profile, mission_type):
     faction = str((giver_profile or {}).get("Faction", "Faction")).strip() or "Faction"
-    if _canonical_mission_type(mission_type) == MISSION_TYPE_CATS:
+    if normalize_mission_type(mission_type) == MISSION_TYPE_CATS:
         return f"{faction} Payment Contract"
     return f"{faction} Supply Contract"
 
@@ -87,7 +66,7 @@ def default_description(
     del giver_profile
     town, _biome = extract_environment_fields(player_context)
     place = f" around {town}" if town else ""
-    if _canonical_mission_type(mission_type) == MISSION_TYPE_CATS:
+    if normalize_mission_type(mission_type) == MISSION_TYPE_CATS:
         text = f"{giver_name} expects {requested_cats} cats{place}."
     else:
         item_desc = _describe_requested_items(requested_items) or "supplies"
@@ -322,20 +301,29 @@ def can_npc_offer_missions(giver_name, giver_profile, canon_characters=None, wor
     return contains_any_keyword(job_text, MISSION_GIVER_ALLOWED_KEYWORDS)
 
 
-def find_active_mission(mission_state, giver_name):
-    giver_key = str(giver_name or "").strip().lower()
-    if not giver_key:
+def find_active_mission(mission_state, giver_name, giver_id=None):
+    name, token = normalize_profile_lookup(giver_name, giver_id)
+    sid = numeric_id(token)
+    active = [m for m in (mission_state or {}).get("missions", []) if m.get("status") == "active"]
+    if sid:
+        matches = [m for m in active if numeric_id(m.get("giver_storage_id")) == sid]
+        if matches:
+            return matches[-1]
+    matches = [
+        m
+        for m in active
+        if normalize_profile_lookup(m.get("giver_name", ""))[0].casefold() == name.casefold()
+    ]
+    if len(matches) != 1:
         return None
-    for mission in reversed((mission_state or {}).get("missions", [])):
-        if mission.get("giver_name", "").strip().lower() != giver_key:
-            continue
-        if mission.get("status") == "active":
-            return mission
-    return None
+    mission = matches[0]
+    if sid:
+        return None
+    return mission
 
 
-def get_active_mission_for_npc(get_campaign_dir, giver_name):
-    return find_active_mission(load_mission_state(get_campaign_dir), giver_name)
+def get_active_mission_for_npc(get_campaign_dir, giver_name, giver_id=None):
+    return find_active_mission(load_mission_state(get_campaign_dir), giver_name, giver_id)
 
 
 def _simple_requested_items(giver_profile, player_context):
@@ -361,7 +349,7 @@ def _simple_reward_package(
     giver_name, giver_profile, mission_type, requested_items, requested_cats, rewards=None
 ):
     rewards = rewards or {}
-    mission_type = _canonical_mission_type(mission_type)
+    mission_type = normalize_mission_type(mission_type)
     mission_value = mission_requested_value(requested_items, requested_cats)
     if mission_type == "cats":
         default_cats = 0
@@ -432,11 +420,11 @@ def _build_mission_record(
     status="active",
     world_state_note="",
 ):
-    mission_type = _canonical_mission_type(mission_type)
+    mission_type = normalize_mission_type(mission_type)
     return {
         "id": mission_id,
         "type": mission_type,
-        "status": _canonical_mission_status(status),
+        "status": normalize_mission_status(status),
         "repeatable": bool(repeatable),
         "giver_name": giver_name,
         "giver_storage_id": get_text_field(giver_profile, "ID", giver_name),
@@ -466,18 +454,7 @@ def _build_mission_record(
     }
 
 
-def _generate_mission_id(state, giver_name, mission_type):
-    serial = (
-        sum(
-            1
-            for mission in state.get("missions", [])
-            if mission.get("giver_name", "").strip().lower() == giver_name.lower()
-        )
-        + 1
-    )
-    return f"{sanitize_name(giver_name).replace(' ', '_').lower()}_{mission_type}_{serial:03d}"
-
-
+@file_transaction
 def create_mission(
     get_campaign_dir,
     giver_name,
@@ -494,17 +471,17 @@ def create_mission(
     canon_characters=None,
     world_state=None,
 ):
-    giver_name = str(giver_name or "").strip()
+    giver_name = normalize_profile_lookup(giver_name)[0]
     if not giver_name:
         raise ValueError("Missing giver_name")
     if not can_npc_offer_missions(
         giver_name, giver_profile, canon_characters=canon_characters, world_state=world_state
     ):
         raise ValueError(f"{giver_name} is not eligible to offer missions")
-    if get_active_mission_for_npc(get_campaign_dir, giver_name):
+    if get_active_mission_for_npc(get_campaign_dir, giver_name, giver_profile.get("ID")):
         raise ValueError(f"{giver_name} already has an active mission")
 
-    mission_type = _canonical_mission_type(mission_type)
+    mission_type = normalize_mission_type(mission_type)
     prepared_items = _prepare_requested_items(
         requested_items,
         limit=None if get_character_role_type(giver_profile) == "trader" else 2,
@@ -545,10 +522,11 @@ def create_mission(
         world_state_note=world_state_note,
     )
     state.setdefault("missions", []).append(mission)
-    save_mission_state(get_campaign_dir, state)
+    save_mission_state(get_campaign_dir, state, player_context)
     return mission
 
 
+@file_transaction
 def grant_mission_for_npc(
     get_campaign_dir,
     giver_name,
@@ -558,7 +536,8 @@ def grant_mission_for_npc(
     canon_characters=None,
     world_state=None,
 ):
-    existing = get_active_mission_for_npc(get_campaign_dir, giver_name)
+    giver_name = normalize_profile_lookup(giver_name)[0]
+    existing = get_active_mission_for_npc(get_campaign_dir, giver_name, giver_profile.get("ID"))
     if existing:
         return existing
     if not can_npc_offer_missions(
@@ -603,378 +582,3 @@ def grant_mission_for_npc(
         canon_characters=canon_characters,
         world_state=world_state,
     )
-
-
-SAFE_HANDOFF_DISTANCE = CHAT_CONFIG["safe_handoff_distance"]
-STRING_OF_CATS_ITEM = "String of Cats"
-STRING_OF_CATS_VALUE = 10
-
-
-def mission_completed(mission):
-    item_done = all(
-        int(entry.get("delivered", 0) or 0) >= int(entry.get("required", 0) or 0)
-        for entry in mission.get("requested_items", [])
-    )
-    cats_done = int(mission.get("paid_cats", 0) or 0) >= int(mission.get("requested_cats", 0) or 0)
-    return item_done and cats_done
-
-
-def clamp_relation(current, delta):
-    return max(-100, min(100, int(current or 0) + int(delta or 0)))
-
-
-def ensure_faction_entry(faction_state, faction_name):
-    factions = faction_state.setdefault("factions", {})
-    entry = factions.get(faction_name or "Unknown")
-    entry = normalize_faction_record(entry, name=faction_name or "Unknown").to_dict()
-    factions[faction_name or "Unknown"] = entry
-    entry.setdefault(
-        "supply_stats", {"food": 0, "medicine": 0, "weapons": 0, "armor": 0, "materials": 0}
-    )
-    entry.setdefault("favor_flags", [])
-    entry.setdefault("completed_contracts", 0)
-    entry.setdefault("player_favor", 0)
-    return entry
-
-
-def _resolve_action_state(actions):
-    filtered_actions = []
-    action_keywords = set()
-    for action in dedupe_actions(actions):
-        keyword, _args = parse_action_tag(action)
-        canonical = resolve_parse_alias(keyword) or keyword
-        action_keywords.add(canonical)
-        if canonical not in MISSION_TRIGGER_ACTIONS:
-            filtered_actions.append(action)
-    return filtered_actions, action_keywords
-
-
-def _take_requested_items(mission, player_context):
-    progress_actions = []
-    progress_rows = []
-    inventory = (player_context or {}).get("inventory", []) or []
-
-    for objective in mission.get("requested_items", []) or []:
-        required = max(0, int(objective.get("required", 0) or 0))
-        delivered = max(0, int(objective.get("delivered", 0) or 0))
-        remaining = max(0, required - delivered)
-        if remaining <= 0:
-            continue
-
-        taken_total = 0
-        for item in inventory:
-            item_name = str((item or {}).get("name", "")).strip()
-            if not item_name or mission_item_family(item_name) != mission_item_family(
-                objective.get("name", "")
-            ):
-                continue
-            available = max(0, int((item or {}).get("count", 0) or 0))
-            take_count = min(remaining - taken_total, available)
-            if take_count <= 0:
-                continue
-            progress_actions.append(format_action_tag("TAKE_ITEM", f"{item_name}:{take_count}"))
-            progress_rows.append(
-                {
-                    "kind": "objective_item",
-                    "item": item_name,
-                    "planned": take_count,
-                    "confirmed": take_count,
-                }
-            )
-            taken_total += take_count
-            if taken_total >= remaining:
-                break
-
-        if taken_total > 0:
-            objective["delivered"] = delivered + taken_total
-
-    return progress_actions, progress_rows
-
-
-def _take_requested_cats(mission, player_context):
-    requested = max(0, int(mission.get("requested_cats", 0) or 0))
-    paid = max(0, int(mission.get("paid_cats", 0) or 0))
-    remaining = max(0, requested - paid)
-    if remaining <= 0:
-        return [], [], 0
-
-    player_money = max(0, int((player_context or {}).get("money", 0) or 0))
-    final_amount = min(remaining, player_money)
-    if final_amount <= 0:
-        return [], [], 0
-
-    mission["paid_cats"] = paid + final_amount
-    actions = [format_action_tag("TAKE_CATS", str(final_amount))]
-    spawn_count = final_amount // STRING_OF_CATS_VALUE
-    if spawn_count > 0:
-        actions.append(format_action_tag("SPAWN_ITEM", f"{STRING_OF_CATS_ITEM}:{spawn_count}"))
-    rows = [{"kind": "objective_cats", "planned": final_amount, "confirmed": final_amount}]
-    return actions, rows, final_amount
-
-
-def _emit_reward_actions(mission, primary_data, faction_state):
-    reward_actions = []
-    reward_rows = []
-    rewards = (mission or {}).get("rewards", {}) or {}
-
-    cats = max(0, int(rewards.get("cats", 0) or 0))
-    if cats > 0:
-        reward_actions.append(format_action_tag("GIVE_CATS", str(cats)))
-        reward_rows.append({"kind": "reward_cats", "planned": cats, "confirmed": cats})
-
-    for reward_item in rewards.get("items", []) or []:
-        name = str(reward_item.get("name", "")).strip()
-        if not name:
-            continue
-        count = max(1, int(reward_item.get("count", 1) or 1))
-        reward_actions.append(format_action_tag("GIVE_ITEM", f"{name}:{count}"))
-        reward_rows.append(
-            {"kind": "reward_item", "item": name, "planned": count, "confirmed": count}
-        )
-
-    personal_delta = int(rewards.get("personal_relation", 0) or 0)
-    if personal_delta and isinstance(primary_data, dict):
-        current_relation = int(primary_data.get("Relation", 0) or 0)
-        primary_data["Relation"] = clamp_relation(current_relation, personal_delta)
-        reward_rows.append(
-            {
-                "kind": "reward_personal",
-                "item": mission.get("giver_name", ""),
-                "planned": personal_delta,
-                "confirmed": personal_delta,
-            }
-        )
-
-    faction_delta = int(rewards.get("faction_relation", 0) or 0)
-    giver_faction = mission.get("giver_faction", "Unknown")
-    if faction_delta and giver_faction not in ("", "Unknown", "None", "Nameless"):
-        faction_entry = ensure_faction_entry(faction_state, giver_faction)
-        faction_entry["player_favor"] = (
-            int(faction_entry.get("player_favor", 0) or 0) + faction_delta
-        )
-        flag = f"mission_reward:{mission.get('id')}"
-        if flag not in faction_entry["favor_flags"]:
-            faction_entry["favor_flags"].append(flag)
-        reward_actions.append(
-            format_action_tag("FACTION_RELATIONS", f"{giver_faction}:{faction_delta}")
-        )
-        reward_rows.append(
-            {
-                "kind": "reward_faction",
-                "item": giver_faction,
-                "planned": faction_delta,
-                "confirmed": faction_delta,
-            }
-        )
-
-    mission["reward_claimed"] = True
-    return dedupe_actions(reward_actions), reward_rows, personal_delta, faction_delta
-
-
-def _build_result(
-    mission,
-    *,
-    granted=False,
-    rewards_granted=False,
-    confirmed_rows=None,
-    personal_delta=None,
-    faction_delta=None,
-):
-    result = {
-        "mission_id": mission.get("id"),
-        "status": mission.get("status"),
-        "completed": mission.get("status") == "completed",
-        "granted": bool(granted),
-        "rewards_granted": rewards_granted,
-        "confirmed_rows": confirmed_rows or [],
-    }
-    if personal_delta:
-        result["personal_relation_delta"] = personal_delta
-    if faction_delta:
-        result["faction_relation_delta"] = faction_delta
-    return result
-
-
-def _can_transfer_now(primary_npc, live_contexts):
-    live_ctx = lookup_live_context(live_contexts or {}, primary_npc)
-    try:
-        player_dist = float(live_ctx.get("player_dist"))
-    except Exception:
-        return True
-    return is_within_distance(player_dist, SAFE_HANDOFF_DISTANCE)
-
-
-def _update_mission_notes(mission, progress_made):
-    if progress_made and mission.get("status") != "completed":
-        mission.setdefault("notes", []).append("Mission progress updated.")
-    if mission.get("status") == "completed":
-        notes = mission.setdefault("notes", [])
-        if "Mission completed." not in notes:
-            notes.append("Mission completed.")
-
-
-def _record_mission_event(record_event_fn, mission, actor, player_context, request_id, verb):
-    if callable(record_event_fn):
-        record_event_fn(
-            "MISSION",
-            actor,
-            (player_context or {}).get("name", "Player"),
-            f"{verb} mission '{mission.get('title', mission.get('id', 'Unknown'))}'",
-            actor_faction=mission.get("giver_faction", "None"),
-            target_faction=(player_context or {}).get("faction", "None"),
-            request_id=request_id,
-        )
-
-
-def _grant_requested_mission(
-    get_campaign_dir,
-    primary_npc,
-    primary_data,
-    player_context,
-    canon_characters,
-    live_contexts,
-    record_event_fn,
-    request_id,
-    mission,
-):
-    granted = grant_mission_for_npc(
-        get_campaign_dir,
-        primary_npc,
-        merge_live_context_profile(
-            {"Name": primary_npc, **(primary_data or {})},
-            lookup_live_context(live_contexts or {}, primary_npc),
-        ),
-        player_context=player_context,
-        canon_characters=canon_characters,
-        world_state=None,
-    )
-    if granted and not mission:
-        _record_mission_event(
-            record_event_fn, granted, primary_npc, player_context, request_id, "Granted"
-        )
-    return granted
-
-
-def _apply_mission_progress(mission, player_context, primary_data, faction_state):
-    progress_actions, progress_rows = _take_requested_items(mission, player_context)
-    cats_actions, cats_rows, cats_taken = _take_requested_cats(mission, player_context)
-    progress_actions.extend(cats_actions)
-    progress_rows.extend(cats_rows)
-    progress_made = bool(progress_actions)
-
-    reward_actions = []
-    reward_rows = []
-    personal_delta = None
-    faction_delta = None
-    rewards_granted = False
-    if progress_made:
-        mission["updated_day"] = extract_day_value(player_context)
-        mission["status"] = "completed" if mission_completed(mission) else "active"
-        if mission["status"] == "completed":
-            mission["completed_day"] = extract_day_value(player_context)
-
-    if mission.get("status") == "completed":
-        reward_actions, reward_rows, personal_delta, faction_delta = _emit_reward_actions(
-            mission, primary_data, faction_state
-        )
-        rewards_granted = bool(reward_actions or reward_rows)
-
-    return {
-        "progress_actions": progress_actions,
-        "progress_rows": progress_rows,
-        "progress_made": progress_made,
-        "reward_actions": reward_actions,
-        "reward_rows": reward_rows,
-        "rewards_granted": rewards_granted,
-        "personal_delta": personal_delta,
-        "faction_delta": faction_delta,
-        "cats_taken": cats_taken,
-    }
-
-
-def apply_mission_actions(
-    get_campaign_dir,
-    primary_npc,
-    primary_data,
-    actions,
-    player_context,
-    player_message=None,
-    canon_characters=None,
-    record_event_fn=None,
-    get_current_time_prefix=None,
-    live_contexts=None,
-    request_id=None,
-):
-    del get_current_time_prefix, player_message
-    filtered_actions, action_keywords = _resolve_action_state(actions)
-    mission_state = load_mission_state(get_campaign_dir)
-    mission = find_active_mission(mission_state, primary_npc)
-    has_grant = "GRANT_MISSION" in action_keywords
-    has_update = "UPDATE_MISSION" in action_keywords
-
-    if has_grant:
-        granted = _grant_requested_mission(
-            get_campaign_dir,
-            primary_npc,
-            primary_data,
-            player_context,
-            canon_characters,
-            live_contexts,
-            record_event_fn,
-            request_id,
-            mission,
-        )
-        if granted:
-            return filtered_actions, _build_result(granted, granted=not bool(mission))
-        return filtered_actions, None
-
-    if not mission or not has_update:
-        return filtered_actions, None
-
-    if not _can_transfer_now(primary_npc, live_contexts):
-        logging.info(
-            "[%s] MISSION: %s mission update ignored because player is outside handoff range",
-            request_id,
-            primary_npc,
-        )
-        return filtered_actions, None
-
-    faction_state = load_faction_state(get_campaign_dir)
-    result_state = _apply_mission_progress(mission, player_context, primary_data, faction_state)
-
-    if result_state["progress_made"]:
-        _record_mission_event(
-            record_event_fn,
-            mission,
-            mission.get("giver_name", ""),
-            player_context,
-            request_id,
-            "Updated",
-        )
-
-    if not result_state["progress_made"] and not result_state["rewards_granted"]:
-        return filtered_actions, None
-
-    _update_mission_notes(mission, result_state["progress_made"])
-    save_mission_state(get_campaign_dir, mission_state)
-    save_faction_state(get_campaign_dir, faction_state)
-
-    final_actions = dedupe_actions(
-        filtered_actions + result_state["progress_actions"] + result_state["reward_actions"]
-    )
-    result = _build_result(
-        mission,
-        rewards_granted=result_state["rewards_granted"],
-        confirmed_rows=result_state["progress_rows"] + result_state["reward_rows"],
-        personal_delta=result_state["personal_delta"],
-        faction_delta=result_state["faction_delta"],
-    )
-
-    if result_state["cats_taken"] > 0:
-        logging.info(
-            "[%s] MISSION: %s accepted %s cats via action-driven mission update",
-            request_id,
-            primary_npc,
-            result_state["cats_taken"],
-        )
-    return final_actions, result

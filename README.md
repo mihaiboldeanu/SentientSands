@@ -29,6 +29,8 @@ To use this updated version:
 
 1. Find your Workshop mod folder (typically `Steam\steamapps\workshop\content\233860\<workshop_id>\`)
 2. Replace **all files** in the mod's `server/scripts/` folder with the contents of this repo
+3. Start a **new Kenshi game and new mod campaign**. Previous campaign formats are not migrated.
+   Campaigns created with this version can be saved, reopened, and switched normally.
 
 ### 3. Configure Providers and Models
 
@@ -65,14 +67,21 @@ And `config/models.json`:
 {
   "kenshi-qwen": {
     "provider": "llamacpp",
-    "model": "Qwen3.5-9B-UD-Q6_K_XL.gguf"
+    "model": "Qwen3.5-9B-UD-Q6_K_XL.gguf",
+    "ctx_size": 16384
   },
   "kenshi-gemma": {
     "provider": "llamacpp",
-    "model": "gemma-4-E4B-it-Q8_K_XL.gguf"
+    "model": "gemma-4-E4B-it-Q8_K_XL.gguf",
+    "ctx_size": 16384
   }
 }
 ```
+
+Set `ctx_size` to the context size used by your model server. Python reserves room
+for the reply and keeps the newest player turn when trimming prompt history.
+Profiles start with deterministic personalities; optional LLM enhancement runs in
+a bounded background queue and preserves the latest saved identity and history.
 
 ## License
 
@@ -98,22 +107,28 @@ pip install flask requests
 ### Running Tests
 
 ```bash
-python -m pytest tests/ -v
+mkdir -p .test-tmp
+TMPDIR="$PWD/.test-tmp" SENTIENT_SANDS_TEST_MODE=1 PYTHONDONTWRITEBYTECODE=1 \
+  python -B -m pytest -p no:cacheprovider --basetemp .test-tmp/pytest
 ```
 
-115 tests pass, 0 skipped.
+212 tests pass in the restricted Linux checkout; three loopback socket tests skip
+when sockets are blocked. Those three also pass when run with socket permission,
+covering normal HTTP responses and deadlines for trickled headers/bodies. Model
+responses are otherwise stubbed; Kenshi and Windows/Wine pipe delivery remain
+deployment checks. See [PROJECT_MAP.md](PROJECT_MAP.md).
 
 ### Linting
 
 ```bash
-uv run ruff check .
-uv run ruff format .
+uv run ruff check --no-cache services core tests tools config.py kenshi_llm_server.py
+uv run ruff format --no-cache --check services core tests tools config.py kenshi_llm_server.py
 ```
 
 ### Structural Audit
 
 ```bash
-python tools/structural_audit.py
+python -B tools/structural_audit.py --strict
 ```
 
 Enforces file size (600 LOC) and function size (100 LOC) limits.
@@ -121,9 +136,11 @@ Enforces file size (600 LOC) and function size (100 LOC) limits.
 ### Architecture
 
 ```
-Game DLL → Named Pipe → Flask Routes → Services → LLM Provider
+Game DLL → HTTP → Flask routes → Services → LLM provider
+Game DLL ← Named pipe ← Python notifications/configuration
 ```
 
-Service-oriented architecture with dependency injection via `ServerRuntime`. See [PROJECT_MAP.md](PROJECT_MAP.md) for a detailed module index and data flow documentation.
+Routes and C++ stay fixed. `ServerRuntime` owns dependencies and campaign state;
+services own dialogue, identity, missions, and persistence. See [PROJECT_MAP.md](PROJECT_MAP.md) for a detailed module index and data flow documentation.
 
 </details>

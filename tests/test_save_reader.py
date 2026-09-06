@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from services.save_reader import build_world_index_from_save, ensure_registry_entries_for_index
+from services.campaign_service import build_world_index_from_save, ensure_registry_entries_for_index
 
 
 class SaveReaderTests(unittest.TestCase):

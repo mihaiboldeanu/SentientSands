@@ -1,32 +1,34 @@
 import logging
 import random
-import re
-import traceback
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
 from config import CHAT_CONFIG, DEBUG_COMMANDS_HELP
-from services.action_registry import (
-    TRANSFER_ACTION_CANONICALS,
-    format_action_tag,
-    resolve_command_alias,
-)
 from services.chat_history_service import persist_chat_history
-from services.chat_participant_service import prepare_chat_participants
-from services.conversation_support import (
+from services.dialogue import (
+    TRANSFER_ACTION_CANONICALS,
     apply_judgment_effects,
     extract_action_keyword,
     extract_actions_and_judgments,
     filter_visible_response,
+    format_action_tag,
+    resolve_command_alias,
+    split_speaker_line,
 )
-from services.debug_log_service import (
-    write_llm_debug_log,
+from services.file_service import file_transaction
+from services.identity_resolver_service import resolve_character_id
+from services.live_context_service import (
+    context_numeric_id,
+    lookup_live_context,
+    prepare_chat_participants,
 )
-from services.profile_identity_service import resolve_character_id
+from services.llm_service import write_llm_debug_log
 from services.prompt_service import build_chat_prompt_bundle
 from services.utils import (
     dedupe_actions,
     is_within_distance,
+    normalize_profile_lookup,
 )
 
 SAFE_HANDOFF_DISTANCE = CHAT_CONFIG["safe_handoff_distance"]
@@ -113,36 +115,6 @@ def _build_debug_command_response(player_message, player_context):
     return {"text": f"[DEBUG] Executing test command: {action}", "actions": [action]}, 200
 
 
-def _safe_visible_response(content, request, participants):
-    try:
-        return filter_visible_response(
-            content or "...",
-            request.mode,
-            participants.npcs,
-            request.player_name,
-            request.primary_npc,
-            request.name_to_id,
-        )
-    except Exception:
-        visible_content = str(content or "...").strip() or "..."
-        return visible_content[:500]
-
-
-def _build_postprocess_fallback_payload(server, request, participants, prompt_bundle, content, exc):
-    logging.error(
-        "[%s] CHAT POSTPROCESS FAILED for %s: %s", request.request_id, request.primary_npc, exc
-    )
-    logging.debug(traceback.format_exc())
-    visible_content = _safe_visible_response(content, request, participants)
-
-    logging.info(
-        "[%s] AI RESPONSE (FALLBACK): %s | ACTIONS: []",
-        request.request_id,
-        visible_content,
-    )
-    return {"text": visible_content or "...", "actions": []}, 200
-
-
 def test_llm_payload(server):
     try:
         messages = [
@@ -162,28 +134,15 @@ def test_llm_payload(server):
         return {"status": "error", "message": str(exc)}, 200
 
 
-def _split_npc_token(token):
-    text = str(token or "").strip()
-    if not text:
-        return "", ""
-    parts = text.split("|")
-    name = parts[0]
-    npc_id = parts[1] if len(parts) > 1 else name
-    # Strip game prefixes like "hand_" that create duplicate profiles
-    if npc_id:
-        npc_id = re.sub(r"^(hand_|npc_)", "", npc_id, flags=re.IGNORECASE)
-    return name, npc_id
-
-
 def _normalize_npc_targets(raw_npc, raw_npcs, player_name):
     name_to_id = {}
-    primary_npc, primary_token = _split_npc_token(raw_npc)
+    primary_npc, primary_token = normalize_profile_lookup(raw_npc)
     if primary_npc:
         name_to_id[primary_npc] = primary_token
 
     npcs = []
     for npc in raw_npcs or []:
-        clean_npc, raw_token = _split_npc_token(npc)
+        clean_npc, raw_token = normalize_profile_lookup(npc)
         if clean_npc:
             name_to_id[clean_npc] = raw_token
             npcs.append(clean_npc)
@@ -226,7 +185,7 @@ def _resolve_message_and_event(server, player_message, event):
 
 
 def _parse_chat_request(server, data):
-    if not data:
+    if not isinstance(data, dict) or not data:
         return None, ({"text": "Error: No JSON data provided"}, 400)
 
     request_id = server.new_request_id("chat")
@@ -234,7 +193,19 @@ def _parse_chat_request(server, data):
     raw_npcs = data.get("npcs", [])
     player_name = data.get("player", "Drifter")
     mode = data.get("mode", "talk")
-    nearby_data = data.get("nearby", [])
+    if (
+        not all(isinstance(value, str) for value in (raw_npc, player_name, mode))
+        or not isinstance(raw_npcs, list)
+        or not isinstance(data.get("nearby", []), list)
+    ):
+        return None, ({"text": "Invalid chat participants", "actions": []}, 400)
+    nearby_data = [
+        dict(npc)
+        for npc in data.get("nearby", [])
+        if isinstance(npc, dict) and isinstance(npc.get("name"), str)
+    ]
+    if mode not in {"talk", "whisper", "yell"} or not isinstance(data.get("message", ""), str):
+        return None, ({"text": "Invalid chat mode or message", "actions": []}, 400)
     primary_npc, npcs, name_to_id = _normalize_npc_targets(raw_npc, raw_npcs, player_name)
 
     logging.info(f"PARSE_CHAT: raw_npc={raw_npc}, primary_npc={primary_npc}, mode={mode}")
@@ -267,12 +238,21 @@ def _parse_chat_request(server, data):
         primary_npc,
         context=context,
         live_contexts=getattr(server, "LIVE_CONTEXTS", {}),
+        token=normalize_profile_lookup(raw_npc)[1],
         name_to_id=name_to_id,
         nearby_data=nearby_data,
     )
-    logging.info("EXTRACT_ID: primary_npc=%s, primary_id=%s", primary_npc, primary_id)
-    if not primary_id:
-        logging.warning("EXTRACT_ID: Could not find ID for %s, will use name", primary_npc)
+    counts = Counter(npc.get("name") for npc in nearby_data)
+    for npc in nearby_data:
+        name = npc.get("name", "")
+        sid = context_numeric_id(npc)
+        if counts[name] > 1 and sid:
+            npc["name"] = f"{name}|{sid}"
+        if sid:
+            name_to_id[npc["name"]] = sid
+    if counts[primary_npc] > 1 and primary_id:
+        primary_npc = f"{primary_npc}|{primary_id}"
+        name_to_id[primary_npc] = primary_id
 
     return ChatRequest(
         request_id=request_id,
@@ -336,47 +316,75 @@ def _call_chat_llm(server, request, participants, prompt_bundle):
     return content
 
 
+@file_transaction
 def _process_chat_response(server, request, participants, prompt_bundle, content):
+    server.check_revision()
     if not content:
         return {"text": "...", "actions": []}, 200
 
-    actions, judges, per_speaker_actions = extract_actions_and_judgments(
-        content, request.mode, prompt_bundle.primary_data, request.primary_npc
+    speakers = {name: name for name in participants.npcs}
+    for name, profile in participants.char_datas.items():
+        if name in speakers and profile.get("ID") and "|" not in name:
+            speakers[f"{name}|{profile['ID']}"] = name
+    raw_actions, judges, attributed = extract_actions_and_judgments(
+        content,
+        request.mode,
+        prompt_bundle.primary_data,
+        request.primary_npc,
+        speakers=speakers,
+        player_name=request.player_name,
     )
-    mission_result = None
+    by_speaker = {request.primary_npc: raw_actions}
+    for entry in attributed:
+        speaker, action = split_speaker_line(entry)
+        if speaker in participants.char_datas:
+            by_speaker.setdefault(speaker, []).append(action)
+    actions = []
+    relation_deltas = {}
     if not request.is_ambient:
-        apply_judgment_effects(actions, judges, participants.char_datas)
-        actions, blocked_for_distance = _filter_distance_unsafe_actions(
-            actions, participants.live_ctx.get("player_dist")
-        )
-        if blocked_for_distance:
-            logging.info(
-                "[%s] TRANSFER BLOCKED: %s is outside handoff range (player_dist=%s)",
-                request.request_id,
-                request.primary_npc,
-                participants.live_ctx.get("player_dist"),
+        for speaker in dict.fromkeys([*by_speaker, *judges]):
+            data = participants.char_datas.get(speaker)
+            if not data:
+                continue
+            previous_relation = int(data.get("Relation", 0))
+            speaker_actions = by_speaker.get(speaker, [])
+            apply_judgment_effects(
+                speaker_actions, {speaker: judges.get(speaker, 0)}, participants.char_datas
             )
-        actions, mission_result = server.apply_mission_actions(
-            request.primary_npc,
-            prompt_bundle.primary_data,
-            actions,
-            player_message=request.player_message,
-            request_id=request.request_id,
-        )
-        if mission_result:
-            logging.info(
-                "[%s] MISSION: %s mission update -> %s",
-                request.request_id,
-                request.primary_npc,
-                mission_result,
+            ctx = lookup_live_context(server.LIVE_CONTEXTS, speaker, id=data.get("ID"))
+            speaker_actions, _ = _filter_distance_unsafe_actions(
+                speaker_actions,
+                ctx.get("player_dist"),
             )
-
-    if request.mode == "yell" and per_speaker_actions:
-        logging.info("[%s] YELL ACTIONS: %s", request.request_id, per_speaker_actions)
-        actions = per_speaker_actions + actions
+            speaker_actions, _ = server.apply_mission_actions(
+                speaker,
+                data,
+                speaker_actions,
+                player_message=request.player_message,
+                request_id=request.request_id,
+            )
+            relation_deltas[speaker] = int(data.get("Relation", 0)) - previous_relation
+            header = (
+                speaker
+                if "|" in speaker
+                else f"{speaker}|{data['ID']}"
+                if data.get("ID")
+                else speaker
+            )
+            actions.extend(
+                f"{header}: {action}" if request.mode == "yell" else action
+                for action in speaker_actions
+            )
     actions = dedupe_actions(actions)
 
-    visible_content = _safe_visible_response(content, request, participants)
+    visible_content = filter_visible_response(
+        content,
+        request.mode,
+        participants.npcs,
+        request.player_name,
+        request.primary_npc,
+        request.name_to_id,
+    )
     persist_chat_history(
         server,
         participants.listeners,
@@ -393,8 +401,16 @@ def _process_chat_response(server, request, participants, prompt_bundle, content
         mode=request.mode,
         request_id=request.request_id,
         name_to_id=request.name_to_id,
+        relation_deltas=relation_deltas,
     )
     logging.info("[%s] AI RESPONSE: %s | ACTIONS: %s", request.request_id, visible_content, actions)
+    # The DLL treats the first colon as a speaker header. Supply the real header
+    # explicitly so dialogue such as "Listen: ..." never targets an invented NPC.
+    if request.mode != "yell" and ":" in visible_content:
+        header = request.primary_npc
+        if request.primary_id and "|" not in header:
+            header += f"|{request.primary_id}"
+        visible_content = f"{header}: {visible_content}"
     return {"text": visible_content, "actions": actions}, 200
 
 
@@ -422,6 +438,7 @@ def _handle_static_response(primary_profile, request):
 
 
 def handle_chat_request(server, data):
+    server = server.snapshot()
     request, early_response = _parse_chat_request(server, data)
     if early_response is not None:
         return early_response
@@ -439,12 +456,13 @@ def handle_chat_request(server, data):
             text, status = static_res
             return {"text": text, "actions": []}, status
 
-    prompt_bundle = build_chat_prompt_bundle(server, request, participants)
-    _log_chat_prompt(server, request, participants, prompt_bundle)
-    content = _call_chat_llm(server, request, participants, prompt_bundle)
     try:
+        prompt_bundle = build_chat_prompt_bundle(server, request, participants)
+    except ValueError as exc:
+        return {"text": str(exc), "actions": []}, 400
+    try:
+        _log_chat_prompt(server, request, participants, prompt_bundle)
+        content = _call_chat_llm(server, request, participants, prompt_bundle)
         return _process_chat_response(server, request, participants, prompt_bundle, content)
-    except Exception as exc:
-        return _build_postprocess_fallback_payload(
-            server, request, participants, prompt_bundle, content, exc
-        )
+    except ValueError as exc:
+        return {"text": str(exc), "actions": []}, 400

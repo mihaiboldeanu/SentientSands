@@ -1,7 +1,13 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from services.utils import clean_string, coerce_int, normalize_dict_value, normalize_list_value
+from services.utils import (
+    clean_string,
+    coerce_int,
+    first_meaningful_value,
+    normalize_dict_value,
+    normalize_list_value,
+)
 
 MISSION_STATE_VERSION = 1
 FACTION_STATE_VERSION = 1
@@ -16,14 +22,14 @@ DEFAULT_FACTION_SUPPLY_STATS = {
 }
 
 
-def _normalize_mission_type(value: Any) -> str:
+def normalize_mission_type(value: Any) -> str:
     text = clean_string(value, "items").lower()
     if text in {"cats", "payment"}:
         return "cats"
     return "items"
 
 
-def _normalize_mission_status(value: Any) -> str:
+def normalize_mission_status(value: Any) -> str:
     text = clean_string(value, "active").lower()
     if text == "completed":
         return "completed"
@@ -102,21 +108,16 @@ class CharacterSnapshot:
         }
         extras = {key: raw[key] for key in raw if key not in known_keys}
         return cls(
-            id=clean_string(raw.get("ID"), clean_string(raw.get("id"))),
-            name=clean_string(raw.get("Name"), clean_string(raw.get("name"))),
+            id=clean_string(raw.get("ID")),
+            name=clean_string(raw.get("Name")),
             race=clean_string(raw.get("Race"), "Unknown"),
             sex=clean_string(raw.get("Sex"), "Unknown"),
             faction=clean_string(raw.get("Faction"), "Unknown"),
             origin_faction=clean_string(raw.get("OriginFaction"), "Unknown"),
-            job=clean_string(
-                raw.get("Job"),
-                clean_string(raw.get("Role"), clean_string(raw.get("Title"), "None")),
-            ),
-            original_generic_role=clean_string(
-                raw.get("OriginalGenericRole"), clean_string(raw.get("original_generic_role"))
-            ),
-            is_renamed_generic=bool(raw.get("IsRenamedGeneric") or raw.get("is_renamed_generic")),
-            is_animal=bool(raw.get("IsAnimal") or raw.get("is_animal")),
+            job=clean_string(raw.get("Job"), "None"),
+            original_generic_role=clean_string(raw.get("OriginalGenericRole")),
+            is_renamed_generic=bool(raw.get("IsRenamedGeneric")),
+            is_animal=bool(raw.get("IsAnimal")),
             personality=clean_string(raw.get("Personality"), "Unknown"),
             backstory=clean_string(raw.get("Backstory"), "Unknown"),
             speech_quirks=clean_string(raw.get("SpeechQuirks")),
@@ -236,8 +237,8 @@ class MissionRecord:
         extras = {key: raw[key] for key in raw if key not in known_keys}
         return cls(
             id=clean_string(raw.get("id")),
-            type=_normalize_mission_type(raw.get("type")),
-            status=_normalize_mission_status(raw.get("status")),
+            type=normalize_mission_type(raw.get("type")),
+            status=normalize_mission_status(raw.get("status")),
             repeatable=bool(raw.get("repeatable")),
             giver_name=clean_string(raw.get("giver_name")),
             giver_storage_id=clean_string(raw.get("giver_storage_id")),
@@ -366,10 +367,7 @@ class WorldStateRecord:
             important_characters=normalize_dict_value(raw.get("important_characters")),
             faction_leaders=normalize_dict_value(raw.get("faction_leaders")),
             character_lifecycles=normalize_dict_value(raw.get("character_lifecycles")),
-            observations=[
-                normalize_dict_value(entry)
-                for entry in normalize_list_value(raw.get("observations"))
-            ],
+            observations=[dict(entry) for entry in raw.get("observations", [])],
             extras=extras,
         )
 
@@ -383,6 +381,43 @@ class WorldStateRecord:
         }
         data.update(self.extras)
         return data
+
+
+def resolve_job_source(*sources):
+    """First meaningful job-ish value; live-context owner re-exports this."""
+    result = first_meaningful_value(*sources, default="None")
+    return result if result not in ("None", "Unknown") else "None"
+
+
+def resolve_identity_fields(source, *, job_sources=(), origin_fallback=False):
+    """One normalization for the race/gender/faction/job snapshot.
+
+    Reads lowercase live-context keys first, capitalized save keys second
+    (job aliases are lowercase-only: job/role/title).
+    Extra job_sources participate after the aliases, first meaningful wins.
+    Set origin_fallback to default a missing origin faction to the faction.
+    """
+    data = normalize_dict_value(source)
+    faction = clean_string(data.get("faction", data.get("Faction")), "Unknown")
+    origin_faction = clean_string(data.get("origin_faction", data.get("OriginFaction")))
+    if not origin_faction and origin_fallback:
+        origin_faction = faction
+    return {
+        "race": clean_string(data.get("race", data.get("Race")), "Unknown"),
+        "gender": clean_string(data.get("gender", data.get("Sex")), "Unknown"),
+        "faction": faction,
+        "origin_faction": origin_faction or "Unknown",
+        "job": resolve_job_source(
+            data.get("job"), data.get("role"), data.get("title"), *job_sources
+        ),
+        "original_generic_role": clean_string(
+            data.get("original_generic_role", data.get("OriginalGenericRole"))
+        ),
+        "is_renamed_generic": bool(
+            data.get("is_renamed_generic", data.get("IsRenamedGeneric", False))
+        ),
+        "is_animal": bool(data.get("is_animal", data.get("IsAnimal", False))),
+    }
 
 
 def normalize_character_record(value: Any) -> CharacterSnapshot:
@@ -404,11 +439,16 @@ def normalize_world_state_record(value: Any) -> WorldStateRecord:
 def normalize_mission_state(state: Any) -> dict[str, Any]:
     payload = normalize_dict_value(state)
     payload["version"] = coerce_int(payload.get("version"), MISSION_STATE_VERSION)
-    missions_raw = payload.get("missions") or []
-    if isinstance(missions_raw, list):
+    missions_raw = payload.get("missions")
+    if missions_raw is None:
+        payload["missions"] = []
+    elif isinstance(missions_raw, list):
         payload["missions"] = [_normalize_mission_record(entry).to_dict() for entry in missions_raw]
     else:
-        payload["missions"] = []
+        # Never silently convert a malformed collection to []: the next save
+        # would overwrite the file and destroy the original data. Fail loud
+        # so the offending file is preserved for inspection.
+        raise ValueError(f"missions must be a list, got {type(missions_raw).__name__}")
     return payload
 
 

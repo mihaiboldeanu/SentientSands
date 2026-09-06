@@ -44,6 +44,7 @@ if _BOOTSTRAP_SCRIPT_DIR not in sys.path:
 
 try:
     from flask import Flask, jsonify, request
+    from werkzeug.exceptions import HTTPException
 
     from config import (
         CAMPAIGNS_DIR,
@@ -86,6 +87,8 @@ _DEBUG_FILE = os.path.join(KENSHI_SERVER_DIR, "debug.log")
 
 def configure_logging():
     global _LOGGING_READY
+    if os.environ.get(TEST_MODE_ENV) == "1":
+        return logging.getLogger("kenshi_debug")
     if _LOGGING_READY:
         return logging.getLogger("kenshi_debug")
 
@@ -132,20 +135,38 @@ def configure_logging():
 
 
 def kill_old_servers(port=SERVER_PORT):
+    """Terminate stale server listeners on our exact port before binding.
+
+    Parses netstat columns strictly: the local-address column must end with
+    `:PORT` exactly (`:50001` must not match port 5000), and a malformed line
+    is skipped instead of aborting the whole cleanup.
+    """
     try:
         result = subprocess.run(["netstat", "-aon"], capture_output=True, text=True, shell=True)
-        for line in result.stdout.splitlines():
-            if f":{port}" in line and "LISTENING" in line:
-                parts = line.strip().split()
-                pid = int(parts[-1])
-                if pid > 0 and pid != os.getpid():
-                    logging.info(f"Terminating old server process (PID {pid}) on port {port}...")
-                    subprocess.run(
-                        ["taskkill", "/F", "/PID", str(pid)], capture_output=True, shell=True
-                    )
-                    time.sleep(1)
     except Exception as exc:
         logging.warning(f"Port cleanup diagnostic: {exc}")
+        return
+
+    target_suffix = f":{port}"
+    for line in result.stdout.splitlines():
+        try:
+            parts = line.split()
+            if len(parts) < 4 or "LISTENING" not in line.upper():
+                continue
+            local_addr = parts[1]
+            if not local_addr.upper().endswith(target_suffix.upper()):
+                continue
+            pid = int(parts[-1])
+        except (ValueError, IndexError):
+            continue
+        if pid <= 0 or pid == os.getpid():
+            continue
+        try:
+            logging.info(f"Terminating old server process (PID {pid}) on port {port}...")
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, shell=True)
+            time.sleep(1)
+        except Exception as exc:
+            logging.warning(f"Could not terminate PID {pid}: {exc}")
 
 
 def _build_runtime_dependencies(debug_logger):
@@ -177,6 +198,8 @@ def build_runtime(debug_logger=None):
 def register_error_handler(app, debug_logger):
     @app.errorhandler(Exception)
     def handle_exception(exc):
+        if isinstance(exc, HTTPException):
+            return exc
         logging.error(f"UNHANDLED SERVER EXCEPTION: {str(exc)}")
         debug_logger.error(f"UNHANDLED SERVER EXCEPTION STACK:\n{traceback.format_exc()}")
         try:
@@ -220,4 +243,16 @@ app, runtime = create_app(
 
 if __name__ == "__main__":
     logging.info(f"Kenshi LLM Server Starting on port {SERVER_PORT}...")
-    app.run(host=SERVER_HOST, port=SERVER_PORT, threaded=True)
+    for bind_attempt in range(5):
+        try:
+            app.run(host=SERVER_HOST, port=SERVER_PORT, threaded=True)
+            break
+        except OSError as exc:
+            _bootstrap_log(
+                f"Bind failed (attempt {bind_attempt + 1}/5) on port {SERVER_PORT}: {exc}"
+            )
+            kill_old_servers()
+            time.sleep(2)
+    else:
+        _bootstrap_log(f"Giving up binding port {SERVER_PORT} after 5 attempts")
+        raise SystemExit(1)

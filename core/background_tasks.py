@@ -1,6 +1,7 @@
 import ctypes
 import logging
 import os
+import queue
 import threading
 import time
 
@@ -116,3 +117,43 @@ def _monitor_kenshi_process(server):
 
     except Exception as exc:
         logging.error(f"SYSTEM: Error in kenshi process monitor: {exc}")
+
+
+class BackgroundWork:
+    """One bounded worker; duplicate pending work for an NPC is coalesced."""
+
+    def __init__(self):
+        self.queue = queue.Queue(maxsize=32)
+        self.pending = set()
+        self.lock = threading.Lock()
+        self.started = False
+
+    def submit(self, key, function):
+        with self.lock:
+            if key in self.pending:
+                return False
+            try:
+                self.queue.put_nowait((key, function))
+            except queue.Full:
+                logging.warning("Background queue full; deferring %s", key)
+                return False
+            self.pending.add(key)
+            if not self.started:
+                threading.Thread(target=self.run, name="npc-background", daemon=True).start()
+                self.started = True
+        return True
+
+    def run(self):
+        while True:
+            key, function = self.queue.get()
+            continuation = None
+            try:
+                continuation = function()
+            except Exception:
+                logging.exception("Background work failed: %s", key)
+            finally:
+                with self.lock:
+                    self.pending.discard(key)
+                self.queue.task_done()
+            if callable(continuation):
+                self.submit(key, continuation)

@@ -1,18 +1,48 @@
 import json
 import logging
 import os
+import tempfile
+import threading
+from functools import wraps
+
+# Callers hold this lock across read/modify/write transactions; writers also acquire it.
+FILE_IO_LOCK = threading.RLock()
 
 
-def read_json_file(path, default=None, log_label=None):
-    if not os.path.exists(path):
-        return default
+def _atomic_write(path, write_op, binary=False):
+    """Write via temp file + os.replace so readers never see partial content."""
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(
+        dir=parent or ".", prefix=".tmp_", suffix=os.path.basename(path) + ".bak"
+    )
+    try:
+        with os.fdopen(fd, "wb" if binary else "w", encoding=None if binary else "utf-8") as handle:
+            write_op(handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+        return True
+    except Exception:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def read_json_file(path, default=None, log_label=None, *, expected_type=None):
     try:
         with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
-    except Exception as exc:
-        label = log_label or os.path.basename(path)
-        logging.error(f"Failed to load {label}: {exc}")
+            data = json.load(handle)
+    except FileNotFoundError:
         return default
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Cannot read {log_label or path}: {exc}") from exc
+    if expected_type and not isinstance(data, expected_type):
+        raise ValueError(f"{log_label or path} must contain {expected_type.__name__}")
+    return data
 
 
 def load_json_with_defaults(path, default, log_label=None):
@@ -22,80 +52,48 @@ def load_json_with_defaults(path, default, log_label=None):
         return deepcopy(default)
     data = read_json_file(path, default=None, log_label=log_label or os.path.basename(path))
     if not isinstance(data, dict):
-        return deepcopy(default)
+        raise ValueError(f"{path} must contain an object")
     merged = deepcopy(default)
     merged.update(data)
     return merged
 
 
 def write_json_file(path, data, *, indent=2, ensure_ascii=False, log_label=None):
-    try:
-        parent = os.path.dirname(path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, indent=indent, ensure_ascii=ensure_ascii)
-        return True
-    except Exception as exc:
-        label = log_label or os.path.basename(path)
-        logging.error(f"Failed to save {label}: {exc}")
-        return False
+    with FILE_IO_LOCK:
+        return _atomic_write(
+            path, lambda handle: json.dump(data, handle, indent=indent, ensure_ascii=ensure_ascii)
+        )
 
 
 def read_text_file(path, default="", *, strip=False, log_label=None):
-    if not os.path.exists(path):
-        return default
     try:
         with open(path, encoding="utf-8") as handle:
             content = handle.read()
         return content.strip() if strip else content
-    except Exception as exc:
-        label = log_label or os.path.basename(path)
-        logging.error(f"Failed to read {label}: {exc}")
+    except FileNotFoundError:
         return default
 
 
 def read_text_lines(path, default=None, *, strip_newlines=False, log_label=None):
-    if not os.path.exists(path):
+    content = read_text_file(path, default=None, log_label=log_label)
+    if content is None:
         return [] if default is None else default
-    try:
-        with open(path, encoding="utf-8") as handle:
-            lines = handle.readlines()
-        if strip_newlines:
-            return [line.rstrip("\n") for line in lines]
-        return lines
-    except Exception as exc:
-        label = log_label or os.path.basename(path)
-        logging.error(f"Failed to read {label}: {exc}")
-        return [] if default is None else default
+    return content.splitlines(keepends=not strip_newlines)
 
 
 def write_text_file(path, content, *, log_label=None):
-    try:
-        parent = os.path.dirname(path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(content)
-        return True
-    except Exception as exc:
-        label = log_label or os.path.basename(path)
-        logging.error(f"Failed to write {label}: {exc}")
-        return False
+    with FILE_IO_LOCK:
+        return _atomic_write(path, lambda handle: handle.write(content))
 
 
 def append_text_file(path, content, *, log_label=None):
-    try:
+    with FILE_IO_LOCK:
         parent = os.path.dirname(path)
         if parent:
             os.makedirs(parent, exist_ok=True)
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(content)
         return True
-    except Exception as exc:
-        label = log_label or os.path.basename(path)
-        logging.error(f"Failed to append {label}: {exc}")
-        return False
 
 
 def load_canon_characters(path):
@@ -107,22 +105,12 @@ def load_canon_characters(path):
     return canon_characters
 
 
-def resolve_mod_file(mode_dir, filename):
-    """
-    Helper to find a file in the mod directory.
-    Normally files are in KENSHI_MOD_DIR (the root of the mod).
-    During development they might be in a 'SentientSands_Mod' subdirectory.
-    """
-    path = os.path.join(mode_dir, filename)
-    if os.path.exists(path):
-        return path
+def file_transaction(function):
+    """Serialize a small disk transaction, never an LLM call."""
 
-    dev_path = os.path.join(mode_dir, "SentientSands_Mod", filename)
-    if os.path.exists(dev_path):
-        return dev_path
+    @wraps(function)
+    def locked(*args, **kwargs):
+        with FILE_IO_LOCK:
+            return function(*args, **kwargs)
 
-    alt_path = os.path.join(os.path.dirname(mode_dir), "SentientSands_Mod", filename)
-    if os.path.exists(alt_path):
-        return alt_path
-
-    return path
+    return locked

@@ -1,15 +1,12 @@
 import os
-import threading
 
 from config import (
     EVENT_STATE_RULES,
-    IMPORTANT_BACKSTORY_KEYWORDS,
     ROLE_TOKENS,
     STATE_NOTE_TEMPLATES,
 )
 from services.domain_records import normalize_world_state_record
-from services.faction_service import load_faction_metadata
-from services.file_service import load_json_with_defaults, write_json_file
+from services.file_service import FILE_IO_LOCK, load_json_with_defaults, write_json_file
 from services.utils import (
     contains_any_keyword,
     display_name,
@@ -17,10 +14,10 @@ from services.utils import (
     normalize_whitespace,
     now_iso,
 )
+from services.world_places import load_faction_metadata
 
 WORLD_STATE_VERSION = 1
 WORLD_STATE_FILENAME = "world_state.json"
-_WORLD_STATE_LOCK = threading.Lock()
 
 DEFAULT_WORLD_STATE = {
     "version": WORLD_STATE_VERSION,
@@ -54,7 +51,7 @@ def ensure_world_state_file(campaign_dir: str) -> None:
 
 
 def load_world_state(get_campaign_dir) -> dict:
-    with _WORLD_STATE_LOCK:
+    with FILE_IO_LOCK:
         campaign_dir = get_campaign_dir()
         ensure_world_state_file(campaign_dir)
         return normalized_state(
@@ -63,7 +60,7 @@ def load_world_state(get_campaign_dir) -> dict:
 
 
 def save_world_state(get_campaign_dir, state: dict) -> None:
-    with _WORLD_STATE_LOCK:
+    with FILE_IO_LOCK:
         campaign_dir = get_campaign_dir()
         ensure_world_state_file(campaign_dir)
         write_json_file(
@@ -87,21 +84,6 @@ def looks_like_leader(name: str, profile: dict | None) -> bool:
         ]
     ).lower()
     return contains_any_keyword(text, ROLE_TOKENS["leader"])
-
-
-def looks_important(profile: dict | None) -> bool:
-    profile = profile or {}
-    text = " ".join(
-        [
-            normalize_whitespace(profile.get("Name")),
-            normalize_whitespace(profile.get("Job")),
-            normalize_whitespace(profile.get("Backstory")),
-            normalize_whitespace(profile.get("Personality")),
-        ]
-    ).lower()
-    return contains_any_keyword(text, IMPORTANT_BACKSTORY_KEYWORDS) or looks_like_leader(
-        profile.get("Name"), profile
-    )
 
 
 def is_canon_character(name: str, canon_characters: dict | None = None) -> bool:
@@ -142,6 +124,11 @@ def faction_has_living_leader(world_state: dict, faction: str) -> bool:
     return str(lifecycle.get("state", "unknown")).lower() not in {"dead", "missing"}
 
 
+# Event types that carry speech rather than game facts. Keyword lifecycle
+# transitions never apply to these; game event types pass through untouched.
+_DIALOGUE_EVENT_TYPES = frozenset({"CHAT", "DIALOGUE", "BANTER", "WHISPER", "YELL", "AMBIENT"})
+
+
 def update_character_state(
     world_state: dict,
     name: str,
@@ -159,6 +146,12 @@ def update_character_state(
     lifecycle = state.setdefault("character_lifecycles", {}).setdefault(key, {})
 
     changed = lifecycle.get("state") != state_value
+    previous = lifecycle.get("state")
+    if state_value == "observed" and str(previous or "").lower() in {"dead", "missing"}:
+        # A generic sighting is not evidence against a recorded terminal
+        # state: keep dead/missing, refresh only the observation metadata.
+        state_value = previous
+        changed = False
     lifecycle.update(
         {
             "name": normalize_whitespace(name),
@@ -354,7 +347,12 @@ def classify_world_observation(
     if not is_character_important(subject_name, world_state=world_state):
         return _build_observation_result(False, "not_canon_important", subject_name, "", faction)
 
-    state_match = _match_state_from_keywords(text, subject_name, faction)
+    # Speech carries no lifecycle authority: dialogue is *about* the world,
+    # so "Is the bandit leader dead?" must never mark its target dead. Only
+    # explicit game event types drive keyword transitions.
+    state_match = None
+    if str(etype or "").upper() not in _DIALOGUE_EVENT_TYPES:
+        state_match = _match_state_from_keywords(text, subject_name, faction)
     if state_match:
         return state_match
 

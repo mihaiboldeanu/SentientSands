@@ -1,8 +1,10 @@
 import configparser
 import logging
 import os
+from io import StringIO
 
 from config import DEFAULT_SETTINGS, INI_KEY_MAP, INI_PATH
+from services.file_service import FILE_IO_LOCK, file_transaction, write_text_file
 from services.utils import normalize_value
 
 
@@ -33,31 +35,31 @@ def flatten_settings_changes(new_settings):
     return normalize_settings_dict(flat_changes)
 
 
+@file_transaction
 def _save_settings_raw(settings):
-    try:
-        config = configparser.ConfigParser()
-        if os.path.exists(INI_PATH):
-            config.read(INI_PATH)
+    config = configparser.ConfigParser()
+    if os.path.exists(INI_PATH):
+        config.read(INI_PATH)
 
-        if "Settings" not in config:
-            config["Settings"] = {}
+    if "Settings" not in config:
+        config["Settings"] = {}
 
-        normalized = normalize_settings_dict(settings)
-        for key, value in normalized.items():
-            ini_key = INI_KEY_MAP.get(key)
-            if not ini_key:
-                continue
-            if isinstance(value, list):
-                config["Settings"][ini_key] = ",".join(value)
-            elif isinstance(value, bool):
-                config["Settings"][ini_key] = "1" if value else "0"
-            else:
-                config["Settings"][ini_key] = str(value)
+    normalized = normalize_settings_dict(settings)
+    for key, value in normalized.items():
+        ini_key = INI_KEY_MAP.get(key)
+        if not ini_key:
+            continue
+        if isinstance(value, list):
+            config["Settings"][ini_key] = ",".join(value)
+        elif isinstance(value, bool):
+            config["Settings"][ini_key] = "1" if value else "0"
+        else:
+            config["Settings"][ini_key] = str(value)
 
-        with open(INI_PATH, "w", encoding="utf-8") as handle:
-            config.write(handle)
-    except Exception as exc:
-        logging.error(f"Error saving Settings to INI at {INI_PATH}: {exc}")
+    content = StringIO()
+    config.write(content)
+    if not write_text_file(INI_PATH, content.getvalue()):
+        raise OSError(f"Could not save settings: {INI_PATH}")
 
 
 def load_settings():
@@ -79,9 +81,10 @@ def load_settings():
 
 
 def save_settings(new_settings):
-    settings = load_settings()
-    settings.update(flatten_settings_changes(new_settings))
-    _save_settings_raw(settings)
+    with FILE_IO_LOCK:
+        settings = load_settings()
+        settings.update(flatten_settings_changes(new_settings))
+        _save_settings_raw(settings)
 
 
 def get_config_radii():

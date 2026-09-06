@@ -23,11 +23,11 @@ else:
     register_identity_routes = None
 
 from services.mission_service import (
-    apply_mission_actions,
     create_mission,
     format_mission_brief,
     get_active_mission_for_npc,
 )
+from services.mission_service_actions import apply_mission_actions
 from services.profile_store import save_character_data
 
 
@@ -40,6 +40,15 @@ class _DummyLogger:
 
 
 class FakeRuntime:
+    def check_revision(self):
+        pass
+
+    def snapshot(self):
+        return self
+
+    def schedule_memory(self, *args, **kwargs):
+        return None
+
     def __init__(self, root_dir):
         self.debug_logger = _DummyLogger()
         self.root_dir = root_dir
@@ -49,6 +58,7 @@ class FakeRuntime:
         self.campaign_dir = os.path.join(self.CAMPAIGNS_DIR, self.ACTIVE_CAMPAIGN)
         self.CHARACTERS_DIR = os.path.join(self.campaign_dir, "characters")
         self.LIVE_CONTEXTS = {}
+        self.CAMPAIGN_REVISIONS = {}
         self.PLAYER_CONTEXT = {
             "faction": "Nameless",
             "day": 1,
@@ -58,6 +68,7 @@ class FakeRuntime:
             "inventory": [{"name": "Bread"}],
         }
         self.EVENT_HISTORY = []
+        self.INTERACTIONS_INDEX = set()
         self.PROFILES_IN_PROGRESS = set()
         self.PROGRESS_LOCK = threading.Lock()
         self.STATE_LOCK = threading.Lock()
@@ -184,7 +195,7 @@ class FakeRuntime:
             "Relation": 0,
         }
 
-    def get_character_data(self, name, context="", id=None, skip_generate=False):
+    def get_character_data(self, name, context="", id=None, skip_generate=False, request_id=None):
         clean = name.split("|")[0]
         data = self.character_store.setdefault(clean, self._default_character(clean))
         if id and not data.get("ID"):
@@ -193,7 +204,7 @@ class FakeRuntime:
             return data
         return data
 
-    def save_character_data(self, storage_id, data):
+    def save_character_data(self, storage_id, data, mode=None):
         self.character_store[storage_id] = data
         path = os.path.join(self.CHARACTERS_DIR, f"{storage_id}.json")
         with open(path, "w", encoding="utf-8") as handle:
@@ -451,3 +462,20 @@ class RouteSmokeTests(unittest.TestCase):
         reset_response = self.client.post("/reset")
         self.assertEqual(reset_response.status_code, 200)
         self.assertIn("Server Reset Complete", reset_response.get_data(as_text=True))
+
+
+class CharactersRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.runtime = FakeRuntime(self.temp_dir.name)
+        self.app = Flask(__name__)
+        register_data_routes(self.app, self.runtime)
+        self.client = self.app.test_client()
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_bodyless_get_characters_returns_200(self):
+        response = self.client.get("/characters")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "ok")

@@ -96,6 +96,8 @@ def _classify_module(path):
 
 
 def _import_reason(source_kind, import_text):
+    if source_kind == "services" and import_text.startswith(("from core.", "import core.")):
+        return "service imports runtime orchestration"
     if source_kind == "services" and import_text.startswith(("from routes.", "import routes.")):
         return "service imports route module"
     if source_kind == "core" and import_text.startswith(("from routes.", "import routes.")):

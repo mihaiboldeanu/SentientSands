@@ -6,9 +6,57 @@ code duplication and improve maintainability.
 """
 
 import logging
+import os
 import re
 from datetime import UTC, datetime
 from typing import Any
+
+
+def build_profile_path(characters_dir: str, id: Any) -> str:
+    return os.path.join(characters_dir, f"{sanitize_name(id)}.json")
+
+
+def resolve_id(name: Any, id: Any = None) -> str:
+    clean_id = meaningful_id(id)
+    return clean_id or normalize_profile_lookup(name)[0]
+
+
+REASONING_TAG_NAMES = ("think", "thinking", "thought", "reasoning", "reason")
+
+
+def sanitize_llm_text(text):
+    if not text:
+        return ""
+
+    replacements = {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u2026": "...",
+        "\u00a0": " ",
+    }
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+
+    text = text.replace("\r\n", "\n")
+    text = text.replace("\\n", "\n")
+    text = text.replace("\\r", "")
+    return text
+
+
+def _strip_reasoning_markup(content, current_model_key=""):
+    """Strip explicit model reasoning channels; never guess from spoken words."""
+    tags = "|".join(REASONING_TAG_NAMES)
+    content = re.sub(
+        rf"<({tags})\b[^>]*>.*?</\1\s*>", "", str(content or ""), flags=re.DOTALL | re.IGNORECASE
+    )
+    content = re.sub(rf"<(?:{tags})\b[^>]*>.*$", "", content, flags=re.DOTALL | re.IGNORECASE)
+    # Some chat templates omit the opening tag but still emit a closing delimiter.
+    content = re.split(rf"</(?:{tags})\s*>", content, flags=re.IGNORECASE)[-1]
+    return content.strip()
 
 
 def parse_game_timestamp(text: Any) -> int | None:
@@ -19,6 +67,13 @@ def parse_game_timestamp(text: Any) -> int | None:
     hour = int(match.group(2) or 0)
     minute = int(match.group(3) or 0)
     return (day * 24 * 60) + (hour * 60) + minute
+
+
+def game_time_minutes(context):
+    return sum(
+        int((context or {}).get(key, 0) or 0) * scale
+        for key, scale in (("day", 1440), ("hour", 60), ("minute", 1))
+    )
 
 
 def normalize_faction_key(faction_name: Any) -> str:
@@ -233,17 +288,6 @@ def display_faction(faction: str | None, player_faction: str | None = None) -> s
     return faction or ""
 
 
-def dedupe_preserve_order(items: list, key_fn=None) -> list:
-    seen = set()
-    result = []
-    for item in items:
-        key = key_fn(item) if key_fn else item
-        if key not in seen:
-            seen.add(key)
-            result.append(item)
-    return result
-
-
 def dedupe_preserve_latest(items: list) -> list:
     seen = set()
     result_reversed = []
@@ -293,14 +337,15 @@ def get_character_role_type(ctx_or_profile: dict) -> str:
 
 
 def normalize_profile_lookup(name: str | None, id: str | None = None) -> tuple[str, str | None]:
-    name = normalize_whitespace(name)
-    if "|" not in name:
-        return name, id
+    name, _, token = normalize_whitespace(name).partition("|")
+    value = id if id not in (None, "") else token.split("|", 1)[0]
+    value = re.sub(r"^(?:hand_|npc_)", "", str(value or "").strip(), flags=re.IGNORECASE)
+    return name.strip(), value or None
 
-    parts = [part.strip() for part in name.split("|")]
-    if id in (None, "") and len(parts) > 1:
-        id = parts[1]
-    return parts[0], id
+
+def numeric_id(value):
+    _, value = normalize_profile_lookup("", str(value or "").rsplit("|", 1)[-1])
+    return value if value and value.lstrip("-").isdigit() else None
 
 
 def meaningful_id(value: Any) -> str:
@@ -310,26 +355,22 @@ def meaningful_id(value: Any) -> str:
     if cleaned.lower() in {"none", "null", "nil", "unknown"}:
         return ""
     # Strip game prefixes like "hand_" that create duplicate profiles
-    cleaned = re.sub(r"^(hand_|hand_|npc_|npc_)", "", cleaned, flags=re.IGNORECASE)
+    _, cleaned = normalize_profile_lookup("", cleaned)
     return sanitize_name(cleaned)
 
 
 def trim_history(data_obj: dict, limit: int = 250):
     if len(data_obj.get("ConversationHistory", [])) > limit:
+        removed = len(data_obj["ConversationHistory"]) - limit
         data_obj["ConversationHistory"] = data_obj["ConversationHistory"][-limit:]
+        memories = data_obj.get("memories", {})
+        if "summary_cursor" in memories:
+            memories["summary_cursor"] = max(0, memories["summary_cursor"] - removed)
 
 
 def append_history_line(data_obj: dict, line: Any, limit: int = 250):
     data_obj.setdefault("ConversationHistory", []).append(line)
     trim_history(data_obj, limit=limit)
-
-
-def is_future_timestamp(line: Any, cur_day: int, cur_hour: int, cur_minute: int) -> bool:
-    line_minutes = parse_game_timestamp(line)
-    if line_minutes is None:
-        return False
-    current_minutes = (cur_day * 24 * 60) + (cur_hour * 60) + cur_minute
-    return line_minutes > current_minutes
 
 
 def normalize_value(value: Any, default_value: Any) -> Any:
@@ -350,30 +391,28 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def log_id_tracking(name: str, id: int, source: str, context: str = ""):
-    """Log NPC name and ID for debugging - writes to logs/id_tracking.txt"""
-    import os
-    import time
-
-    from config import KENSHI_SERVER_DIR
-
-    log_path = os.path.join(KENSHI_SERVER_DIR, "logs", "id_tracking.log")
-    try:
-        log_dir = os.path.dirname(log_path)
-        if not os.path.exists(log_dir):
-            os.makedirs(log_dir)
-        timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
-        log_entry = f"{timestamp} | {source} | name={name} | id={id} | context={context}\n"
-
-        with open(log_path, "a", encoding="utf-8") as f:
-            f.write(log_entry)
-    except Exception:
-        logging.exception("Failed to write ID tracking log for %s", name)
+def log_id_tracking(name, npc_id, action, context=""):
+    logging.debug("%s: NPC=%s id=%s context=%s", action, name, npc_id, context)
 
 
-def load_prompt_component(server, filename, default_text=""):
-    """Safely load a prompt template from the server's prompt loader."""
-    loader = getattr(server, "load_prompt_component", None)
-    if callable(loader):
-        return loader(filename, default_text)
-    return default_text
+def normalize_memory_codes(values, code_map):
+    normalized = []
+    seen = set()
+    for raw in values or []:
+        code = None
+        if isinstance(raw, int):
+            code = raw if raw in code_map else None
+        else:
+            text = str(raw or "").strip().lower()
+            if not text:
+                continue
+            if text.isdigit():
+                candidate = int(text)
+                code = candidate if candidate in code_map else None
+            else:
+                code = code_map.get(text)
+        if code is None or code in seen:
+            continue
+        seen.add(code)
+        normalized.append(code)
+    return normalized

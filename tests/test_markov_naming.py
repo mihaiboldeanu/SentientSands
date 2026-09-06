@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from services.profile_identity_service import _MarkovNameGenerator, generate_unique_lore_name
+from services.profile_store import _MarkovNameGenerator, generate_unique_lore_name
 
 
 class TestMarkovNaming(unittest.TestCase):
@@ -17,7 +17,7 @@ class TestMarkovNaming(unittest.TestCase):
         self.assertIsInstance(name, str)
         self.assertTrue(len(name) <= gen.max_len)
 
-    @patch("services.profile_identity_service._get_used_names")
+    @patch("services.profile_store._get_used_names")
     def test_generate_unique_lore_name_static_pool(self, mock_used):
         mock_used.return_value = set()
         name = generate_unique_lore_name(
@@ -25,7 +25,7 @@ class TestMarkovNaming(unittest.TestCase):
         )
         self.assertIn(name, ["Alaric", "Boran", "Cedric"])
 
-    @patch("services.profile_identity_service._get_used_names")
+    @patch("services.profile_store._get_used_names")
     def test_generate_unique_lore_name_markov_fallback(self, mock_used):
         # Exhaust the static pool
         mock_used.return_value = {"alaric", "boran", "cedric"}
@@ -39,7 +39,7 @@ class TestMarkovNaming(unittest.TestCase):
         self.assertTrue(len(name) > 0)
         self.assertNotIn(name.lower(), {"alaric", "boran", "cedric"})
 
-    @patch("services.profile_identity_service._get_used_names")
+    @patch("services.profile_store._get_used_names")
     def test_generate_unique_lore_name_final_fallback(self, mock_used):
         # Exhaust static pool AND mock Markov to fail (by making all generated names used)
 
@@ -47,9 +47,7 @@ class TestMarkovNaming(unittest.TestCase):
         mock_used.return_value = {"a", "a 1", "a 2"}  # block static and some indexed
 
         # To force final fallback, we can mock the Markov generator's generate method
-        with patch(
-            "services.profile_identity_service._MarkovNameGenerator.generate", return_value=""
-        ):
+        with patch("services.profile_store._MarkovNameGenerator.generate", return_value=""):
             name = generate_unique_lore_name(
                 "Male", tiny_config, self.characters_dir, self.canon_characters, "Human"
             )

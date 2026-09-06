@@ -10,6 +10,7 @@ from services.campaign_service import (
     reset_server_state,
     switch_campaign,
 )
+from services.live_context_service import clear_live_contexts
 from services.query_history import (
     event_content_payload,
     get_context_payload,
@@ -63,7 +64,7 @@ def handle_web_command(server, data):
         server.update_world_index()
         return {"status": "ok", "message": "Save index updated"}, 200
     if cmd == "RESET_SERVER":
-        server.LIVE_CONTEXTS.clear()
+        clear_live_contexts(server.LIVE_CONTEXTS)
         server.LAST_STATE_LOG.clear()
         server.EVENT_THROTTLE.clear()
         return {"status": "ok", "message": "Server state reset"}, 200
@@ -73,7 +74,7 @@ def handle_web_command(server, data):
     return {"status": "ok"}, 200
 
 
-def register_data_routes(app, server):
+def _register_core_routes(app, server):
     @app.route("/synthesize", methods=["POST"])
     def manual_synthesize_route():
         payload, status = manual_synthesize(server)
@@ -124,41 +125,6 @@ def register_data_routes(app, server):
         payload, status = apply_settings_update(server, data)
         return jsonify(payload), status
 
-    @app.route("/campaigns/list", methods=["GET"])
-    def list_campaigns_route():
-        logging.info("ROUTE: /campaigns/list [GET]")
-        payload, status = list_campaigns_payload(server)
-        return jsonify(payload), status
-
-    @app.route("/campaigns/create", methods=["POST"])
-    def create_campaign_route():
-        logging.info("ROUTE: /campaigns/create [POST]")
-        payload, status = create_campaign(server, request.json)
-        return jsonify(payload), status
-
-    @app.route("/campaigns/switch", methods=["POST"])
-    def switch_campaign_route():
-        logging.info("ROUTE: /campaigns/switch [POST]")
-        payload, status = switch_campaign(server, request.json)
-        return jsonify(payload), status
-
-    @app.route("/campaigns/cull", methods=["POST"])
-    def cull_campaign_route():
-        logging.info("ROUTE: /campaigns/cull [POST]")
-        payload, status = cull_campaign(server)
-        return jsonify(payload), status
-
-    @app.route("/regenerate_profile", methods=["POST"])
-    def regenerate_profile_route():
-        logging.info("ROUTE: /regenerate_profile [POST]")
-        payload, status = regenerate_profile(server, request.json)
-        return jsonify(payload), status
-
-    @app.route("/models", methods=["GET"])
-    def get_models():
-        payload, status = get_models_payload(server)
-        return jsonify(payload), status
-
     @app.route("/history", methods=["POST"])
     def get_history():
         logging.info("ROUTE: /history [POST]")
@@ -167,7 +133,7 @@ def register_data_routes(app, server):
 
     @app.route("/characters", methods=["GET", "POST"])
     def list_characters():
-        data = request.json or {}
+        data = request.get_json(silent=True) or {}
         if not data.get("player"):
             data["player"] = getattr(server, "PLAYER_CONTEXT", {}).get("name", "Drifter")
         payload, status = list_characters_payload(server, data)
@@ -193,6 +159,45 @@ def register_data_routes(app, server):
             return jsonify(payload), status
 
         payload, status = save_player_profile(server, data)
+        return jsonify(payload), status
+
+
+def _register_campaign_routes(app, server):
+    @app.route("/campaigns/list", methods=["GET"])
+    def list_campaigns_route():
+        logging.info("ROUTE: /campaigns/list [GET]")
+        payload, status = list_campaigns_payload(server)
+        return jsonify(payload), status
+
+    @app.route("/campaigns/create", methods=["POST"])
+    def create_campaign_route():
+        logging.info("ROUTE: /campaigns/create [POST]")
+        payload, status = create_campaign(server, request.json)
+        return jsonify(payload), status
+
+    @app.route("/campaigns/switch", methods=["POST"])
+    def switch_campaign_route():
+        logging.info("ROUTE: /campaigns/switch [POST]")
+        payload, status = switch_campaign(server, request.json)
+        return jsonify(payload), status
+
+    @app.route("/campaigns/cull", methods=["POST"])
+    def cull_campaign_route():
+        logging.info("ROUTE: /campaigns/cull [POST]")
+        payload, status = cull_campaign(server)
+        return jsonify(payload), status
+
+
+def _register_misc_routes(app, server):
+    @app.route("/regenerate_profile", methods=["POST"])
+    def regenerate_profile_route():
+        logging.info("ROUTE: /regenerate_profile [POST]")
+        payload, status = regenerate_profile(server, request.json)
+        return jsonify(payload), status
+
+    @app.route("/models", methods=["GET"])
+    def get_models():
+        payload, status = get_models_payload(server)
         return jsonify(payload), status
 
     @app.route("/test_connection", methods=["POST"])
@@ -230,3 +235,8 @@ def register_data_routes(app, server):
 
         fallback_dir = os.path.join(server.KENSHI_SERVER_DIR, "logs")
         return send_from_directory(fallback_dir, log_name)
+
+def register_data_routes(app, server):
+    _register_core_routes(app, server)
+    _register_campaign_routes(app, server)
+    _register_misc_routes(app, server)

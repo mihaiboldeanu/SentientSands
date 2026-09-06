@@ -1,40 +1,23 @@
 import re
 
 from config import (
-    CHAT_CONFIG,
     CONTEXT_RENDER_OPTIONS,
     LONG_TERM_MEM,
     SHORT_TERM_MEM,
     STATE_LABELS,
     SUPPORTED_NPC_STATS,
 )
-from services.conversation_support import split_speaker_line
-from services.faction_service import get_faction_info
 from services.file_service import read_json_file
-from services.lore_geography_service import (
-    build_geography_summary,
-    find_geography_mentions,
-    get_geography_entry,
-    load_geography_data,
-)
-from services.lore_knowledge_service import build_faction_lore_summary
-from services.memory_service import render_memory_summary
-from services.profile_identity_service import (
-    is_renamed_generic_profile,
-    lookup_live_context,
-    resolve_effective_job,
-)
+from services.identity_resolver_service import is_renamed_generic_profile, resolve_effective_job
+from services.live_context_service import lookup_live_context
 from services.utils import (
-    clean_memory_line,
     clip_text,
     extract_environment_fields,
     first_meaningful_value,
     format_distance,
-    normalize_key,
 )
 
 _MAJOR_FACTIONS = None
-_HISTORY_TIMESTAMP_RE = re.compile(r"^\[Day \d+(?:, \d+:\d+)?\]\s*")
 _TOPIC_STOP_WORDS = set(
     """
     the and that this with from what about would could should have your you they them
@@ -54,13 +37,6 @@ def get_context_render_options(mode="talk", participant_count=1):
             options["nearby_limit"] = 5 if participant_count > 1 else 3
 
     return options
-
-
-def _resolve_context_source(npc_name, live_contexts, char_data=None):
-    ctx = lookup_live_context(live_contexts, npc_name)
-    if ctx:
-        return ctx
-    return char_data or {}
 
 
 def _major_factions():
@@ -158,129 +134,6 @@ def format_player_inventory(player_ctx, include_concealed=True, normalize_item_n
     return result
 
 
-def collect_relevant_factions(player_context, participants):
-    factions = []
-    player_faction = (player_context or {}).get("faction")
-    if player_faction:
-        factions.append(player_faction)
-
-    for participant in participants:
-        if not participant:
-            continue
-        faction = participant.get("Faction") or participant.get("faction")
-        origin_faction = participant.get("OriginFaction") or participant.get("origin_faction")
-        if faction:
-            factions.append(faction)
-        if origin_faction and origin_faction != faction:
-            factions.append(origin_faction)
-
-    return factions
-
-
-def build_location_paragraph(player_context, geography_data=None):
-    if not player_context:
-        return (
-            "You are somewhere in the wasteland. "
-            "Public order is fragile and danger is always close."
-        )
-
-    town, biome = extract_environment_fields(player_context)
-    env = (player_context or {}).get("environment", {}) if isinstance(player_context, dict) else {}
-    building_name = env.get("building_name", "") if isinstance(env, dict) else ""
-    indoors = bool(env.get("indoors")) if isinstance(env, dict) else False
-    geography_data = geography_data or load_geography_data()
-    entry = get_geography_entry(town, geography_data) if town else {}
-
-    details = []
-    if town:
-        details.append(f"in {town}")
-    elif biome:
-        details.append(f"in the {biome}")
-    else:
-        details.append("somewhere in the wasteland")
-
-    if indoors and building_name:
-        details.append(f"inside {building_name}")
-    elif indoors:
-        details.append("indoors")
-    elif town:
-        details.append("within town limits")
-
-    state_bits = []
-    if entry.get("controlling_faction"):
-        state_bits.append(f"under {entry['controlling_faction']} control")
-    if entry.get("status"):
-        state_bits.append(f"currently {entry['status']}")
-    if entry.get("law_level"):
-        state_bits.append(f"with {entry['law_level']} law")
-    hazards = entry.get("hazards", [])[:2]
-    hazard_note = f" Local hazards include {', '.join(hazards)}." if hazards else ""
-    biome_note = f" The surrounding region is {biome}." if biome and town else ""
-    state_note = f" This settlement is {' and '.join(state_bits)}." if state_bits else ""
-
-    return "You are currently " + ", ".join(details) + "." + state_note + biome_note + hazard_note
-
-
-def build_geography_intel_block(player_context, current_topic="", geography_data=None):
-    geography_data = geography_data or load_geography_data()
-    mentions = find_geography_mentions(current_topic, geography_data, limit=2)
-    if not mentions:
-        return ""
-
-    current_town, _ = extract_environment_fields(player_context)
-    lines = []
-    for entry in mentions:
-        if current_town and entry.get("name", "").lower() == current_town.lower():
-            continue
-        lines.append(f"- {build_geography_summary(entry, detail='regional')}")
-    if not lines:
-        return ""
-    return "SETTLEMENT INTEL:\n" + "\n".join(lines[:2])
-
-
-def build_relevant_faction_lore(
-    relevant_factions,
-    player_faction_desc="",
-    get_faction_info_fn=get_faction_info,
-    max_factions=4,
-):
-    if not relevant_factions:
-        return ""
-
-    ordered = []
-    seen = set()
-    for faction in relevant_factions:
-        clean = (faction or "").strip()
-        if not clean or clean == "Unknown":
-            continue
-        key = clean.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        ordered.append(clean)
-
-    if not ordered:
-        return ""
-
-    if player_faction_desc.strip():
-        ordered = [f for f in ordered if f.lower() not in {"nameless", "player", "player's squad"}]
-
-    if not ordered:
-        return ""
-
-    ordered.sort(key=lambda faction: 0 if build_faction_lore_summary(faction, max_chars=0) else 1)
-
-    lore_lines = []
-    for faction in ordered[:max_factions]:
-        summary = build_faction_lore_summary(faction, max_chars=260)
-        if summary:
-            lore_lines.append(f"- {faction}: {summary}")
-        else:
-            lore_lines.append(f"- {get_faction_info_fn(faction)}")
-
-    return "RELEVANT FACTION LORE:\n" + "\n".join(lore_lines)
-
-
 def _extract_topic_keywords(current_topic):
     words = re.findall(r"[A-Za-z']+", (current_topic or "").lower())
     seen = []
@@ -370,8 +223,8 @@ def _identity_value(ctx, char_data, ctx_key, data_key, default):
 
 def _resolve_identity_fields(ctx, char_data=None):
     char_data = char_data or {}
-    current_goal = ctx.get("current_goal") or ctx.get("goal") or char_data.get(
-        "CurrentGoal", "None"
+    current_goal = (
+        ctx.get("current_goal") or ctx.get("goal") or char_data.get("CurrentGoal", "None")
     )
     personal_relation = char_data.get("Relation") if char_data else None
     if personal_relation is None:
@@ -574,6 +427,7 @@ def _render_stats_lines(npc_name, ctx, skill_limit):
 
 def _render_memory_lines(ctx):
     mem = ctx.get("memories", {})
+
     def _memory_labels(items, label_map):
         labels = []
         for item in items:
@@ -692,12 +546,9 @@ def _build_stance_section(npc_name, ctx, player_context, identity):
         identity["faction_relation"],
         identity["personal_relation"],
     )
-    if not stance_notes:
-        return []
-    lines = ["STANCE TOWARD PLAYER:"]
-    for note in stance_notes:
-        lines.append(f"- {note}")
-    return lines
+    return (
+        ["STANCE TOWARD PLAYER:"] + [f"- {note}" for note in stance_notes] if stance_notes else []
+    )
 
 
 def _build_remaining_sections(
@@ -721,7 +572,11 @@ def _build_remaining_sections(
 def build_detailed_context_string(
     npc_name, live_contexts, player_context, char_data=None, render_options=None
 ):
-    ctx = _resolve_context_source(npc_name, live_contexts, char_data=char_data)
+    ctx = (
+        lookup_live_context(live_contexts, npc_name, id=(char_data or {}).get("ID"))
+        or char_data
+        or {}
+    )
     if not ctx:
         return ""
 
@@ -742,142 +597,3 @@ def build_detailed_context_string(
         )
     )
     return "\n".join(lines)
-
-
-def summarize_conversation_history(history, max_points=4):
-    if not history:
-        return ""
-
-    cleaned_lines = []
-    seen = set()
-    for raw_line in history[-40:]:
-        cleaned = clean_memory_line(raw_line)
-        if not cleaned or cleaned in seen:
-            continue
-        seen.add(cleaned)
-        cleaned_lines.append(cleaned)
-
-    if not cleaned_lines:
-        return ""
-
-    selected = cleaned_lines[-max_points:]
-    summary_points = []
-    for line in selected:
-        if ":" in line:
-            speaker, message = line.split(":", 1)
-            summary_points.append(f"- {speaker.strip()} said: {message.strip()}")
-        else:
-            summary_points.append(f"- {line}")
-    return "Remembered interaction beats:\n" + "\n".join(summary_points)
-
-
-def _clean_history_prompt_line(line):
-    cleaned = _HISTORY_TIMESTAMP_RE.sub("", str(line or "").strip())
-    return re.sub(r"^\(Overheard\)\s*", "", cleaned).strip()
-
-
-def _is_player_history_line(line, player_name):
-    if not player_name:
-        return False
-    pattern = rf"^{re.escape(str(player_name).strip())}(?:\s+\[[^\]]+\])?:\s*"
-    return bool(re.match(pattern, str(line or "").strip()))
-
-
-def _primary_name_keys(primary_npc):
-    if primary_npc is None:
-        return set()
-    if isinstance(primary_npc, (list, tuple, set)):
-        names = primary_npc
-    else:
-        names = (primary_npc,)
-    return {normalize_key(name) for name in names if normalize_key(name)}
-
-
-def _speaker_matches_primary(speaker, primary_keys):
-    speaker_key = normalize_key(str(speaker or "").split(" [", 1)[0])
-    return bool(speaker_key and speaker_key in primary_keys)
-
-
-def _is_low_signal_assistant_history(content):
-    return not re.sub(r"[\s._=\-]+", "", str(content or ""))
-
-
-def build_recent_history_messages(
-    data,
-    player_name,
-    raw_line_limit=None,
-    primary_npc=None,
-    mode=None,
-):
-    if raw_line_limit is None:
-        raw_line_limit = int(CHAT_CONFIG.get("npc_profile_history_lines", 8))
-
-    history = data.get("ConversationHistory", [])
-    if not isinstance(history, list) or not history:
-        return []
-
-    direct_mode = (mode or "").lower() in ("talk", "whisper")
-    primary_keys = _primary_name_keys(primary_npc)
-    messages = []
-    current_role = None
-    current_lines = []
-    for raw_line in history[-raw_line_limit:]:
-        cleaned = _clean_history_prompt_line(raw_line)
-        if not cleaned:
-            continue
-
-        role = "user" if _is_player_history_line(cleaned, player_name) else "assistant"
-        speaker, text = split_speaker_line(cleaned)
-        if role == "assistant":
-            if direct_mode and primary_keys and speaker and not _speaker_matches_primary(
-                speaker, primary_keys
-            ):
-                continue
-            content = text if direct_mode and speaker else cleaned
-            if direct_mode:
-                content = clean_memory_line(content)
-            if _is_low_signal_assistant_history(content):
-                continue
-        else:
-            content = cleaned if speaker else text
-        if not content:
-            continue
-
-        if role != current_role and current_lines:
-            messages.append({"role": current_role, "content": "\n".join(current_lines)})
-            current_lines = []
-        current_role = role
-        current_lines.append(content)
-
-    if current_role and current_lines:
-        messages.append({"role": current_role, "content": "\n".join(current_lines)})
-    return messages
-
-
-def build_memory_prompt_sections(data, raw_line_limit=None):
-    if raw_line_limit is None:
-        raw_line_limit = int(CHAT_CONFIG.get("npc_profile_history_lines", 8))
-    history = data.get("ConversationHistory", [])
-    summary = render_memory_summary(data)
-
-    sections = {"summary": "", "recent": ""}
-    if summary:
-        sections["summary"] = summary
-
-    if history:
-        recent_lines = history[-raw_line_limit:]
-        sections["recent"] = "[RECENT EXCHANGES]\n" + "\n".join(recent_lines)
-
-    return sections
-
-
-def build_memory_prompt_block(data, raw_line_limit=None):
-    sections = build_memory_prompt_sections(data, raw_line_limit=raw_line_limit)
-    ordered = []
-    summary = sections.get("summary", "")
-    if summary:
-        ordered.append("[MEMORY SUMMARY]\n" + summary)
-    recent = sections.get("recent", "")
-    if recent:
-        ordered.append(recent)
-    return "\n\n".join(ordered)

@@ -6,21 +6,20 @@ from config import (
     FACTION_DISPLAY_MAP,
     FACTION_KEY_MAP,
     FACTION_OPPOSITION_MAP,
-    FACTION_OPPOSITION_MAP_DISPLAY,
     ROLE_TOKENS,
     WORLD_LORE_PATH,
 )
 from services.file_service import read_json_file
-from services.lore_geography_service import (
-    build_geography_summary,
-    get_geography_entry,
-    load_geography_data,
-)
 from services.utils import (
     clip_text,
     extract_environment_fields,
     normalize_faction_key,
     normalize_whitespace,
+)
+from services.world_places import (
+    build_geography_summary,
+    get_geography_entry,
+    load_geography_data,
 )
 
 _WORLD_LORE_CACHE = None
@@ -42,7 +41,6 @@ def _join_lore_fragments(parts):
             cleaned.append(text)
     if not cleaned:
         return ""
-
     result = cleaned[0]
     for part in cleaned[1:]:
         part = part.lstrip(" .!?")
@@ -60,12 +58,10 @@ def _display_faction_name(faction_name):
     key = raw.lower()
     if key in FACTION_DISPLAY_MAP:
         return FACTION_DISPLAY_MAP[key]
-
     normalized = normalize_faction_key(raw.replace("_", " "))
     for display, json_key in FACTION_KEY_MAP.items():
         if normalized == normalize_faction_key(display) or key == json_key:
             return FACTION_DISPLAY_MAP.get(json_key, display.title())
-
     return raw.replace("_", " ").title()
 
 
@@ -73,11 +69,9 @@ def load_knowledge_data():
     global _WORLD_LORE_CACHE
     if _WORLD_LORE_CACHE is not None:
         return _WORLD_LORE_CACHE
-
     with _WORLD_LORE_LOCK:
         if _WORLD_LORE_CACHE is not None:
             return _WORLD_LORE_CACHE
-
         raw = read_json_file(WORLD_LORE_PATH, default={}, log_label="world_lore.json")
         if isinstance(raw, dict):
             _WORLD_LORE_CACHE = raw
@@ -115,7 +109,6 @@ def build_role_knowledge_paragraph(race="Unknown", faction="Unknown", job="None"
         "They understand the practical routines, danger signs, "
         "and survival habits expected of ordinary people in this part of Kenshi."
     )
-
     if any(token in job_lower for token in ROLE_TOKENS["guard"]):
         role_text = (
             "They know patrol discipline, local law, chain of command, common crimes, "
@@ -141,7 +134,6 @@ def build_role_knowledge_paragraph(race="Unknown", faction="Unknown", job="None"
             "They know where old technology surfaces, which ruins are worth the risk,"
             " and how ancient machines and salvage reshape power."
         )
-
     if town:
         return role_text + f" Their knowledge is shaped by daily life around {town}."
     if biome:
@@ -167,7 +159,6 @@ def _build_faction_public_knowledge_text(faction, levels, seed=None):
     desc = str(faction.get("description", "")).strip()
     if desc:
         knowledge_parts.append(desc)
-
     for level in ("common", "regional", "specialist"):
         if level not in levels:
             continue
@@ -177,7 +168,6 @@ def _build_faction_public_knowledge_text(faction, levels, seed=None):
         practical = _get_lore_value(faction.get("practical_knowledge", {}), level, seed=seed)
         if practical:
             knowledge_parts.append(practical)
-
     relations = faction.get("relations", {})
     if relations:
         relation_lines = []
@@ -186,7 +176,6 @@ def _build_faction_public_knowledge_text(faction, levels, seed=None):
             relation_lines.append(f"{display_name}: {rel_text}")
         if relation_lines:
             knowledge_parts.append("; ".join(relation_lines))
-
     return _join_lore_fragments(knowledge_parts)
 
 
@@ -194,7 +183,6 @@ def build_faction_lore_summary(faction_name, max_chars=260, seed=None):
     faction = get_faction_data(faction_name)
     if not faction:
         return ""
-
     summary = _build_faction_public_knowledge_text(
         faction,
         levels={"common", "regional"},
@@ -213,10 +201,8 @@ def build_faction_knowledge_bundle(
     faction = get_faction_data(faction_name)
     if not faction:
         return {"Knowledge": "", "FactionRules": "", "HiddenKnowledge": ""}
-
     levels = public_knowledge_levels(race, faction_name, job, context)
     public_text = _build_faction_public_knowledge_text(faction, levels, seed=seed)
-
     hidden_parts = []
     hidden = _get_lore_value(faction.get("knowledge", {}), "hidden", seed=seed)
     if hidden:
@@ -225,10 +211,8 @@ def build_faction_knowledge_bundle(
     if hidden_practical:
         hidden_parts.append(hidden_practical)
     hidden_text = _join_lore_fragments(hidden_parts)
-
     laws = faction.get("laws", [])
     rules_text = _join_lore_fragments(laws) if laws else ""
-
     return {
         "Knowledge": public_text,
         "FactionRules": rules_text,
@@ -243,13 +227,11 @@ def _pick_faction_geography_summaries(faction_name, geography_data=None, context
     town_name, _biome = extract_environment_fields(context)
     selected = []
     seen = set()
-
     if town_name:
         town_entry = get_geography_entry(town_name, geography_data)
         if town_entry:
             selected.append(town_entry)
             seen.add(str(town_entry.get("name", town_name)).lower())
-
     for location in locations:
         location_name = str(location.get("name", "")).strip()
         control = str(location.get("controlling_faction", "")).lower().replace("the ", "").strip()
@@ -266,7 +248,6 @@ def _pick_faction_geography_summaries(faction_name, geography_data=None, context
         selected.append(location)
         if len(selected) >= limit:
             break
-
     return [build_geography_summary(loc, detail="regional") for loc in selected]
 
 
@@ -361,7 +342,6 @@ def build_common_knowledge(faction_name="", role_job="None", seed=None):
         summary = _join_lore_fragments(summary_bits)
         if summary:
             all_paragraphs.append(f"{_display_faction_name(opposing)}: {summary}")
-
     baseline = []
     lore = load_knowledge_data().get("kenshi_world_lore", {})
     history = lore.get("history", {})
@@ -384,7 +364,6 @@ def build_common_knowledge(faction_name="", role_job="None", seed=None):
             creature_facts.append(desc)
     if creature_facts:
         baseline.append("Wildlife threats: " + "; ".join(creature_facts[:3]))
-
     baseline_text = _join_lore_fragments(baseline)
     common_parts = [baseline_text] if baseline_text else []
     common_parts.extend(all_paragraphs)
@@ -396,15 +375,12 @@ def build_regional_knowledge(context=None, geography_data=None, job="None", seed
     town, biome = extract_environment_fields(context)
     levels = public_knowledge_levels(context=context, job=job)
     pieces = []
-
     if not town and biome:
         pieces.append(
             f"They know the daily risks, travel limits, "
             f"and practical survival habits of the {biome}."
         )
-
     lore = load_knowledge_data().get("kenshi_world_lore", {})
-
     if biome:
         regions = lore.get("regions", {})
         uncontrolled = regions.get("uncontrolled", {})
@@ -419,7 +395,6 @@ def build_regional_knowledge(context=None, geography_data=None, job="None", seed
                 danger = zone_data.get("danger_level", "")
                 if danger:
                     pieces.append(f"Danger level: {danger}")
-
     if town:
         entry = get_geography_entry(town, geography_data)
         if entry:
@@ -430,7 +405,6 @@ def build_regional_knowledge(context=None, geography_data=None, job="None", seed
                 pieces.append(
                     f"Nearby routes and travel talk often involve {', '.join(connected)}."
                 )
-
     return _join_lore_fragments(pieces)
 
 
@@ -489,7 +463,6 @@ def _get_opposing_factions(faction_name):
     relations = faction.get("relations", {})
     if relations:
         return list(relations.keys())
-
     key = normalize_faction_key(faction_name)
     json_key = FACTION_KEY_MAP.get(key, key)
     return FACTION_OPPOSITION_MAP.get(json_key, [])
@@ -510,12 +483,10 @@ def build_knowledge_layers(
     role_text = build_role_knowledge_paragraph(race=race, faction=faction, job=job, context=context)
     hidden_text = faction_bundle.get("HiddenKnowledge", "")
     faction_rules = faction_bundle.get("FactionRules", "")
-
     town, _biome = extract_environment_fields(context)
     if town and not hidden_text:
         geo = get_geography_entry(town, geography_data)
         hidden_text = str(geo.get("notes_hidden", "")).strip()
-
     if not common_text:
         common_text = (
             "They know the world is fractured, survival is hard, "
@@ -525,16 +496,13 @@ def build_knowledge_layers(
         regional_text = (
             f"They know the habits, tensions, and dangers that shape daily life around {town}."
         )
-
     default_hidden = build_default_hidden_knowledge_paragraph(race, faction, job, context)
     if hidden_text and default_hidden and default_hidden not in hidden_text:
         hidden_text = hidden_text + " " + default_hidden
     elif not hidden_text:
         hidden_text = default_hidden
-
     aggregate_parts = [p for p in [regional_text, faction_text, role_text, common_text] if p]
     aggregate = _join_lore_fragments(aggregate_parts)
-
     return {
         "CommonKnowledge": common_text,
         "RegionalKnowledge": regional_text,
@@ -602,32 +570,3 @@ def normalize_knowledge_fields(
         defaults["HiddenKnowledge"] or str(profile.get("HiddenKnowledge", "")).strip()
     )
     return profile
-
-
-def opposing_factions_for(faction_name):
-    faction_lower = str(faction_name or "").lower().replace("the ", "").strip()
-    return FACTION_OPPOSITION_MAP_DISPLAY.get(faction_lower, [])
-
-
-def compress_lore_paragraphs(
-    paragraphs, prefix=None, max_sentences=3, max_sentences_per_paragraph=2
-):
-    if not paragraphs:
-        return ""
-    sentences = []
-    for paragraph in paragraphs:
-        text = (
-            paragraph.get("text", "").strip()
-            if isinstance(paragraph, dict)
-            else str(paragraph).strip()
-        )
-        if not text:
-            continue
-        parts = re.split(r"(?<=[.!?])\s+", text)
-        sentences.extend(parts[:max_sentences_per_paragraph])
-        if len(sentences) >= max_sentences:
-            break
-    result = " ".join(sentences[:max_sentences])
-    if prefix:
-        result = f"{prefix} {result}"
-    return result

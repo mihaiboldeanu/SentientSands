@@ -7,7 +7,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 KENSHI_SERVER_DIR = os.path.dirname(SCRIPT_DIR)
 KENSHI_MOD_DIR = os.path.dirname(KENSHI_SERVER_DIR)
 DATA_DIR = os.path.join(SCRIPT_DIR, "data")
-INI_PATH = fs.resolve_mod_file(KENSHI_MOD_DIR, "SentientSands_Config.ini")
+INI_PATH = os.path.join(KENSHI_MOD_DIR, "SentientSands_Config.ini")
 MODELS_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "models.json")
 PROVIDERS_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "providers.json")
 LOCALIZATION_PATH = os.path.join(KENSHI_SERVER_DIR, "config", "localization.json")
@@ -88,125 +88,6 @@ DEFAULT_SETTINGS = {
 }
 
 
-ACTION_INTENT_CONFIG = {
-    "direct_history_lines": 6,
-    "direct_history_age_minutes": 320,
-}
-
-
-INTENT_PHRASES = {
-    "recruit_intent": ["join", "recruit", "follow", "ally", "with me", "my squad", "come with"],
-    "violent_intent": ["attack", "kill", "fight", "die", "bleed", "rob", "murder", "slaughter"],
-    "rescue_intent": [
-        "free",
-        "rescue",
-        "release",
-        "break out",
-        "breakout",
-        "save me",
-        "save them",
-        "unlock",
-    ],
-    "aid_intent": [
-        "help",
-        "aid",
-        "heal",
-        "medic",
-        "medicine",
-        "bandage",
-        "first aid",
-        "repair",
-        "fix",
-        "food",
-        "hungry",
-        "starving",
-        "spare",
-        "lend",
-        "gift",
-        "medicine",
-    ],
-    "movement_intent": [
-        "go home",
-        "return home",
-        "go back",
-        "head back",
-        "travel to",
-        "go to",
-        "move to",
-        "move out",
-        "move on",
-        "patrol",
-        "stand guard",
-        "man the shop",
-        "wait here",
-        "stay here",
-        "hold position",
-        "idle",
-        "rest here",
-    ],
-    "raid_intent": [
-        "raid",
-        "siege",
-        "storm",
-        "attack town",
-        "take this city",
-        "burn this town",
-        "assault the town",
-    ],
-    "notify_intent": ["warn", "notify", "inform", "send word", "spread word", "tell them"],
-    "diplomacy_intent": [
-        "relations",
-        "faction relation",
-        "make peace",
-        "truce",
-        "ceasefire",
-        "declare war",
-        "alliance",
-        "diplomacy",
-    ],
-    "theft_intent": ["rob", "steal", "take from", "hand it over", "drop it"],
-}
-
-
-TRADE_INTENT_PHRASES = [
-    "buy",
-    "sell",
-    "trade",
-    "price",
-    "cost",
-    "cats",
-    "deal",
-    "pay",
-    "item",
-    "goods",
-]
-
-
-HELPFUL_KEYWORDS = (
-    "kind",
-    "helpful",
-    "merciful",
-    "generous",
-    "warm",
-    "cooperative",
-    "protective",
-    "loyal",
-    "compassion",
-)
-
-
-HARSH_KEYWORDS = (
-    "cruel",
-    "greedy",
-    "hostile",
-    "cold",
-    "suspicious",
-    "paranoid",
-    "brutal",
-    "ruthless",
-)
-
-
 AMBIENT_CONFIG = {
     "max_npcs": 12,
     "max_profile_history": 15,
@@ -272,21 +153,7 @@ LIVE_CONTEXT_STALE_DAYS = max(1, int(LIVE_CONTEXT_CONFIG.get("stale_after_game_d
 CHARACTER_PROFILE_CONFIG = {
     "max_conversation_history": 250,
     "max_batch_profile_npcs": 5,
-    "profile_generation_timeout_seconds": 60,
-    "placeholder_personalities": {
-        "",
-        "a quiet traveler.",
-        "a quiet traveler who keeps to themselves.",
-    },
-    "placeholder_backstories": {
-        "",
-        "unknown.",
-        "their past is unclear.",
-    },
 }
-
-PLACEHOLDER_PERSONALITIES = CHARACTER_PROFILE_CONFIG["placeholder_personalities"]
-PLACEHOLDER_BACKSTORIES = CHARACTER_PROFILE_CONFIG["placeholder_backstories"]
 
 
 DEFAULT_NPC_PROFILE_TEMPLATE = {
@@ -357,18 +224,13 @@ RACE_INTEGRITY_HINTS = {
 }
 
 
-PROFILE_REGEN_MARKERS = {
-    "personality": [
-        "a guarded ",
-        "after leaving",
-    ],
-    "backstory": [
-        "once known as ",
-        "taking a new name",
-    ],
-}
+# Max concurrent LLM HTTP calls. A single local llama.cpp instance must never be
+# oversubscribed: extra requests queue up to their profile's queue_wait, then get
+# rejected fast (callers already handle a None response) instead of piling threads.
+LLM_MAX_CONCURRENCY = 1
 
-
+# Budget rule: interactive calls must finish well inside the DLL's 60s timeout,
+# background work may take longer but must still be bounded (timeout = (connect, read)).
 LLM_REQUEST_PROFILES = {
     "npc_chat": {
         "max_tokens": 1024,
@@ -376,6 +238,9 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.95,
         "top_k": 20,
         "enable_thinking": False,
+        "timeout": [5, 35],
+        "attempts": 1,
+        "queue_wait": 18,
     },
     "npc_ambient": {
         "max_tokens": 256,
@@ -383,6 +248,9 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.94,
         "top_k": 30,
         "enable_thinking": False,
+        "timeout": [5, 45],
+        "attempts": 1,
+        "queue_wait": 0,
     },
     "npc_profile": {
         "max_tokens": 2048,
@@ -390,6 +258,9 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.95,
         "top_k": 40,
         "enable_thinking": True,
+        "timeout": [3, 15],
+        "attempts": 1,
+        "queue_wait": 0,
     },
     "npc_profile_batch": {
         "max_tokens": 2048,
@@ -397,6 +268,9 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.95,
         "top_k": 40,
         "enable_thinking": True,
+        "timeout": [3, 15],
+        "attempts": 1,
+        "queue_wait": 0,
     },
     "npc_profile_regen": {
         "max_tokens": 1024,
@@ -404,6 +278,9 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.95,
         "top_k": 40,
         "enable_thinking": True,
+        "timeout": [3, 15],
+        "attempts": 1,
+        "queue_wait": 0,
     },
     "world_rumor": {
         "max_tokens": 512,
@@ -411,6 +288,9 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.97,
         "top_k": 40,
         "enable_thinking": True,
+        "timeout": [3, 15],
+        "attempts": 1,
+        "queue_wait": 0,
     },
     "npc_memory_summary": {
         "max_tokens": 256,
@@ -418,6 +298,9 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.9,
         "top_k": 20,
         "enable_thinking": False,
+        "timeout": [3, 15],
+        "attempts": 1,
+        "queue_wait": 10,
     },
     "test_connection": {
         "max_tokens": 20,
@@ -425,6 +308,9 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.9,
         "top_k": 20,
         "enable_thinking": False,
+        "timeout": [5, 15],
+        "attempts": 1,
+        "queue_wait": 10,
     },
     "test_chat": {
         "max_tokens": 10,
@@ -432,7 +318,16 @@ LLM_REQUEST_PROFILES = {
         "top_p": 0.9,
         "top_k": 20,
         "enable_thinking": False,
+        "timeout": [5, 15],
+        "attempts": 1,
+        "queue_wait": 10,
     },
+}
+
+LLM_REQUEST_PROFILE_DEFAULTS = {
+    "timeout": [5, 45],
+    "attempts": 1,
+    "queue_wait": 0,
 }
 
 

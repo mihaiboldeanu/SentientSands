@@ -1,12 +1,22 @@
+import http.client
 import json
 import logging
+import os
 import re
+import socket
+import threading
 import time
-import traceback
+from urllib.parse import urlsplit
 
 import requests
 
-from config import LLM_REQUEST_PROFILES
+from config import (
+    DEFAULT_SETTINGS,
+    LLM_MAX_CONCURRENCY,
+    LLM_REQUEST_PROFILE_DEFAULTS,
+    LLM_REQUEST_PROFILES,
+)
+from services.utils import _strip_reasoning_markup
 
 PLAYER2_GAME_ID = "019c93fc-7a93-7ac4-8c6e-df0fd09bec01"
 
@@ -26,54 +36,19 @@ def resolve_llm_request_profile(request_type=None, **overrides):
     return profile
 
 
-def sanitize_llm_text(text):
-    if not text:
-        return ""
-
-    replacements = {
-        "\u2018": "'",
-        "\u2019": "'",
-        "\u201c": '"',
-        "\u201d": '"',
-        "\u2013": "-",
-        "\u2014": "-",
-        "\u2026": "...",
-        "\u00a0": " ",
-    }
-    for old, new in replacements.items():
-        text = text.replace(old, new)
-
-    text = text.replace("\r\n", "\n")
-    text = text.replace("\\n", "\n")
-    text = text.replace("\\r", "")
-    return text
-
-
 def robust_json_parse(text):
-    """Attempt to parse JSON while handling common LLM formatting errors."""
+    """Decode the first JSON object, accepting prose/code fences around it."""
     if not text:
         return None
-
-    text = text.strip()
-    start = text.find("{")
-    end = text.rfind("}")
-    if start == -1 or end == -1:
-        return None
-
-    json_str = text[start : end + 1]
-    json_str = re.sub(r",\s*([}\]])", r"\1", json_str)
-    json_str = re.sub(r"//.*?\n", "\n", json_str)
-    json_str = re.sub(r"/\*.*?\*/", "", json_str, flags=re.DOTALL)
-
-    try:
-        return json.loads(json_str)
-    except Exception as first_error:
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\{", text):
         try:
-            sanitized = re.sub(r'(?<=[a-zA-Z0-9])"(?=[a-zA-Z0-9\s])', "'", json_str)
-            return json.loads(sanitized)
-        except Exception:
-            logging.error(f"ROBUST_JSON_PARSE: Final failure on string: {json_str[:200]}...")
-            raise first_error from None
+            value, _ = decoder.raw_decode(text[match.start() :])
+            if isinstance(value, dict):
+                return value
+        except json.JSONDecodeError:
+            continue
+    raise ValueError("Model response contains no valid JSON object")
 
 
 def _resolve_model_target(current_model_key, models_config, providers_config):
@@ -131,66 +106,128 @@ def _build_request_payload(model_name, messages, request_profile):
 
 
 def _extract_choice_content(data):
-    choices = data.get("choices", [])
-    if not choices:
-        logging.warning("API Success but empty choices: %s", data)
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         return None
-    msg_obj = choices[0].get("message", {})
-    return msg_obj.get("content") or msg_obj.get("reasoning_content") or choices[0].get("text")
-
-
-def _strip_reasoning_markup(content, current_model_key):
+    message = choices[0].get("message") or {}
+    content = message.get("content") if isinstance(message, dict) else None
     if not content:
-        return ""
-    for tag in ("thought", "think"):
-        if f"</{tag}>" in content:
-            content = content.split(f"</{tag}>")[-1]
-        content = re.sub(rf"<{tag}>.*?</{tag}>", "", content, flags=re.DOTALL | re.IGNORECASE)
-        content = re.sub(rf"<{tag}>.*", "", content, flags=re.DOTALL | re.IGNORECASE)
-        content = re.sub(rf"</{tag}>", "", content, flags=re.IGNORECASE)
-    if "\n\n" in content and (
-        "thought" in current_model_key.lower() or content.strip().lower().startswith("thought:")
-    ):
-        parts = content.split("\n\n")
-        if "thought" in parts[0].lower() or "reasoning" in parts[0].lower():
-            content = "\n\n".join(parts[1:])
-    return content.strip()
+        content = choices[0].get("text")
+    return content if isinstance(content, str) and content.strip() else None
 
 
-def _parse_success_response(response, current_model_key, debug_logger=None):
-    if not response.text.strip():
-        logging.error("Provider returned 200 OK but the response body is EMPTY.")
-        raise Exception("Empty response from provider (possible content filter or token limit?)")
-    try:
-        data = response.json()
-    except json.JSONDecodeError as exc:
-        logging.error("JSON Error: Provider returned non-JSON content despite 200 OK status.")
-        logging.error("RESPONSE PREVIEW (200 OK): %s", response.text[:500])
-        raise Exception(f"Invalid JSON response from provider: {str(exc)}") from exc
-
+def _parse_success_response(body, current_model_key, debug_logger=None):
+    data = json.loads(body)
     content = _extract_choice_content(data)
     if content is None:
-        logging.warning(
-            "API Success but no content found in message. Message body: %s",
-            data.get("choices", [{}])[0].get("message", {}),
-        )
-        if debug_logger:
-            debug_logger.warning("EMPTY RESPONSE DETAIL: %s", data)
-        return "... (Empty Response)"
-    if debug_logger:
-        debug_logger.debug("RAW LLM response received (Length: %s)", len(content))
+        logging.warning("Provider returned no usable dialogue content")
+        return None
     cleaned = _strip_reasoning_markup(content, current_model_key)
-    return "..." if not cleaned else sanitize_llm_text(cleaned)
+    if not cleaned:
+        # Everything was reasoning markup — treat as failure so callers use
+        # their fallback lines instead of showing "..." as dialogue.
+        logging.warning(
+            "LLM response was reasoning-only after stripping (model=%s)", current_model_key
+        )
+        return None
+    return cleaned
 
 
-def _log_attempt_failure(attempt, elapsed, error_text):
-    logging.error("Attempt %s failed after %.1fs: %s", attempt, elapsed, error_text)
+def _post_completion(url, headers, payload, timeout):
+    """Bound connection, headers and body reads with one deadline, including trickled bytes."""
+    target = urlsplit(url)
+    if target.scheme not in {"http", "https"} or not target.hostname:
+        raise ValueError("Provider URL must use HTTP or HTTPS")
+    deadline = time.monotonic() + sum(timeout)
+    connection_type = (
+        http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection
+    )
+    connection = connection_type(target.hostname, target.port, timeout=timeout[0])
+    response = timer = None
+    try:
+        connection.connect()
+        transport = connection.sock
+
+        def expire():
+            try:
+                transport.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        timer = threading.Timer(max(0, deadline - time.monotonic()), expire)
+        timer.daemon = True
+        timer.start()
+
+        def remaining():
+            seconds = deadline - time.monotonic()
+            if seconds <= 0:
+                raise TimeoutError("Model request deadline exceeded")
+            transport.settimeout(min(timeout[1], seconds))
+
+        remaining()
+        path = target.path or "/"
+        if target.query:
+            path += "?" + target.query
+        connection.request("POST", path, json.dumps(payload).encode("utf-8"), headers)
+        remaining()
+        response = connection.getresponse()
+        body = bytearray()
+        while not response.isclosed():
+            remaining()
+            chunk = response.read1(65536)
+            if not chunk:
+                break
+            body.extend(chunk)
+            if len(body) > 4 * 1024 * 1024:
+                raise ValueError("Provider response exceeds 4 MiB")
+        return response.status, bytes(body)
+    finally:
+        if timer is not None:
+            timer.cancel()
+        if response is not None:
+            response.close()
+        connection.close()
 
 
 class LLMService:
-    def __init__(self, debug_logger=None):
+    def __init__(self, debug_logger=None, max_concurrency=None):
         self.debug_logger = debug_logger
         self.player2_session_key = None
+        limit = max_concurrency if max_concurrency is not None else LLM_MAX_CONCURRENCY
+        self._llm_semaphore = threading.Semaphore(max(1, int(limit)))
+
+    def _execute_llm_attempts(
+        self,
+        provider_name,
+        request_type,
+        model_entry,
+        target,
+        headers,
+        payload,
+        current_model_key,
+        attempts=1,
+        timeout=None,
+    ):
+        for attempt in range(attempts):
+            started = time.monotonic()
+            try:
+                status, body = _post_completion(target["url"], headers, payload, timeout)
+                if status == 200:
+                    result = _parse_success_response(body, current_model_key, self.debug_logger)
+                    if result:
+                        logging.info(
+                            "LLM %s completed in %.1fs", request_type, time.monotonic() - started
+                        )
+                        return result
+                elif status == 401 and provider_name == "player2":
+                    self.player2_session_key = None  # Background health loop renews the session.
+                    return None
+                elif status not in (429, 500, 502, 503, 504):
+                    logging.error("LLM %s: HTTP %s: %s", request_type, status, body[:200])
+                    return None
+            except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError):
+                logging.exception("LLM %s attempt %d failed", request_type, attempt + 1)
+        return None
 
     def call_llm(
         self,
@@ -220,86 +257,42 @@ class LLMService:
             top_k=top_k,
             enable_thinking=enable_thinking,
         )
+        from services.prompt_policy import fit_messages
+
+        messages = fit_messages(
+            messages,
+            model_entry.get("ctx_size", 16384),
+            request_profile["max_tokens"],
+            preserve_latest=request_type in {"npc_chat", "npc_ambient"},
+        )
         headers = _build_request_headers(provider_name, target["config"], self.player2_session_key)
         payload = _build_request_payload(model_entry["model"], messages, request_profile)
 
-        last_error = None
-        for attempt in range(3):
-            try:
-                logging.info(
-                    "LLM [%s] request_type=%s model=%s attempt=%d url=%s "
-                    "messages=%d payload_keys=%s",
-                    provider_name,
-                    request_type,
-                    model_entry.get("model", "?"),
-                    attempt + 1,
-                    target["url"],
-                    len(payload.get("messages", [])),
-                    list(payload.keys()),
-                )
-                for i, msg in enumerate(payload.get("messages", [])):
-                    role = msg.get("role", "?")
-                    content = str(msg.get("content", ""))
-                    logging.info(
-                        "LLM [%s] msg[%d] role=%s content_len=%d preview=%s",
-                        provider_name,
-                        i,
-                        role,
-                        len(content),
-                        content[:300].replace("\n", " ") if len(content) > 300 else content,
-                    )
-                start_time = time.time()
-                response = requests.post(target["url"], headers=headers, json=payload, timeout=120)
-                elapsed = time.time() - start_time
+        queue_wait = request_profile.get("queue_wait", LLM_REQUEST_PROFILE_DEFAULTS["queue_wait"])
+        if not self._llm_semaphore.acquire(timeout=queue_wait):
+            logging.warning(
+                "LLM queue full (%ss wait exceeded) for request_type=%s — rejecting fast.",
+                queue_wait,
+                request_type,
+            )
+            return None
 
-                if response.status_code == 200:
-                    logging.info("API Success in %.1fs (Attempt %s)", elapsed, attempt + 1)
-                    result = _parse_success_response(
-                        response, current_model_key, debug_logger=self.debug_logger
-                    )
-                    logging.info(
-                        "LLM [%s] response text_len=%d preview=%s",
-                        provider_name,
-                        len(result) if result else 0,
-                        (result or "")[:500].replace("\n", " "),
-                    )
-                    return result
-
-                if response.status_code == 401 and provider_name == "player2":
-                    last_error = "API ERROR 401: Unauthorized - attempting local token refresh"
-                    logging.warning("Player2 token expired/invalid (401). Attempting re-auth...")
-                    if self.refresh_player2_session(log_success=True):
-                        headers["Authorization"] = f"Bearer {self.player2_session_key}"
-                    _log_attempt_failure(attempt + 1, elapsed, last_error)
-                    if attempt < 2:
-                        time.sleep(1)
-                    continue
-
-                last_error = f"API ERROR {response.status_code}: {response.text[:200]}"
-                _log_attempt_failure(attempt + 1, elapsed, last_error)
-                if attempt < 2:
-                    time.sleep(1)
-
-            except Exception as exc:
-                last_error = str(exc)
-                logging.error("Attempt %s Exception: %s", attempt + 1, exc)
-                if self.debug_logger:
-                    self.debug_logger.error(
-                        "LLM EXCEPTION STACK (Attempt %s):\n%s",
-                        attempt + 1,
-                        traceback.format_exc(),
-                    )
-                if attempt < 2:
-                    time.sleep(1)
-
-        logging.warning(
-            "LLM [%s] ALL %d ATTEMPTS FAILED for request_type=%s, last_error=%s",
-            provider_name,
-            3,
-            request_type,
-            last_error or "unknown",
-        )
-        return None
+        attempts = request_profile.get("attempts", LLM_REQUEST_PROFILE_DEFAULTS["attempts"])
+        timeout = tuple(request_profile.get("timeout", LLM_REQUEST_PROFILE_DEFAULTS["timeout"]))
+        try:
+            return self._execute_llm_attempts(
+                provider_name,
+                request_type,
+                model_entry,
+                target,
+                headers,
+                payload,
+                current_model_key,
+                attempts=attempts,
+                timeout=timeout,
+            )
+        finally:
+            self._llm_semaphore.release()
 
     def refresh_player2_session(self, log_success=False):
         try:
@@ -336,3 +329,67 @@ class LLMService:
                 logging.warning(f"HEALTH: Player2 server returned status {response.status_code}")
         except Exception as exc:
             logging.error(f"HEALTH: Player2 server is DOWN or unreachable: {exc}")
+
+
+def debug_logs_enabled(load_settings_fn=None, settings=None):
+    default_enabled = bool(DEFAULT_SETTINGS.get("enable_debug_logs", True))
+    if isinstance(settings, dict):
+        return bool(settings.get("enable_debug_logs", default_enabled))
+    if callable(load_settings_fn):
+        try:
+            loaded = load_settings_fn()
+        except Exception:
+            return default_enabled
+        if isinstance(loaded, dict):
+            return bool(loaded.get("enable_debug_logs", default_enabled))
+    return default_enabled
+
+
+def write_llm_debug_log(
+    debug_log,
+    primary_npc,
+    mode,
+    rich_prompt,
+    player_message,
+    messages=None,
+    content=None,
+    failed=False,
+    content_label="RAW LLM RESPONSE",
+    player_message_label="USER MESSAGE",
+    request_id=None,
+    enabled=True,
+):
+    if not enabled:
+        return
+    try:
+        parent = os.path.dirname(debug_log)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(debug_log, "a", encoding="utf-8") as handle:
+            if content is None:
+                handle.write(f"\n{'=' * 50}\n")
+                handle.write(f"TIMESTAMP: {time.ctime()}\n")
+                if request_id:
+                    handle.write(f"REQUEST ID: {request_id}\n")
+                handle.write(f"REQUEST FOR: {primary_npc} (Mode: {mode})\n")
+                if messages:
+                    handle.write("LLM INPUT:\n")
+                    for index, message in enumerate(messages, start=1):
+                        if not isinstance(message, dict):
+                            continue
+                        role = str(message.get("role", "unknown")).upper()
+                        content_text = str(message.get("content", ""))
+                        handle.write(f"- MESSAGE {index} [{role}]\n")
+                        handle.write(f"{content_text}\n")
+                else:
+                    handle.write(f"PROMPT:\n{rich_prompt}\n")
+                    handle.write(f"{player_message_label}: {player_message}\n")
+                handle.write(f"{'-' * 30}\n")
+            elif failed:
+                handle.write("LLM RESPONSE FAILED (None)\n")
+                handle.write(f"{'=' * 50}\n")
+            else:
+                handle.write(f"{content_label}:\n{content}\n")
+                handle.write(f"{'=' * 50}\n")
+    except Exception:
+        logging.exception("Failed to write debug log file")

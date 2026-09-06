@@ -1,7 +1,101 @@
+import os
+import threading
+from copy import deepcopy
 from functools import lru_cache
 
-from services.mission_store import load_mission_items
-from services.utils import normalize_key
+from config import (
+    DEFAULT_MISSION_ITEMS,
+    DEFAULT_MISSION_STATE,
+    MISSION_ITEMS_PATH,
+)
+from services.domain_records import normalize_mission_state
+from services.file_service import load_json_with_defaults, write_json_file
+from services.utils import game_time_minutes, normalize_key, sanitize_name
+
+_MISSION_ITEMS_CACHE = None
+
+_MISSION_ITEMS_LOCK = threading.Lock()
+
+
+def get_missions_path(campaign_dir):
+    return os.path.join(campaign_dir, "missions.json")
+
+
+def ensure_mission_files(campaign_dir):
+    os.makedirs(campaign_dir, exist_ok=True)
+    path = get_missions_path(campaign_dir)
+    if not os.path.exists(path):
+        write_json_file(
+            path,
+            DEFAULT_MISSION_STATE,
+            indent=2,
+            ensure_ascii=False,
+            log_label=os.path.basename(path),
+        )
+
+
+def load_mission_items():
+    global _MISSION_ITEMS_CACHE
+    if _MISSION_ITEMS_CACHE is not None:
+        return _MISSION_ITEMS_CACHE
+
+    with _MISSION_ITEMS_LOCK:
+        if _MISSION_ITEMS_CACHE is not None:
+            return _MISSION_ITEMS_CACHE
+        _MISSION_ITEMS_CACHE = load_json_with_defaults(MISSION_ITEMS_PATH, DEFAULT_MISSION_ITEMS)
+    return _MISSION_ITEMS_CACHE
+
+
+def load_mission_state(get_campaign_dir):
+    campaign_dir = get_campaign_dir()
+    ensure_mission_files(campaign_dir)
+    return normalize_mission_state(
+        load_json_with_defaults(get_missions_path(campaign_dir), DEFAULT_MISSION_STATE)
+    )
+
+
+def save_mission_state(get_campaign_dir, state, player_context=None):
+    campaign_dir = get_campaign_dir()
+    ensure_mission_files(campaign_dir)
+    if player_context is not None:
+        for mission in state.get("missions", []):
+            snapshot = {k: deepcopy(v) for k, v in mission.items() if k != "_checkpoints"}
+            history = mission.setdefault("_checkpoints", [])
+            if not history or history[-1]["state"] != snapshot:
+                history.append({"at": game_time_minutes(player_context), "state": snapshot})
+    write_json_file(
+        get_missions_path(campaign_dir),
+        normalize_mission_state(state),
+        indent=2,
+        ensure_ascii=False,
+        log_label=os.path.basename(get_missions_path(campaign_dir)),
+    )
+
+
+def rewind_missions(state, cutoff):
+    """Restore only timestamped progress recorded by this campaign format."""
+    restored = []
+    for mission in state.get("missions", []):
+        checkpoints = mission.get("_checkpoints", [])
+        if checkpoints:
+            past = [entry for entry in checkpoints if entry["at"] <= cutoff]
+            if past:
+                restored.append({**deepcopy(past[-1]["state"]), "_checkpoints": past})
+            continue
+        raise ValueError("Mission has no checkpoints; start a new campaign")
+    return {**state, "missions": restored}
+
+
+def _generate_mission_id(state, giver_name, mission_type):
+    serial = (
+        sum(
+            1
+            for mission in state.get("missions", [])
+            if mission.get("giver_name", "").strip().lower() == giver_name.lower()
+        )
+        + 1
+    )
+    return f"{sanitize_name(giver_name).replace(' ', '_').lower()}_{mission_type}_{serial:03d}"
 
 
 @lru_cache(maxsize=1)
